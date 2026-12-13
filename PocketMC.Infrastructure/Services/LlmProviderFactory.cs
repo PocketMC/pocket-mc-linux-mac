@@ -156,7 +156,7 @@ namespace PocketMC.Infrastructure.Services
 
                 var payload = new
                 {
-                    model = string.IsNullOrWhiteSpace(model) ? "gpt-4o-mini" : model,
+                    model = string.IsNullOrWhiteSpace(model) ? "gpt-6-luna" : model,
                     messages = new[]
                     {
                         new { role = "system", content = systemPrompt },
@@ -239,7 +239,7 @@ namespace PocketMC.Infrastructure.Services
                 {
                     case LlmProvider.OpenAi:
                         {
-                            var model = customModelName ?? "gpt-4o-mini";
+                            var model = customModelName ?? "gpt-6-luna";
                             request.RequestUri = new Uri("https://api.openai.com/v1/chat/completions");
                             request.Headers.Add("Authorization", $"Bearer {apiKey}");
 
@@ -257,7 +257,7 @@ namespace PocketMC.Infrastructure.Services
                         }
                     case LlmProvider.Gemini:
                         {
-                            var model = customModelName ?? "gemini-1.5-flash";
+                            var model = customModelName ?? "gemini-3.8-flash";
                             request.RequestUri = new Uri($"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={apiKey}");
 
                             var payload = new
@@ -278,7 +278,7 @@ namespace PocketMC.Infrastructure.Services
                         }
                     case LlmProvider.Claude:
                         {
-                            var model = customModelName ?? "claude-3-5-sonnet-20240620";
+                            var model = customModelName ?? "claude-haiku-5-5";
                             request.RequestUri = new Uri("https://api.anthropic.com/v1/messages");
                             request.Headers.Add("x-api-key", apiKey);
                             request.Headers.Add("anthropic-version", "2023-06-01");
@@ -298,7 +298,7 @@ namespace PocketMC.Infrastructure.Services
                         }
                     case LlmProvider.Ollama:
                         {
-                            var model = string.IsNullOrWhiteSpace(customModelName) ? "llama3" : customModelName;
+                            var model = string.IsNullOrWhiteSpace(customModelName) ? "qwen3:8b" : customModelName;
                             string baseUrl = string.IsNullOrWhiteSpace(customEndpoint)
                                 ? "http://localhost:11434"
                                 : customEndpoint.Trim().TrimEnd('/');
@@ -325,10 +325,10 @@ namespace PocketMC.Infrastructure.Services
                         {
                             var (url, defaultModel) = provider switch
                             {
-                                LlmProvider.Groq => ("https://api.groq.com/openai/v1/chat/completions", "llama-3.1-70b-versatile"),
-                                LlmProvider.OpenRouter => ("https://openrouter.ai/api/v1/chat/completions", "meta-llama/llama-3.1-8b-instruct:free"),
+                                LlmProvider.Groq => ("https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-20b"),
+                                LlmProvider.OpenRouter => ("https://openrouter.ai/api/v1/chat/completions", "openrouter/free"),
                                 LlmProvider.Mistral => ("https://api.mistral.ai/v1/chat/completions", "mistral-large-latest"),
-                                LlmProvider.Grok => ("https://api.x.ai/v1/chat/completions", "grok-beta"),
+                                LlmProvider.Grok => ("https://api.x.ai/v1/chat/completions", "grok-4.7"),
                                 _ => throw new ArgumentOutOfRangeException()
                             };
 
@@ -376,8 +376,8 @@ namespace PocketMC.Infrastructure.Services
                 {
                     LlmProvider.OpenAi or LlmProvider.Groq or LlmProvider.OpenRouter or LlmProvider.Mistral or LlmProvider.Grok 
                         => doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? string.Empty,
-                    LlmProvider.Gemini => doc.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString() ?? string.Empty,
-                    LlmProvider.Claude => doc.RootElement.GetProperty("content")[0].GetProperty("text").GetString() ?? string.Empty,
+                    LlmProvider.Gemini => ExtractGeminiText(doc.RootElement),
+                    LlmProvider.Claude => ExtractClaudeText(doc.RootElement),
                     LlmProvider.Ollama => doc.RootElement.GetProperty("response").GetString() ?? string.Empty,
                     _ => throw new ArgumentOutOfRangeException()
                 };
@@ -424,7 +424,7 @@ namespace PocketMC.Infrastructure.Services
                         }
                         if (modelsList.Count > 0) return modelsList;
                     }
-                    return new List<string> { "llama3", "mistral", "gemma2", "phi3" };
+                    return new List<string> { "qwen3:8b", "gemma4:12b", "llama3.2:3b", "deepseek-r1:8b", "phi4:14b" };
                 }
             }
             catch
@@ -434,15 +434,55 @@ namespace PocketMC.Infrastructure.Services
 
             return provider switch
             {
-                LlmProvider.OpenAi => new List<string> { "gpt-4o-mini", "gpt-4o", "gpt-3.5-turbo" },
-                LlmProvider.Gemini => new List<string> { "gemini-1.5-flash", "gemini-1.5-pro" },
-                LlmProvider.Claude => new List<string> { "claude-3-5-sonnet-20240620", "claude-3-haiku-20240307", "claude-3-opus-20240229" },
-                LlmProvider.Groq => new List<string> { "llama-3.1-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768", "gemma2-9b-it" },
-                LlmProvider.OpenRouter => new List<string> { "meta-llama/llama-3.1-8b-instruct:free", "google/gemma-2-9b-it:free", "meta-llama/llama-3.1-70b-instruct" },
-                LlmProvider.Mistral => new List<string> { "mistral-large-latest", "open-mixtral-8x22b", "codestral-latest" },
-                LlmProvider.Grok => new List<string> { "grok-beta", "grok-2" },
+                LlmProvider.OpenAi => new List<string> { "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.6-sol", "gpt-4o-mini" },
+                LlmProvider.Gemini => new List<string> { "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite" },
+                LlmProvider.Claude => new List<string> { "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5-20251001" },
+                LlmProvider.Groq => new List<string> { "openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "meta-models/muse-spark-open", "minimaxai/minimax-m2.7" },
+                LlmProvider.OpenRouter => new List<string> { "openrouter/free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free", "google/gemini-3.8-flash", "anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol" },
+                LlmProvider.Mistral => new List<string> { "mistral-large-latest", "mistral-medium-latest", "mistral-small-latest", "ministral-14b-latest", "ministral-8b-latest", "ministral-3b-latest", "devstral-latest" },
+                LlmProvider.Grok => new List<string> { "grok-4.7", "grok-4.6", "grok-4.3", "grok-4.20" },
                 _ => new List<string>()
             };
+        }
+
+        private static string ExtractGeminiText(JsonElement root)
+        {
+            var parts = root.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts");
+            string? fallback = null;
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (!part.TryGetProperty("text", out var textProp) || textProp.ValueKind != JsonValueKind.String)
+                    continue;
+
+                var text = textProp.GetString();
+                if (text is null)
+                    continue;
+
+                fallback ??= text;
+                if (!part.TryGetProperty("thought", out var thoughtProp) || thoughtProp.ValueKind != JsonValueKind.True)
+                    return text;
+            }
+            return fallback ?? string.Empty;
+        }
+
+        private static string ExtractClaudeText(JsonElement root)
+        {
+            var content = root.GetProperty("content");
+            string? fallback = null;
+            foreach (var block in content.EnumerateArray())
+            {
+                if (!block.TryGetProperty("text", out var textProp) || textProp.ValueKind != JsonValueKind.String)
+                    continue;
+
+                var text = textProp.GetString();
+                if (text is null)
+                    continue;
+
+                fallback ??= text;
+                if (!block.TryGetProperty("type", out var typeProp) || string.Equals(typeProp.GetString(), "text", StringComparison.OrdinalIgnoreCase))
+                    return text;
+            }
+            return fallback ?? string.Empty;
         }
     }
 }

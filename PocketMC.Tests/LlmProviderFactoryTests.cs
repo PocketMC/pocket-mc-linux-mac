@@ -111,7 +111,7 @@ namespace PocketMC.Tests
 
             var doc = JsonDocument.Parse(requestBody);
             var model = doc.RootElement.GetProperty("model").GetString();
-            Assert.Equal("gpt-4o-mini", model);
+            Assert.Equal("gpt-6-luna", model);
         }
 
         [Fact]
@@ -190,7 +190,7 @@ namespace PocketMC.Tests
 
             var doc = JsonDocument.Parse(requestBody);
             var model = doc.RootElement.GetProperty("model").GetString();
-            Assert.Equal("claude-3-5-sonnet-20240620", model);
+            Assert.Equal("claude-haiku-5-5", model);
         }
 
         [Fact]
@@ -223,7 +223,7 @@ namespace PocketMC.Tests
 
             var doc = JsonDocument.Parse(requestBody);
             var model = doc.RootElement.GetProperty("model").GetString();
-            Assert.Equal("llama3", model);
+            Assert.Equal("qwen3:8b", model);
         }
     }
 }

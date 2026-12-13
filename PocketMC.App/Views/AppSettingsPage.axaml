@@ -380,7 +380,7 @@
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="4">
                 <TextBlock Text="Model Name" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                <TextBox Text="{Binding AiModel, Mode=TwoWay}" Watermark="gemini-2.5-flash / llama3.2:3b"/>
+                <TextBox Text="{Binding AiModel, Mode=TwoWay}" Watermark="gemini-3.8-flash / qwen3:8b"/>
               </StackPanel>
             </Grid>
 
