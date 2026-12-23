@@ -127,7 +127,7 @@
                     IsVisible="{Binding CanNavigateBack}"
                     Classes="subtle"
                     Padding="5,4"
-                    ToolTip.Tip="Back (Esc / Alt+Left)">
+                    ToolTip.Tip="{loc:Tr 'Back (Esc / Alt+Left)'}">
               <lucide:LucideIcon Kind="ArrowLeft" Size="15" Foreground="{DynamicResource TextPrimaryBrush}"/>
             </Button>
             <Image Source="avares://PocketMC.App/Assets/logo.png"
@@ -218,7 +218,7 @@
                     HorizontalAlignment="Left"
                     Padding="9,7"
                     Margin="2,0,0,8"
-                    ToolTip.Tip="Toggle Navigation Pane (Ctrl+B)">
+                    ToolTip.Tip="{loc:Tr 'Toggle Navigation Pane (Ctrl+B)'}">
               <lucide:LucideIcon Kind="Menu" Size="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
             </Button>
 
@@ -318,7 +318,7 @@
               <Button Command="{Binding NavigateSettingsCommand}"
                       Classes="nav-item-footer"
                       Classes.active="{Binding IsSettingsSelected}"
-                      ToolTip.Tip="Settings (Ctrl+5)">
+                      ToolTip.Tip="{loc:Tr 'Settings (Ctrl+5)'}">
                 <Grid ColumnDefinitions="Auto, Auto, *">
                   <Border Grid.Column="0"
                           Width="3" Height="14" CornerRadius="2" Margin="0,0,8,0"

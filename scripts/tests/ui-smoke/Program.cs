@@ -61,12 +61,14 @@ try
     PumpUntil(() => window.GetVisualDescendants().OfType<AppSettingsPage>().Any());
     var settingsVm = (AppSettingsViewModel)shell.CurrentViewModel!;
     settingsVm.SelectedLanguage = settingsVm.Languages.Single(l => l.Tag == "zh-CN");
-    settingsVm.SaveSettingsCommand.Execute(null);
+    // No Save button should be required to switch the app language.
     PumpUntil(() => VisibleText(LocalizationService.T("App Settings")));
-    Check(new SettingsService(temporary.FullName).Settings.Language == "zh-CN", "language persisted on disk");
+    Check(new SettingsService(temporary.FullName).Settings.Language == "zh-CN", "language persisted on disk without a separate Save");
+    Check(!VisibleText("Storage & Data Directory"), "settings header translated");
     SaveFrame("settings-zh-CN.png");
     shell.NavigateDashboardCommand.Execute(null);
     PumpUntil(() => window.GetVisualDescendants().OfType<DashboardView>().Any() && VisibleText(LocalizationService.T("Instances")));
+    Check(VisibleText(LocalizationService.T("Stopped")), "status display translated without changing the server state");
     SaveFrame("dashboard-zh-CN.png");
     window.Close();
     Console.WriteLine("PASS Linux/headless shell, pointer input, dashboard filtering and Settings language switch.");

@@ -56,7 +56,7 @@
               ToolTip.Tip="View and manage players">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="Users" Size="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-          <TextBlock Text="Players" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Players'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
           <Border Background="{DynamicResource ControlFillColorDefaultBrush}" CornerRadius="10" Padding="6,1">
             <TextBlock Text="{Binding PlayerStatusText}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           </Border>

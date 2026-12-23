@@ -71,6 +71,12 @@ namespace PocketMC.App.ViewModels
             NotifyFilterProperties();
         }
 
+        public void RefreshDisplayLanguage()
+        {
+            OnPropertyChanged(nameof(ShowAllLabel));
+            foreach (var card in AllInstances) card.RefreshDisplayLabels();
+        }
+
         private void NotifyFilterProperties()
         {
             OnPropertyChanged(nameof(HiddenCount));

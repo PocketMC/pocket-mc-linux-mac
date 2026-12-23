@@ -225,6 +225,19 @@ public partial class AppSettingsViewModel : ObservableObject
         LoadFromSettings();
     }
 
+    partial void OnSelectedLanguageChanged(Localization.LanguageOption? value)
+    {
+        if (value is null) return;
+        var config = _settingsService.Settings;
+        if (!string.Equals(config.Language, value.Tag, StringComparison.OrdinalIgnoreCase))
+        {
+            // Change only this preference, without committing the form's other unsaved edits.
+            config.Language = value.Tag;
+            _settingsService.Save();
+        }
+        Localization.LocalizationService.Instance.SetLanguage(value.Tag);
+    }
+
     partial void OnCustomBackgroundImagePathChanged(string? value)
     {
         OnPropertyChanged(nameof(CustomBgDisplayName));
@@ -362,7 +375,7 @@ public partial class AppSettingsViewModel : ObservableObject
         var mainVm = App.Services?.GetService(typeof(MainWindowViewModel)) as MainWindowViewModel;
         mainVm?.RequestBackdropRefresh();
 
-        StatusMessage = "Settings saved successfully.";
+        StatusMessage = Localization.L.T("Settings saved successfully.");
     }
 
     [RelayCommand]
@@ -576,6 +589,6 @@ public partial class AppSettingsViewModel : ObservableObject
         KeepComputerAwakeWhileServersRunning = true;
         ConsoleBufferSize = 5000;
         SaveSettings();
-        StatusMessage = "Settings reset to defaults.";
+        StatusMessage = Localization.L.T("Settings reset to defaults.");
     }
 }

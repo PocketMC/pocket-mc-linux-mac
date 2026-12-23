@@ -6,7 +6,7 @@
         x:Class="PocketMC.App.Views.RootDirectorySetupWindow"
         x:DataType="vm:RootDirectorySetupViewModel"
         x:CompileBindings="True"
-        Title="Welcome to PocketMC - Initial Setup"
+        Title="{loc:Tr 'Welcome to PocketMC - Initial Setup'}"
         Width="580" Height="460"
         WindowStartupLocation="CenterScreen"
         CanResize="False"
@@ -21,8 +21,8 @@
                         <Image Source="avares://PocketMC.App/Assets/icon.png" Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Welcome to PocketMC" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <TextBlock Text="Select your primary storage root directory" FontSize="12" Opacity="0.7" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Tr 'Welcome to PocketMC'}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Tr 'Select your primary storage root directory'}" FontSize="12" Opacity="0.7" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </StackPanel>
                 </StackPanel>
             </StackPanel>
@@ -36,13 +36,13 @@
                     Padding="20">
                 <StackPanel Spacing="16" VerticalAlignment="Center">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="PocketMC will store your Minecraft instances, downloaded runtimes (Java/PHP), world backups, downloads, and log files in this location." 
+                        <TextBlock Text="{loc:Tr 'PocketMC will store your Minecraft instances, downloaded runtimes (Java/PHP), world backups, downloads, and log files in this location.'}"
                                    FontSize="12" TextWrapping="Wrap" Opacity="0.8" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </StackPanel>
 
                     <!-- Path Picker Input -->
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Storage Root Path" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Tr 'Storage Root Path'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         <Grid ColumnDefinitions="*, 8, Auto">
                             <TextBox Grid.Column="0" 
                                      Text="{Binding SelectedPath}" 
@@ -69,7 +69,7 @@
                             BorderThickness="0"
                             Padding="0"
                             HorizontalAlignment="Left">
-                        <TextBlock Text="Reset to Default Location" FontSize="11" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" TextDecorations="Underline"/>
+                        <TextBlock Text="{loc:Tr 'Reset to Default Location'}" FontSize="11" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" TextDecorations="Underline"/>
                     </Button>
 
                     <!-- Error message if any -->
@@ -84,7 +84,7 @@
             <!-- Footer Section -->
             <Grid Grid.Row="2" Margin="0,20,0,0" ColumnDefinitions="*, Auto">
                 <TextBlock Grid.Column="0" 
-                           Text="You can customize or change this location at any time in Settings." 
+                           Text="{loc:Tr 'You can customize or change this location at any time in Settings.'}"
                            FontSize="11" 
                            Opacity="0.6" 
                            Foreground="{DynamicResource TextPrimaryBrush}" 
@@ -98,7 +98,7 @@
                         CornerRadius="8" 
                         Padding="18,9">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="Confirm &amp; Continue" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="{loc:Tr 'Confirm &amp; Continue'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <lucide:LucideIcon Kind="ArrowRight" Size="16" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>

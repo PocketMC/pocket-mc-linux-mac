@@ -54,7 +54,7 @@
                             <TextBlock Text="Select a .zip package exported from PocketMC on any platform." Classes="import-description" />
                             <TextBox Text="{Binding ZipPath, Mode=TwoWay}" Watermark="/path/to/server-export.zip" CornerRadius="8" Margin="0,4,0,0"/>
                         </StackPanel>
-                        <Button Grid.Column="1" Command="{Binding BrowseZipCommand}" Content="Browse..."
+                        <Button Grid.Column="1" Command="{Binding BrowseZipCommand}" Content="{loc:Tr 'Browse...'}"
                                 Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,8"
                                 VerticalAlignment="Bottom" Cursor="Hand" Margin="0,0,0,2"/>

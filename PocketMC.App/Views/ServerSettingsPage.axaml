@@ -360,7 +360,7 @@
 
                 <Grid ColumnDefinitions="*, Auto">
                   <TextBox Grid.Column="0" Text="{Binding Performance.JavaPath, Mode=TwoWay}" Watermark="Custom Java executable (optional override)" Margin="0,0,8,0"/>
-                  <Button Grid.Column="1" Content="Browse..." Classes="secondary" Command="{Binding Performance.BrowseJavaCommand}" Padding="14,7"/>
+                  <Button Grid.Column="1" Content="{loc:Tr 'Browse...'}" Classes="secondary" Command="{Binding Performance.BrowseJavaCommand}" Padding="14,7"/>
                 </Grid>
 
                 <StackPanel Spacing="4">
@@ -813,15 +813,15 @@
               <StackPanel Spacing="10">
                 <TextBlock Text="{loc:Tr 'Automated Data Retention'}" FontSize="14" FontWeight="SemiBold"/>
                 <WrapPanel>
-                  <TextBlock Text="Backup interval (hours)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBlock Text="{loc:Tr 'Backup interval (hours)'}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                   <TextBox Text="{Binding Backups.BackupIntervalHours, Mode=TwoWay}" Width="64"
-                           AutomationProperties.Name="Backup interval in hours" Margin="0,0,16,0"/>
-                  <CheckBox Content="Automatic pruning" IsChecked="{Binding Backups.AutomaticBackupPruningEnabled, Mode=TwoWay}" Margin="0,0,16,0"/>
-                  <TextBlock Text="Keep" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                           AutomationProperties.Name="{loc:Tr 'Backup interval in hours'}" Margin="0,0,16,0"/>
+                  <CheckBox Content="{loc:Tr 'Automatic pruning'}" IsChecked="{Binding Backups.AutomaticBackupPruningEnabled, Mode=TwoWay}" Margin="0,0,16,0"/>
+                  <TextBlock Text="{loc:Tr 'Keep'}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                   <TextBox Text="{Binding Backups.MaxBackupsToKeep, Mode=TwoWay}" Width="64"
-                           AutomationProperties.Name="Number of backups to keep" IsEnabled="{Binding Backups.AutomaticBackupPruningEnabled}"/>
+                           AutomationProperties.Name="{loc:Tr 'Number of backups to keep'}" IsEnabled="{Binding Backups.AutomaticBackupPruningEnabled}"/>
                 </WrapPanel>
-                <CheckBox Content="Keep manual backups outside this limit"
+                <CheckBox Content="{loc:Tr 'Keep manual backups outside this limit'}"
                           IsChecked="{Binding Backups.ExcludeManualBackupsFromKeepLimit, Mode=TwoWay}"
                           IsEnabled="{Binding Backups.AutomaticBackupPruningEnabled}"/>
               </StackPanel>
@@ -1037,12 +1037,12 @@
 
             <Border Classes="card" Padding="20" IsVisible="{Binding Addons.SupportsJavaDataPacks}">
               <StackPanel Spacing="8">
-                <TextBlock Text="Java server resource pack" FontSize="16" FontWeight="SemiBold"/>
-                <TextBlock Text="Resource pack URL"/>
-                <TextBox Text="{Binding Advanced.ResourcePack, Mode=TwoWay}" Watermark="https://example.org/pack.zip" AutomationProperties.Name="Resource pack URL"/>
-                <TextBlock Text="SHA-1 checksum (optional)"/>
-                <TextBox Text="{Binding Advanced.ResourcePackSha1, Mode=TwoWay}" Watermark="40 hexadecimal characters" AutomationProperties.Name="Resource pack SHA-1 checksum"/>
-                <CheckBox Content="Require players to accept this pack" IsChecked="{Binding Advanced.RequireResourcePack, Mode=TwoWay}"/>
+                <TextBlock Text="{loc:Tr 'Java server resource pack'}" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'Resource pack URL'}"/>
+                <TextBox Text="{Binding Advanced.ResourcePack, Mode=TwoWay}" Watermark="https://example.org/pack.zip" AutomationProperties.Name="{loc:Tr 'Resource pack URL'}"/>
+                <TextBlock Text="{loc:Tr 'SHA-1 checksum (optional)'}"/>
+                <TextBox Text="{Binding Advanced.ResourcePackSha1, Mode=TwoWay}" Watermark="{loc:Tr '40 hexadecimal characters'}" AutomationProperties.Name="Resource pack SHA-1 checksum"/>
+                <CheckBox Content="{loc:Tr 'Require players to accept this pack'}" IsChecked="{Binding Advanced.RequireResourcePack, Mode=TwoWay}"/>
               </StackPanel>
             </Border>
 

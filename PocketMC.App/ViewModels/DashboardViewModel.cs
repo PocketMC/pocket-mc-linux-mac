@@ -245,6 +245,7 @@ namespace PocketMC.App.ViewModels
                 if (card?.VoiceChatTunnelAddress != null) await CopyToClipboardAsync(card.VoiceChatTunnelAddress);
             });
 
+            Localization.LocalizationService.Instance.LanguageChanged += OnDisplayLanguageChanged;
             _processRunner.StateChanged += OnProcessStateChanged;
             _lifecycleService = _serviceProvider?.GetService<IServerLifecycleService>();
             if (_lifecycleService != null)
@@ -257,6 +258,8 @@ namespace PocketMC.App.ViewModels
 
             _ = InitializeAsync();
         }
+
+        private void OnDisplayLanguageChanged(object? sender, Localization.LanguageChangedEventArgs change) => ListVm.RefreshDisplayLanguage();
 
         private async Task InitializeAsync()
         {
@@ -470,6 +473,7 @@ namespace PocketMC.App.ViewModels
             _disposed = true;
             _timer.Stop();
             _timer.Dispose();
+            Localization.LocalizationService.Instance.LanguageChanged -= OnDisplayLanguageChanged;
             _processRunner.StateChanged -= OnProcessStateChanged;
             if (_lifecycleService != null)
             {

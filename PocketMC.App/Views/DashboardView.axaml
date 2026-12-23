@@ -64,7 +64,7 @@
           </StackPanel>
         </Button>
         <Button Command="{Binding RefreshInstancesCommand}"
-                Classes="secondary" Padding="12,7" ToolTip.Tip="Refresh Instances">
+                Classes="secondary" Padding="12,7" ToolTip.Tip="{loc:Tr 'Refresh Instances'}">
           <lucide:LucideIcon Kind="RefreshCw" Size="14"/>
         </Button>
       </StackPanel>
@@ -130,16 +130,16 @@
         <Border Classes="card" Padding="48,56" IsVisible="{Binding ListVm.HasNoInstances}">
           <StackPanel Spacing="12" HorizontalAlignment="Center" MaxWidth="420">
             <lucide:LucideIcon Kind="ServerOff" Size="42" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
-            <TextBlock Text="No server instances yet" FontSize="17" FontWeight="SemiBold"
+            <TextBlock Text="{loc:Tr 'No server instances yet'}" FontSize="17" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
-            <TextBlock Text="Create your first Minecraft server in seconds, or import an existing archive."
+            <TextBlock Text="{loc:Tr 'Create your first Minecraft server in seconds, or import an existing archive.'}"
                        FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
                        TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
               <Button Command="{Binding NewInstanceCommand}" Classes="primary" Padding="18,9">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <lucide:LucideIcon Kind="Plus" Size="16"/>
-                  <TextBlock Text="Create Server"/>
+                  <TextBlock Text="{loc:Tr 'Create Server'}"/>
                 </StackPanel>
               </Button>
               <Button Command="{Binding NavigateToImportCommand}" Classes="secondary" Padding="14,9">
@@ -154,9 +154,9 @@
 
         <Border Classes="card" Padding="48,40" IsVisible="{Binding ListVm.HasOnlyHiddenInstances}">
           <StackPanel Spacing="8" HorizontalAlignment="Center">
-            <TextBlock Text="All servers are hidden" FontSize="17" FontWeight="SemiBold"
+            <TextBlock Text="{loc:Tr 'All servers are hidden'}" FontSize="17" FontWeight="SemiBold"
                        HorizontalAlignment="Center"/>
-            <TextBlock Text="Select Show all above to view your servers. Hiding a server doesn't stop it."
+            <TextBlock Text="{loc:Tr 'Use Show All to see your hidden servers. They still run while hidden.'}"
                        TextWrapping="Wrap" TextAlignment="Center"/>
           </StackPanel>
         </Border>
@@ -172,7 +172,7 @@
             <DataTemplate x:DataType="vm:InstanceCardViewModel">
               <Border Classes="instance-card"
                       Classes.running-border="{Binding ShowRunningBorder}"
-                      Width="320" Margin="0,0,16,16"
+                      Width="320" Margin="0,0,16,16" Focusable="True" AutomationProperties.Name="{Binding Name}"
                       KeyDown="InstanceCard_OnKeyDown">
                 <Grid RowDefinitions="Auto, Auto, Auto, Auto, Auto">
 
@@ -190,6 +190,10 @@
 
                       <!-- Software / Capabilities Badges -->
                       <WrapPanel Orientation="Horizontal">
+                        <Border Classes="badge-pill" Margin="0,0,4,4" IsVisible="{Binding IsHidden}"
+                                ToolTip.Tip="{loc:Tr 'Hidden from default dashboard view'}">
+                          <TextBlock Text="{loc:Tr 'Hidden'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </Border>
                         <Border Classes="badge-pill" Margin="0,0,4,4">
                           <TextBlock Text="{Binding MinecraftVersion}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Border>
@@ -225,7 +229,7 @@
                                 IsVisible="{Binding IsBusy}"/>
                         <Ellipse Width="8" Height="8" Fill="{Binding StatusBrush}" VerticalAlignment="Center"
                                  IsVisible="{Binding !IsBusy}"/>
-                        <TextBlock Text="{Binding StatusText}" FontSize="12" FontWeight="SemiBold"
+                        <TextBlock Text="{Binding StatusLabel}" FontSize="12" FontWeight="SemiBold"
                                    Foreground="{Binding StatusBrush}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding RestartCountdownText}" FontSize="11"
                                    Foreground="{DynamicResource SystemFillColorCautionBrush}"
@@ -235,7 +239,7 @@
 
                     <!-- Overflow Menu Button -->
                     <Button Grid.Column="1" Classes="subtle" Padding="6" VerticalAlignment="Top"
-                            AutomationProperties.Name="Instance options" ToolTip.Tip="Instance Options">
+                            AutomationProperties.Name="{loc:Tr 'Instance options'}" ToolTip.Tip="{loc:Tr 'Instance Options'}">
                       <lucide:LucideIcon Kind="EllipsisVertical" Size="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
                       <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -243,10 +247,10 @@
                                     Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).TogglePinCommand}"
                                     CommandParameter="{Binding}"/>
                           <MenuItem Header="{Binding VisibilityMenuHeader}" Click="ToggleHidden_OnClick"/>
-                          <MenuItem Header="Open Console"
+                          <MenuItem Header="{loc:Tr 'Open Console'}"
                                     Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).OpenConsoleCommand}"
                                     CommandParameter="{Binding}"/>
-                          <MenuItem Header="Manage Players"
+                          <MenuItem Header="{loc:Tr 'Manage Players'}"
                                     Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).OpenPlayersCommand}"
                                     CommandParameter="{Binding}"/>
                           <MenuItem Header="{loc:Tr 'Export Instance'}"
@@ -311,7 +315,7 @@
                       <TextBlock Grid.Column="0" Text="IP:" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <TextBlock Grid.Column="1" Text="{Binding TunnelAddress}" FontSize="11" FontWeight="SemiBold"
                                  Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" ToolTip.Tip="Copy IP"
+                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" ToolTip.Tip="{loc:Tr 'Copy IP'}"
                               Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).CopyIpCommand}"
                               CommandParameter="{Binding}">
                         <lucide:LucideIcon Kind="Copy" Size="12"/>
@@ -324,10 +328,10 @@
 
                     <!-- Numeric Tunnel Address -->
                     <Grid ColumnDefinitions="Auto, *, Auto" IsVisible="{Binding HasNumericTunnelAddress}">
-                      <TextBlock Grid.Column="0" Text="Num:" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                      <TextBlock Grid.Column="0" Text="{loc:Tr 'Num:'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <TextBlock Grid.Column="1" Text="{Binding NumericTunnelAddress}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                  TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" ToolTip.Tip="Copy Numeric IP"
+                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" ToolTip.Tip="{loc:Tr 'Copy Numeric IP'}"
                               Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).CopyNumericIpCommand}"
                               CommandParameter="{Binding}">
                         <lucide:LucideIcon Kind="Copy" Size="12"/>
@@ -339,7 +343,7 @@
                       <TextBlock Grid.Column="0" Text="LAN:" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <TextBlock Grid.Column="1" Text="{Binding LanAddressDisplayText}" FontSize="11" FontFamily="Monospace"
                                  Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" ToolTip.Tip="Copy LAN IP"
+                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" ToolTip.Tip="{loc:Tr 'Copy LAN IP'}"
                               Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).CopyLanIpCommand}"
                               CommandParameter="{Binding}">
                         <lucide:LucideIcon Kind="Copy" Size="12"/>
@@ -351,7 +355,7 @@
                       <TextBlock Grid.Column="0" Text="{Binding BedrockIpLabel}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <TextBlock Grid.Column="1" Text="{Binding BedrockIpDisplayText}" FontSize="11" Foreground="#34D399"
                                  TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" ToolTip.Tip="Copy Bedrock IP"
+                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" ToolTip.Tip="{loc:Tr 'Copy Bedrock IP'}"
                               Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).CopyBedrockIpCommand}"
                               CommandParameter="{Binding}">
                         <lucide:LucideIcon Kind="Copy" Size="12"/>
@@ -360,10 +364,10 @@
 
                     <!-- Voice Chat Tunnel -->
                     <Grid ColumnDefinitions="Auto, *, Auto" IsVisible="{Binding ShowVoiceChatRow}">
-                      <TextBlock Grid.Column="0" Text="Voice:" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                      <TextBlock Grid.Column="0" Text="{loc:Tr 'Voice:'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <TextBlock Grid.Column="1" Text="{Binding VoiceChatTunnelAddress, FallbackValue='Local UDP configured'}" FontSize="11"
                                  Foreground="#60A5FA" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" IsVisible="{Binding HasVoiceChatTunnelAddress}" ToolTip.Tip="Copy Voice Chat Address"
+                      <Button Grid.Column="2" Classes="subtle" Padding="5,3" IsVisible="{Binding HasVoiceChatTunnelAddress}" ToolTip.Tip="{loc:Tr 'Copy Voice Chat Address'}"
                               Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).CopyVoiceChatIpCommand}"
                               CommandParameter="{Binding}">
                         <lucide:LucideIcon Kind="Copy" Size="12"/>
@@ -438,7 +442,7 @@
                               Classes="secondary" HorizontalAlignment="Stretch" Padding="0,7" ToolTip.Tip="{loc:Tr 'Player Management'}">
                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
                           <lucide:LucideIcon Kind="Users" Size="13"/>
-                          <TextBlock Text="Players" FontSize="12"/>
+                          <TextBlock Text="{loc:Tr 'Players'}" FontSize="12"/>
                         </StackPanel>
                       </Button>
                       <Button Grid.Column="4"
