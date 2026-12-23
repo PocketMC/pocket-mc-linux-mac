@@ -554,6 +554,50 @@ public sealed class RemoteDashboardHost : IHostedService
         // ---------------------------------------------------------
         // File Manager
         // ---------------------------------------------------------
+        // Separate, deliberately narrow operator files surface. The owner's general file manager
+        // remains unchanged. Assignment is rechecked immediately before each modifying operation.
+        bool CanUseNotes(HttpContext context, Guid id) =>
+            _settingsService.Settings.RemoteControl.AllowRemoteFileManager &&
+            SignedInAccess(context) is { } access && access.CanAccess(id) && access.Allows(user => user.AllowRemoteFileManager);
+
+        api.MapGet("/instances/{instanceId}/notes", async (HttpContext context, string instanceId) =>
+        {
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !CanUseNotes(context, instance.Id)) return Results.StatusCode(403);
+            return RemoteOperatorNotes.List(instance.Path);
+        });
+        api.MapGet("/instances/{instanceId}/notes/{name}", async (HttpContext context, string instanceId, string name) =>
+        {
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !CanUseNotes(context, instance.Id)) return Results.StatusCode(403);
+            return await RemoteOperatorNotes.ReadAsync(instance.Path,name,context.RequestAborted);
+        });
+        api.MapPut("/instances/{instanceId}/notes/{name}", async (HttpContext context, string instanceId, string name) =>
+        {
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !CanUseNotes(context, instance.Id)) return Results.StatusCode(403);
+            const int limit = 400 * 1024;
+            if (context.Request.ContentLength > limit) return Results.StatusCode(413);
+            if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly:false } body)
+                body.MaxRequestBodySize = limit;
+            var note = await ReadJsonAsync<OperatorNoteRequest>(context);
+            using var operation = await _operations.AcquireAsync(instance.Path,cancellationToken:context.RequestAborted);
+            if (!CanUseNotes(context,instance.Id)) return Results.StatusCode(403);
+            var result = await RemoteOperatorNotes.SaveAsync(instance.Path,name,note?.Content,context.RequestAborted);
+            if (result is IStatusCodeHttpResult { StatusCode:200 }) _auditLogService.Log(context.Connection.RemoteIpAddress?.ToString(),"notes.save",instance.Id,name);
+            return result;
+        });
+        api.MapDelete("/instances/{instanceId}/notes/{name}", async (HttpContext context, string instanceId, string name) =>
+        {
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !CanUseNotes(context,instance.Id)) return Results.StatusCode(403);
+            using var operation = await _operations.AcquireAsync(instance.Path,cancellationToken:context.RequestAborted);
+            if (!CanUseNotes(context,instance.Id)) return Results.StatusCode(403);
+            var result = RemoteOperatorNotes.Delete(instance.Path,name);
+            if (result is IStatusCodeHttpResult { StatusCode:200 }) _auditLogService.Log(context.Connection.RemoteIpAddress?.ToString(),"notes.delete",instance.Id,name);
+            return result;
+        });
+
         api.MapGet("/instances/{instanceId}/files", async (HttpContext context, string instanceId, string? path) =>
         {
             if (!HasPermission(context, settings => settings.AllowRemoteFileManager, user => user.AllowRemoteFileManager)) return Results.StatusCode(StatusCodes.Status403Forbidden);
@@ -1027,9 +1071,12 @@ public sealed class RemoteDashboardHost : IHostedService
             AllowRemoteServerSettings = HasPermission(context, settings => settings.AllowRemoteServerSettings, user => user.AllowRemoteServerSettings),
             AllowRemoteServerAddons = HasPermission(context, settings => settings.AllowRemoteServerAddons, user => user.AllowRemoteServerAddons),
             AllowRemoteFileManager = SignedInAccess(context)?.Owner == true && settings.AllowRemoteFileManager,
+            AllowOperatorNotes = SignedInAccess(context)?.Allows(user => user.AllowRemoteFileManager) == true && settings.AllowRemoteFileManager,
             AllowRemoteServerBackups = HasPermission(context, settings => settings.AllowRemoteServerBackups, user => user.AllowRemoteServerBackups)
         };
     }
+
+    private sealed record OperatorNoteRequest(string? Content);
 
     private bool CanAccessRemoteFile(HttpContext context, string relativePath)
     {

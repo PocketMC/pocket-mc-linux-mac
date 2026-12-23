@@ -74,6 +74,18 @@ public class RemoteDashboardHostTests
             Assert.Equal(assigned.Id, document.RootElement[0].GetProperty("id").GetGuid());
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/instances/{other.Id}/status", timeout.Token)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/instances/{assigned.Id}/properties", timeout.Token)).StatusCode);
+            string notePath=$"/api/instances/{assigned.Id}/notes/setup.txt";
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/instances/{assigned.Id}/notes",timeout.Token)).StatusCode);
+            operatorUser.AllowRemoteFileManager=true;
+            using var noteBody=new StringContent("{\"content\":\"Gather wood at spawn.\"}",Encoding.UTF8,"application/json");
+            Assert.Equal(HttpStatusCode.OK,(await client.PutAsync(notePath,noteBody,timeout.Token)).StatusCode);
+            using var note=await client.GetAsync(notePath,timeout.Token);
+            Assert.Contains("Gather wood",await note.Content.ReadAsStringAsync(timeout.Token));
+            Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync($"/api/instances/{other.Id}/notes",timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/instances/{assigned.Id}/files",timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK,(await client.DeleteAsync(notePath,timeout.Token)).StatusCode);
+            operatorUser.AllowRemoteFileManager=false;
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync(notePath,timeout.Token)).StatusCode);
             operatorUser.AllowRemoteServerSettings = false;
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/instances/{assigned.Id}/properties", timeout.Token)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/logout", null, timeout.Token)).StatusCode);

@@ -170,7 +170,7 @@
                         <CheckBox IsChecked="{Binding AllowRemotePlayerActions}" Content="Manage players"/>
                         <CheckBox IsChecked="{Binding AllowRemoteServerSettings}" Content="Edit server settings"/>
                         <CheckBox IsChecked="{Binding AllowRemoteServerAddons}" Content="Manage installed add-ons"/>
-                        <CheckBox IsChecked="{Binding AllowRemoteFileManager}" Content="Manage server files (signed-in owner only)"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteFileManager}" Content="Server files for the signed-in owner; notes for permitted operators"/>
                         <CheckBox IsChecked="{Binding AllowRemoteServerBackups}" Content="Manage backups"/>
                       </StackPanel>
                     </Border>
@@ -286,8 +286,8 @@
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Spacing="8">
                                                 <CheckBox IsChecked="{Binding AllowRemoteServerAddons}" Content="{loc:Tr 'Allow Plugin / Mod Management'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <CheckBox IsChecked="{Binding AllowRemoteFileManager}" IsEnabled="False" Content="File changes (owner only)" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <CheckBox IsChecked="{Binding AllowRemoteServerBackups}" Content="Allow Backup Management" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteFileManager}" Content="{loc:Tr 'Manage plain-text notes on assigned servers'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteServerBackups}" Content="{loc:Tr 'Allow Backup Management'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                             </StackPanel>
                                         </Grid>
                                     </StackPanel>

@@ -5,6 +5,8 @@
   "dateFormat": "yyyy年M月d日",
   "dateTimeFormat": "yyyy年M月d日 HH:mm",
   "strings": {
+    "Manage plain-text notes on assigned servers": "管理指定服务器上的纯文本笔记",
+    "Allow Backup Management": "允许管理备份",
     " \"Next\"": " “下一步”",
     " \"Other\"": " “其他”",
     " (e.g. gentle-horse-123).": "（例如 gentle-horse-123）。",

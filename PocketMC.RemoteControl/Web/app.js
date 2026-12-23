@@ -654,8 +654,11 @@ function renderStatus(remoteStatus, instanceStatus) {
 
   const fileManagerTabBtn = document.querySelector('.tab-button[data-tab="files"]');
   if (fileManagerTabBtn) {
-    fileManagerTabBtn.hidden = !remoteStatus.allowRemoteFileManager;
-    if (!remoteStatus.allowRemoteFileManager && fileManagerTabBtn.classList.contains("active")) {
+    notesOnly = Boolean(remoteStatus.allowOperatorNotes && !remoteStatus.allowRemoteFileManager);
+    document.getElementById("tab-files")?.classList.toggle("notes-only", notesOnly);
+    const panel = document.getElementById("operatorNotesPanel"); if (panel) panel.hidden = !remoteStatus.allowOperatorNotes;
+    fileManagerTabBtn.hidden = !(remoteStatus.allowRemoteFileManager || remoteStatus.allowOperatorNotes);
+    if (fileManagerTabBtn.hidden && fileManagerTabBtn.classList.contains("active")) {
       resetTabsToOverview();
     }
   }
@@ -1579,8 +1582,47 @@ if (addonSearch) {
 let currentFileDirectoryPath = "";
 let currentEditingFilePath = null;
 
+let notesOnly = false;
+let notesServer = null;
+const notesList = document.getElementById("operatorNoteList");
+const noteName = document.getElementById("operatorNoteName");
+const noteText = document.getElementById("operatorNoteText");
+async function loadOperatorNotes(id) {
+  if (!id || !notesList || document.getElementById("operatorNotesPanel")?.hidden) return;
+  if (notesServer !== id) { notesServer=id; noteName.value=""; noteText.value=""; notesList.replaceChildren(); }
+  const base = "/api/instances/" + encodeURIComponent(id) + "/notes";
+  try {
+    const names = await api(base);
+    if (selectedInstanceId !== id) return;
+    notesList.replaceChildren();
+    for (const name of names) {
+      const button = document.createElement("button"); button.type="button"; button.textContent=name;
+      button.addEventListener("click", async () => {
+        try { const note = await api(base + "/" + encodeURIComponent(name)); if (selectedInstanceId === id) { noteName.value=note.name; noteText.value=note.content; } }
+        catch (error) { showSnackbar(formatFriendlyError(error), "error"); }
+      });
+      notesList.appendChild(button);
+    }
+  } catch (error) { if (selectedInstanceId===id) showSnackbar(formatFriendlyError(error), "error"); }
+}
+async function editNote(remove) {
+  const id=selectedInstanceId, name=noteName.value.trim();
+  if (!id || notesServer!==id || !name) return;
+  if (remove && !window.confirm("Delete " + name + " from this server?")) return;
+  try {
+    await api("/api/instances/"+encodeURIComponent(id)+"/notes/"+encodeURIComponent(name), remove?{method:"DELETE"}:{method:"PUT",body:JSON.stringify({content:noteText.value})});
+    if (selectedInstanceId!==id) return;
+    if(remove){ noteName.value=""; noteText.value=""; }
+    await loadOperatorNotes(id);
+  } catch(error) { showSnackbar(formatFriendlyError(error), "error"); }
+}
+document.getElementById("operatorNoteSave")?.addEventListener("click",()=>editNote(false));
+document.getElementById("operatorNoteRemove")?.addEventListener("click",()=>editNote(true));
+
 async function loadFiles(instanceId, path = "") {
   if (!instanceId) return;
+  void loadOperatorNotes(instanceId);
+  if (notesOnly) return;
   currentFileDirectoryPath = path;
   const container = document.getElementById("filesListContainer");
   const noMsg = document.getElementById("noFilesMsg");
