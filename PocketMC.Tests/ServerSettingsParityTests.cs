@@ -378,7 +378,7 @@ public class ServerSettingsParityTests
         try
         {
             var logs=new FakeConsoleLogService();var runner=new FakeBedrockProcessRunner(logs, "not ready");
-            var instance=new ServerInstance{Path=root,Slug="test",EngineType=EngineType.Bedrock};
+            var instance=new ServerInstance{Path=root,Slug="bedrock-srv",EngineType=EngineType.Bedrock};
             using var deadline=new CancellationTokenSource();
             if(cancel) deadline.CancelAfter(30);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>BedrockSnapshotService.StageAsync(runner,logs,instance,Path.Combine(root,"worlds","demo"),
