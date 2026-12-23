@@ -14,6 +14,14 @@ namespace PocketMC.Tests;
 public class RemoteControlServicesTests
 {
     [Fact]
+    public void MissingNetworkInterfaceAccessLeavesLoopbackAvailableForLocalUse()
+    {
+        var network = new LocalNetworkAddressService(() => throw new System.Net.NetworkInformation.NetworkInformationException(13));
+        Assert.Empty(network.GetLocalIPv4Addresses());
+        Assert.Equal(new[] { "http://127.0.0.1:49152" }, network.GetLocalUrls(49152));
+    }
+
+    [Fact]
     public void RemoteControlActionResult_SuccessfulAndFailedFactoriesWork()
     {
         var success = RemoteControlActionResult.Successful("All good");
