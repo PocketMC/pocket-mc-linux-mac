@@ -97,8 +97,9 @@ internal static class UiRoutes
             }
         }
         if(dir!=null) File.WriteAllText(Path.Combine(dir,only==null?"reachability.json":$"reachability-{only}.json"),JsonSerializer.Serialize(results,new JsonSerializerOptions{WriteIndented=true}));
-        if(results.Any(r=>!r.Hit))throw new InvalidOperationException("One or more route anchors could not be reached. See matrix report.");
-        Console.WriteLine($"PASS {results.Count} route/theme/zoom cases: primary controls reachable by pointer after scrolling. Other controls are reported separately.");
+        if(results.Any(r=>!r.Hit || r.UnreachedControls.Length>0))
+            throw new InvalidOperationException("One or more route anchors or realized interactive controls could not be hit after scrolling. See matrix report.");
+        Console.WriteLine($"PASS {results.Count} route/theme/zoom cases: primary controls and all enumerated realized controls reachable by pointer after scrolling.");
     }
     private static string Name(Control control) => AutomationProperties.GetName(control) ?? control.Name ??
         (control as ContentControl)?.Content as string ?? (control as TextBox)?.Watermark ??
