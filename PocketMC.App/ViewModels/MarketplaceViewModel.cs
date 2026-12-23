@@ -28,6 +28,7 @@ public partial class SearchResultItemViewModel : ObservableObject
 {
     public ModrinthHit Hit { get; }
     public string Provider { get; }
+    public bool IsDataPack { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActionButtonText))]
@@ -46,11 +47,12 @@ public partial class SearchResultItemViewModel : ObservableObject
     public string InitialLetter => Hit.Title.Length > 0 ? Hit.Title.Substring(0, 1).ToUpperInvariant() : "?";
     public string ActionButtonText => IsInstalling ? "Installing..." : (IsInstalled ? "Reinstall" : "Install");
 
-    public SearchResultItemViewModel(ModrinthHit hit, bool isInstalled, string provider = "Modrinth")
+    public SearchResultItemViewModel(ModrinthHit hit, bool isInstalled, string provider = "Modrinth", bool isDataPack = false)
     {
         Hit = hit;
         _isInstalled = isInstalled;
         Provider = provider;
+        IsDataPack = isDataPack;
     }
 
     public async Task LoadIconAsync(HttpClient httpClient)
@@ -118,6 +120,7 @@ public partial class MarketplaceViewModel : ObservableObject
     private readonly IDialogService? _dialogService;
 
     private int _currentOffset;
+    private int _searchGeneration;
     private bool _suppressAutoSearch;
     private Action<string>? _onMapDownloaded;
     private Action<string>? _onModpackDownloaded;
@@ -277,7 +280,7 @@ public partial class MarketplaceViewModel : ObservableObject
         _instance = new ServerInstance();
     }
 
-    public void Initialize(ServerInstance instance)
+    public void Initialize(ServerInstance instance, string? preferredType = null)
     {
         _suppressAutoSearch = true;
         try
@@ -331,7 +334,8 @@ public partial class MarketplaceViewModel : ObservableObject
                 SearchPlaceholder = "Search mods/plugins...";
             }
 
-            SelectedType = Types.FirstOrDefault() ?? "Mods";
+            if (JavaDataPackLibrary.Supports(instance.EngineType)) Types.Add("Data packs");
+            SelectedType = preferredType != null && Types.Contains(preferredType) ? preferredType : Types.FirstOrDefault() ?? "Mods";
             SelectedSort = "Trending";
             ShowCurseForgeKeyPanel = false;
             IsEmptyResults = false;
@@ -586,6 +590,9 @@ public partial class MarketplaceViewModel : ObservableObject
 
     private async Task SearchInternalAsync(bool append)
     {
+        int generation = Interlocked.Increment(ref _searchGeneration);
+        string requestedProvider = SelectedProvider;
+        bool requestsPacks = !IsMapMode && !IsModpackMode && SelectedType == "Data packs";
         if (!append)
         {
             _currentOffset = 0;
@@ -656,6 +663,12 @@ public partial class MarketplaceViewModel : ObservableObject
                     ? await _curseForgeService.SearchAsync("project_type:modpack", mcVersionArg, loaderArg, SearchQuery, _currentOffset)
                     : await _modrinthService.SearchAsync("project_type:modpack", mcVersionArg, loaders, sort, SearchQuery, _currentOffset);
             }
+            else if (requestsPacks)
+            {
+                hits = requestedProvider == "CurseForge"
+                    ? await _curseForgeService.SearchAsync("project_type:datapack", Instance.EngineVersion, "datapack", SearchQuery, _currentOffset)
+                    : await _modrinthService.SearchAsync("project_type:datapack", Instance.EngineVersion, new[] { "datapack" }, MapSortKey(SelectedSort), SearchQuery, _currentOffset);
+            }
             else
             {
                 string apiType = SelectedType == "Plugins" ? "project_type:plugin" : "project_type:mod";
@@ -679,6 +692,7 @@ public partial class MarketplaceViewModel : ObservableObject
                 }
             }
 
+            if (generation != _searchGeneration) return;
             if (TryDetectCurseForgeKeyError(hits, out string keyTitle, out string keyDetail))
             {
                 DispatchOnUi(() =>
@@ -695,13 +709,14 @@ public partial class MarketplaceViewModel : ObservableObject
 
             DispatchOnUi(() =>
             {
+                if (generation != _searchGeneration) return;
                 foreach (var hit in hits)
                 {
                     if (!SearchResults.Any(r => string.Equals(r.Hit.Slug, hit.Slug, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(hit.Slug)))
                     {
                         bool isInstalled = !IsMapMode && !IsModpackMode &&
                                            InstalledAddons.Any(a => string.Equals(a.ProjectId, hit.ProjectId, StringComparison.OrdinalIgnoreCase));
-                        var itemVM = new SearchResultItemViewModel(hit, isInstalled, SelectedProvider);
+                        var itemVM = new SearchResultItemViewModel(hit, isInstalled, requestedProvider, requestsPacks);
                         SearchResults.Add(itemVM);
                         _ = itemVM.LoadIconAsync(_httpClient);
                     }
@@ -729,6 +744,7 @@ public partial class MarketplaceViewModel : ObservableObject
         {
             DispatchOnUi(() =>
             {
+                if (generation != _searchGeneration) return;
                 IsSearching = false;
                 IsLoadingMore = false;
             });
@@ -779,7 +795,7 @@ public partial class MarketplaceViewModel : ObservableObject
             return;
         }
 
-        string itemType = IsModpackMode ? "modpacks" : (SelectedType == "Plugins" ? "plugins" : "mods");
+        string itemType = IsModpackMode ? "modpacks" : SelectedType.ToLowerInvariant();
         EmptyStateDetail = string.IsNullOrEmpty(trimmed)
             ? $"No {itemType} matched the selected filter criteria. Try selecting 'Any' for loader or version."
             : $"No {itemType} matched \"{trimmed}\". Try checking for spelling errors or adjusting your filters.";
@@ -888,9 +904,27 @@ public partial class MarketplaceViewModel : ObservableObject
                 return;
             }
 
-            IAddonProvider provider = SelectedProvider == "CurseForge"
+            IAddonProvider provider = itemVM.Provider == "CurseForge"
                 ? _curseForgeService
                 : _modrinthService;
+
+            if (itemVM.IsDataPack)
+            {
+                string id = itemVM.Hit.ProjectId;
+                if (string.IsNullOrWhiteSpace(id)) throw new InvalidDataException("This result lacks a provider project ID.");
+                var targetInstance = Instance;
+                if (_dialogService != null)
+                {
+                    var response = await _dialogService.ShowDialogAsync("Install data pack?",
+                        $"Install {itemVM.Hit.Title} and its required Java data packs into {targetInstance.Name}? Existing files will not be replaced.",
+                        DialogType.Question, showCancel: true);
+                    if (response != DialogResult.Yes && response != DialogResult.Ok) { StatusText = "Installation cancelled."; return; }
+                }
+                int count = await new JavaDataPackMarketplace(_httpClient).InstallAsync(targetInstance, provider, id);
+                itemVM.IsInstalled = true;
+                StatusText = count == 0 ? "These data packs are already installed." : $"Installed {count} data pack(s) into {targetInstance.Name}.";
+                return;
+            }
 
             string mcVersion = Instance.EngineVersion;
             var compat = IsModpackMode

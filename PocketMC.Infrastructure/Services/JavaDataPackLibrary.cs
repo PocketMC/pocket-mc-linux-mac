@@ -52,7 +52,16 @@ public static class JavaDataPackLibrary
             await using (var input = File.OpenRead(source))
             await using (var output = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
                 await input.CopyToAsync(output, ct);
-            using (var archive = ZipFile.OpenRead(stage))
+            await ValidateArchiveAsync(stage, ct);
+            ct.ThrowIfCancellationRequested();
+            File.Move(stage, destination);
+        }
+        finally { if (File.Exists(stage)) File.Delete(stage); }
+    }
+
+    internal static async Task ValidateArchiveAsync(string path, CancellationToken ct)
+    {
+        using (var archive = ZipFile.OpenRead(path))
             {
                 LocalWorldArchive.CheckZip(archive);
                 var metadata = archive.GetEntry("pack.mcmeta");
@@ -63,10 +72,6 @@ public static class JavaDataPackLibrary
                 if (!json.RootElement.TryGetProperty("pack", out var pack) || pack.ValueKind != JsonValueKind.Object)
                     throw new InvalidDataException("Invalid pack.mcmeta: missing pack object.");
             }
-            ct.ThrowIfCancellationRequested();
-            File.Move(stage, destination);
-        }
-        finally { if (File.Exists(stage)) File.Delete(stage); }
     }
 
     public static async Task SetEnabledAsync(ServerInstance instance, JavaDataPack entry, bool enable)
@@ -91,7 +96,7 @@ public static class JavaDataPackLibrary
     }
 
     private static bool Exists(string p) => Directory.Exists(p) || File.Exists(p);
-    private static string World(ServerInstance instance)
+    internal static string World(ServerInstance instance)
     {
         if (!Supports(instance.EngineType)) throw new InvalidOperationException("Java data packs aren't supported on this server engine.");
         string root = Check(instance.Path);
@@ -107,7 +112,7 @@ public static class JavaDataPackLibrary
             }
         return Check(PathSafety.ValidateContainedPath(root, BackupService.ValidateBedrockLevelName(level)) ?? throw new InvalidDataException("Unsafe configured world."));
     }
-    private static string Target(string world, string dir, string name)
+    internal static string Target(string world, string dir, string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name.StartsWith('.') || name.IndexOfAny(new[] { '/', '\\', ':', '\0' }) >= 0 || name.Any(char.IsControl))
             throw new InvalidDataException("Invalid data pack name.");

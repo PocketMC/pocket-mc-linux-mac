@@ -96,6 +96,9 @@ namespace PocketMC.Infrastructure.Services
                 }
             }
 
+            if (normalizedLoader == "datapack")
+                return fileNode["fileName"]?.ToString().EndsWith(".zip", StringComparison.OrdinalIgnoreCase) == true;
+
             bool metaMatches = allVersions.Any(v =>
                 v.Equals(normalizedLoader, StringComparison.OrdinalIgnoreCase) ||
                 v.Contains($"-{normalizedLoader}", StringComparison.OrdinalIgnoreCase) ||
@@ -156,6 +159,7 @@ namespace PocketMC.Infrastructure.Services
                     "project_type:modpack" => "4471",
                     "project_type:plugin" => "5",
                     "project_type:world" => "17",
+                    "project_type:datapack" => "6945",
                     "6945" => "6945",
                     _ => "6"
                 };
@@ -386,6 +390,7 @@ namespace PocketMC.Infrastructure.Services
             var v = new MarketplaceVersion
             {
                 Id = fileId.ToString(),
+                GameVersions = fileNode["gameVersions"]?.AsArray().Select(n => n?.ToString() ?? "").ToList() ?? new(),
                 Name = fileNode["displayName"]?.ToString() ?? "Latest",
                 ProjectId = project?.Id ?? fileNode["modId"]?.ToString() ?? "",
                 ProjectTitle = project?.Title ?? "Unknown Project",

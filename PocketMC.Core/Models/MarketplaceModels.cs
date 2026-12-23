@@ -31,6 +31,8 @@ namespace PocketMC.Core.Models
         public string? HashType { get; set; }
         public string? ReleaseType { get; set; } = "release";
         public List<string> Warnings { get; set; } = new();
+        public List<string> GameVersions { get; set; } = new();
+        public List<string> Loaders { get; set; } = new();
         public List<MarketplaceDependency> Dependencies { get; set; } = new();
         public string? ClientSide { get; set; }
         public string? ServerSide { get; set; }

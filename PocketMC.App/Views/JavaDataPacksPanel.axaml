@@ -14,6 +14,7 @@
       </DataTemplate></ListBox.ItemTemplate>
     </ListBox>
     <WrapPanel>
+      <Button Content="Browse marketplace" Command="{Binding BrowseJavaDataPacksCommand}" Margin="0,0,8,0"/>
       <Button Content="Import ZIP" Classes="primary" Command="{Binding ImportJavaDataPackCommand}" Margin="0,0,8,0"/>
       <Button Content="{Binding SelectedJavaDataPack.ToggleText, TargetNullValue=Enable/disable}" Classes="secondary" Command="{Binding ToggleJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
       <Button Content="Remove" Classes="secondary" Command="{Binding RemoveJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}"/>
