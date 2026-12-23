@@ -705,8 +705,8 @@
             <StackPanel Spacing="12" IsVisible="{Binding Addons.SupportsBedrockAddons}">
               <Grid ColumnDefinitions="Auto, *, Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
-                  <RadioButton Content="{loc:Tr 'Behavior Packs'}" IsChecked="{Binding Addons.IsBehaviorPacksTabSelected, Mode=TwoWay}" GroupName="BdsPacks"/>
-                  <RadioButton Content="{loc:Tr 'Resource Packs'}" IsChecked="{Binding Addons.IsResourcePacksTabSelected, Mode=TwoWay}" GroupName="BdsPacks" Margin="6,0,0,0"/>
+                  <RadioButton Content="{loc:Tr 'Behavior Packs'}" IsChecked="{Binding Addons.IsBehaviorPacksTabSelected, Mode=OneWay}" Command="{Binding Addons.SelectBehaviorPacksCommand}"/>
+                  <RadioButton Content="{loc:Tr 'Resource Packs'}" IsChecked="{Binding Addons.IsResourcePacksTabSelected, Mode=OneWay}" Command="{Binding Addons.SelectResourcePacksCommand}" Margin="6,0,0,0"/>
                 </StackPanel>
                 <Button Grid.Column="2" Content="{loc:Tr 'Import Add-on (.mcpack/.mcaddon)'}" Command="{Binding Addons.ImportBedrockAddonCommand}" Classes="primary" Padding="14,8"/>
               </Grid>

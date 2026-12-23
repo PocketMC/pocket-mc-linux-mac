@@ -30,6 +30,34 @@ namespace PocketMC.Tests
 
     public class ServerSettingsViewModelTests
     {
+        private sealed class CountingGeyserDetector : IGeyserDetector
+        {
+            public int Reads { get; private set; }
+            public bool IsGeyserInstalled(string? path) { Reads++; return false; }
+        }
+
+        [Fact]
+        public void Initialize_LoadsOneTime_AndExplicitSameInstanceRefreshReflectsDiskEdits()
+        {
+            var root = Directory.CreateTempSubdirectory("pocketmc-settings-init-");
+            try
+            {
+                var instance = new ServerInstance { Slug = "garden", Name = "Garden", Path = root.FullName };
+                var path = Path.Combine(root.FullName, "server.properties");
+                File.WriteAllText(path, "motd=Original");
+                var detector = new CountingGeyserDetector();
+                var model = new ServerSettingsViewModel(new FakeInstanceService(), new FakeSettingsService(), geyserDetector: detector);
+                model.Initialize(instance);
+                Assert.Equal(1, detector.Reads);
+                Assert.Equal("Original", model.Motd);
+                File.WriteAllText(path, "motd=Changed outside the app");
+                model.Initialize(instance);
+                Assert.Equal(2, detector.Reads);
+                Assert.Equal("Changed outside the app", model.Motd);
+            }
+            finally { root.Delete(true); }
+        }
+
         [Fact]
         public async Task ServerSettingsViewModel_LoadSaveCancelDraftModel()
         {

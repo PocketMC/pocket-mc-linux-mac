@@ -115,6 +115,11 @@ namespace PocketMC.App.ViewModels.Settings
             set => IsBehaviorPacksTabSelected = !value;
         }
 
+        // Radio selection is a user intent, not an unchecked notification from another
+        // control. Two opposite two-way properties can feed back when views are reopened.
+        [RelayCommand] private void SelectBehaviorPacks() => IsBehaviorPacksTabSelected = true;
+        [RelayCommand] private void SelectResourcePacks() => IsBehaviorPacksTabSelected = false;
+
         public List<string> SortOptions { get; } = new() { "Name", "Last Modified", "Size", "Loader Type", "Source" };
 
         public ObservableCollection<AddonItemViewModel> Plugins { get; } = new();

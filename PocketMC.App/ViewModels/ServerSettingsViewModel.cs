@@ -188,8 +188,10 @@ namespace PocketMC.App.ViewModels
 
         public void Initialize(ServerInstance instance)
         {
-            SelectedInstance = instance;
-            LoadSettings();
+            // A change triggers OnSelectedInstanceChanged, which loads this instance.
+            // An explicit refresh of the same instance must still re-read its files.
+            if (ReferenceEquals(SelectedInstance, instance)) LoadSettings();
+            else SelectedInstance = instance;
         }
 
         partial void OnSelectedInstanceChanged(ServerInstance? value)
