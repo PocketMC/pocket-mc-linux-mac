@@ -19,6 +19,79 @@ namespace PocketMC.Tests;
 
 public class TunnelAndNewsParityTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cloudflared_RecognizesAgentOutputAndRejectsEarlyExit(bool writesUrl)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("pocketmc-agent-test-").FullName;
+        var settings = new TempSettingsService(root);
+        settings.Settings.RemoteControl.Enabled = true;
+        settings.Settings.RemoteControl.AccessMode = RemoteAccessMode.CloudflaredQuickTunnel;
+        settings.Settings.RemoteControl.RequireAuthentication = true;
+        settings.Settings.RemoteControl.PasswordHash = "fixture-only";
+        var provider = new CloudflaredQuickTunnelProvider(settings);
+        var manager = new RemoteTunnelManager(new[] { provider }, settings);
+        try
+        {
+            var path = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "bin")).FullName, "cloudflared");
+            await File.WriteAllTextAsync(path, writesUrl
+                ? "#!/bin/sh\necho 'INF | https://pocket-mc-test.trycloudflare.com |' >&2\nexec sleep 120\n"
+                : "#!/bin/sh\necho 'agent unavailable' >&2\nexit 1\n");
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var result = await manager.StartAsync().WaitAsync(TimeSpan.FromSeconds(8));
+            Assert.Equal(writesUrl, result.Success);
+            Assert.Equal(writesUrl, manager.GetStatus().IsRunning);
+            if (writesUrl)
+            {
+                Assert.Equal("https://pocket-mc-test.trycloudflare.com", result.PublicUrl);
+                Assert.Equal(result.PublicUrl, (await manager.StartAsync()).PublicUrl);
+            }
+        }
+        finally
+        {
+            await manager.StopAsync();
+            Directory.Delete(root, recursive: true);
+        }
+        Assert.False(provider.IsRunning);
+        Assert.Equal(string.Empty, provider.PublicUrl);
+    }
+
+    [Theory]
+    [InlineData(RemoteAccessMode.LanOnly, true)]
+    [InlineData(RemoteAccessMode.CloudflaredQuickTunnel, false)]
+    [InlineData(RemoteAccessMode.PlayitHttpsTunnel, false)]
+    public async Task DashboardWithoutOwnerCredentialsNeverLaunchesPublicAgent(RemoteAccessMode mode, bool success)
+    {
+        var root = Directory.CreateTempSubdirectory("pocketmc-access-mode-").FullName;
+        try
+        {
+            var settings = new TempSettingsService(root);
+            var remote = settings.Settings.RemoteControl;
+            remote.Enabled = true;
+            remote.AccessMode = mode;
+            remote.TunnelProviderId = "cloudflared-quick"; // legacy saved choice
+            remote.RequireAuthentication = true;
+            var provider = new UnexpectedRemoteProvider();
+            var manager = new RemoteTunnelManager(new[] { provider }, settings);
+            var result = await manager.StartAsync();
+            Assert.Equal(success, result.Success);
+            Assert.Null(result.PublicUrl);
+            if (!success) Assert.Contains("password", result.ErrorMessage);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class UnexpectedRemoteProvider : IRemoteTunnelProvider
+    {
+        public string ProviderId => "cloudflared-quick";
+        public string DisplayName => ProviderId;
+        public Task<bool> StartAsync() => throw new InvalidOperationException("Must not start a public provider");
+        public Task StopAsync() => Task.CompletedTask;
+        public Task<string> GetStatusAsync() => Task.FromResult("Stopped");
+    }
+
     [Fact]
     public void CloudflaredQuickTunnelProvider_ResolveDownloadSpec_ReturnsTgzOnMacOsAndBinaryOnLinux()
     {

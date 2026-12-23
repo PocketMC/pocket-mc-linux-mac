@@ -26,6 +26,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
 
     public static IReadOnlyList<RemoteAccessModeOption> RemoteAccessModeOptions { get; } =
     [
+        new(RemoteAccessMode.LanOnly, "Local network only"),
         new(RemoteAccessMode.CloudflaredQuickTunnel, "Cloudflare Quick Tunnel"),
         new(RemoteAccessMode.PlayitHttpsTunnel, "PlayIt Premium HTTPS")
     ];
@@ -178,9 +179,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         _port = remote.Port <= 0 ? 25580 : remote.Port;
         _requireAuthentication = remote.RequireAuthentication;
         _username = remote.Username;
-        _accessMode = remote.AccessMode == RemoteAccessMode.LanOnly
-            ? RemoteAccessMode.CloudflaredQuickTunnel
-            : remote.AccessMode;
+        _accessMode = remote.AccessMode;
 
         _isDiscordLinked = !string.IsNullOrEmpty(_settingsService.Settings.DiscordUserId);
         _enableDiscordNotifications = _settingsService.Settings.EnableDiscordNotifications;
@@ -223,14 +222,13 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         {
             var result = await _dialogService.PromptCredentialsAsync(
                 "Setup Admin Credentials",
-                "Remote Control requires authentication to be secure. Please set up the primary admin account, or turn off authentication to continue without it.",
+                "Remote Control requires authentication to be secure. Set up the owner account to continue. Cancel leaves Remote Control off.",
                 askUsername,
                 askPassword);
 
             if (result.Username == null && result.Password == null)
             {
-                RequireAuthentication = false;
-                SaveAndRestart();
+                IsEnabled = false;
                 break;
             }
 
@@ -285,6 +283,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
             Password = string.Empty;
             _settingsService.Settings.RemoteControl.Username = null;
             _settingsService.Settings.RemoteControl.PasswordHash = null;
+            _settingsService.Settings.RemoteControl.SecurityStamp = Guid.NewGuid().ToString();
 
             _settingsService.Save();
             OnPropertyChanged(nameof(IsPasswordSet));
@@ -508,7 +507,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         {
             if (IsEnabled)
             {
-                IsLoadingPublicUrl = true;
+                IsLoadingPublicUrl = AccessMode != RemoteAccessMode.LanOnly;
                 PublicUrlErrorText = null;
                 PublicUrl = null;
                 PublicUrlProviderName = AccessMode switch

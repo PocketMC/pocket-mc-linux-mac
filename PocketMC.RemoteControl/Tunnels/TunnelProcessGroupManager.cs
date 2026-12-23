@@ -75,6 +75,9 @@ public class TunnelProcessGroupManager
         }
     }
 
+    public Task WaitForExitAsync(CancellationToken cancellationToken) =>
+        _process?.WaitForExitAsync(cancellationToken) ?? Task.CompletedTask;
+
     public void StopProcessGroup()
     {
         if (_process == null || _process.HasExited) return;

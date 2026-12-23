@@ -24,6 +24,7 @@ public sealed class RemoteControlCoordinator
     private readonly HttpClient _httpClient;
     private string? _lastNotifiedTunnelUrl;
     private string? _lastNotifiedUrl;
+    private string? _lastTunnelError;
 
     public RemoteControlCoordinator(
         ISettingsService settingsService,
@@ -51,10 +52,11 @@ public sealed class RemoteControlCoordinator
             HostRunning = _dashboardHost?.IsRunning ?? false,
             Port = settings.Port,
             AccessMode = settings.AccessMode,
-            LocalUrls = _localNetworkAddressService.GetLocalUrls(settings.Port),
+            LocalUrls = settings.AccessMode == RemoteAccessMode.LanOnly
+                ? _localNetworkAddressService.GetLocalUrls(settings.Port) : new[] { $"http://127.0.0.1:{settings.Port}" },
             PublicUrl = tunnelStatus.PublicUrl,
-            TunnelRunning = tunnelStatus.IsRunning,
-            TunnelError = tunnelStatus.ErrorMessage,
+            TunnelRunning = settings.AccessMode != RemoteAccessMode.LanOnly && tunnelStatus.IsRunning,
+            TunnelError = _lastTunnelError ?? tunnelStatus.ErrorMessage,
             AllowRemoteConsoleCommands = settings.AllowRemoteConsoleCommands,
             AllowRemotePlayerActions = settings.AllowRemotePlayerActions,
             AllowRemoteServerSettings = settings.AllowRemoteServerSettings,
@@ -89,6 +91,7 @@ public sealed class RemoteControlCoordinator
     public async Task StopHostAsync(CancellationToken cancellationToken = default)
     {
         _lastNotifiedTunnelUrl = null;
+        _lastTunnelError = null;
         _settingsService.Settings.RemoteControl.Enabled = false;
         _settingsService.Save();
         await _tunnelManager.StopAsync(cancellationToken);
@@ -121,6 +124,7 @@ public sealed class RemoteControlCoordinator
             await _dashboardHost.StartAsync(cancellationToken);
         }
         var result = await _tunnelManager.StartAsync(cancellationToken);
+        _lastTunnelError = result.ErrorMessage;
 
         if (result.Success && !string.IsNullOrEmpty(result.PublicUrl))
         {
@@ -197,12 +201,14 @@ public sealed class RemoteControlCoordinator
     public Task StopTunnelAsync(CancellationToken cancellationToken = default)
     {
         _lastNotifiedTunnelUrl = null;
+        _lastTunnelError = null;
         return _tunnelManager.StopAsync(cancellationToken);
     }
 
     public async Task StopAllAsync(CancellationToken cancellationToken = default)
     {
         _lastNotifiedTunnelUrl = null;
+        _lastTunnelError = null;
         await _tunnelManager.StopAsync(cancellationToken);
         if (_dashboardHost != null)
         {

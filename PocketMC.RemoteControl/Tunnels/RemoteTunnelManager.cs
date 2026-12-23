@@ -49,16 +49,24 @@ public class RemoteTunnelManager
 
     public async Task<RemoteTunnelStartResult> StartAsync(CancellationToken cancellationToken = default)
     {
-        string? providerId = _settingsService?.Settings.RemoteControl.TunnelProviderId;
-        if (string.IsNullOrEmpty(providerId))
+        cancellationToken.ThrowIfCancellationRequested();
+        var settings = _settingsService?.Settings.RemoteControl;
+        if (settings?.Enabled != true)
+            return RemoteTunnelStartResult.Failed("Remote Control is disabled.");
+        if (settings.AccessMode == RemoteAccessMode.LanOnly)
+            return RemoteTunnelStartResult.Succeeded(null);
+        if (!settings.RequireAuthentication || string.IsNullOrWhiteSpace(settings.PasswordHash))
+            return RemoteTunnelStartResult.Failed("Set an owner password and enable authentication before sharing a public dashboard.");
+
+        // A stale provider ID must never override the user's current access mode.
+        var providerId = settings.AccessMode switch
         {
-            var mode = _settingsService?.Settings.RemoteControl.AccessMode ?? RemoteAccessMode.CloudflaredQuickTunnel;
-            providerId = mode switch
-            {
-                RemoteAccessMode.PlayitHttpsTunnel => "playit-https",
-                _ => "cloudflared-quick"
-            };
-        }
+            RemoteAccessMode.CloudflaredQuickTunnel => "cloudflared-quick",
+            RemoteAccessMode.PlayitHttpsTunnel => "playit-https",
+            _ => null
+        };
+        if (providerId == null)
+            return RemoteTunnelStartResult.Failed("Unsupported remote access mode.");
 
         var provider = _providers.FirstOrDefault(p => string.Equals(p.ProviderId, providerId, StringComparison.OrdinalIgnoreCase));
         if (provider == null)
@@ -83,6 +91,12 @@ public class RemoteTunnelManager
 
     public async Task StartTunnelAsync(string providerId)
     {
+        if (providerId == "cloudflared-quick")
+        {
+            if (_settingsService?.Settings.RemoteControl.AccessMode == RemoteAccessMode.CloudflaredQuickTunnel)
+                await StartAsync();
+            return;
+        }
         var provider = _providers.FirstOrDefault(p => p.ProviderId == providerId);
         if (provider != null)
         {

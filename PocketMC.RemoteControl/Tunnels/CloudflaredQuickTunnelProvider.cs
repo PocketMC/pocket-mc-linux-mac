@@ -17,12 +17,16 @@ public class CloudflaredQuickTunnelProvider : IRemoteTunnelProvider
     private readonly ISettingsService _settingsService;
     private readonly TunnelProcessGroupManager _processManager;
     private readonly HttpClient _httpClient;
-    private string _publicUrl = "";
+    private volatile string _publicUrl = "";
+    private readonly SemaphoreSlim _lifecycle = new(1, 1);
+    private static readonly Regex TunnelAddress = new(
+        @"https://[a-z0-9-]+\.trycloudflare\.com(?![a-z0-9.-])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public string ProviderId => "cloudflared-quick";
     public string DisplayName => "Cloudflared Quick Tunnel";
-    public string PublicUrl => _publicUrl;
-    public bool IsRunning => _processManager.IsRunning;
+    public string PublicUrl => IsRunning ? _publicUrl : "";
+    public bool IsRunning => _publicUrl.Length != 0 && _processManager.IsRunning;
 
     public CloudflaredQuickTunnelProvider(ISettingsService settingsService)
     {
@@ -33,72 +37,85 @@ public class CloudflaredQuickTunnelProvider : IRemoteTunnelProvider
 
     public async Task<bool> StartAsync()
     {
-        if (_processManager.IsRunning) return true;
-
-        var binPath = await DownloadBinaryAsync();
-        if (string.IsNullOrEmpty(binPath)) return false;
-
-        var port = _settingsService.Settings.RemoteControl.Port;
-        if (port == 0) port = 8080;
-
-        var startInfo = new ProcessStartInfo
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
         {
-            FileName = binPath,
-            Arguments = $"tunnel --url http://localhost:{port}",
-            RedirectStandardOutput = false,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-
-        _processManager.StartProcess(startInfo);
-        
-        var tcs = new TaskCompletionSource<bool>();
-        _ = Task.Run(() => 
-        {
+            var remote = _settingsService.Settings.RemoteControl;
+            if (!remote.Enabled || remote.AccessMode != PocketMC.Core.Models.RemoteAccessMode.CloudflaredQuickTunnel ||
+                !remote.RequireAuthentication || string.IsNullOrWhiteSpace(remote.PasswordHash))
+                return false;
+            if (IsRunning) return true;
+            _publicUrl = "";
+            var binPath = await DownloadBinaryAsync().ConfigureAwait(false);
+            if (string.IsNullOrEmpty(binPath)) return false;
+            var port = _settingsService.Settings.RemoteControl.Port;
+            var startInfo = new ProcessStartInfo(binPath)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            startInfo.ArgumentList.Add("tunnel");
+            startInfo.ArgumentList.Add("--url");
+            startInfo.ArgumentList.Add($"http://127.0.0.1:{(port == 0 ? 8080 : port)}");
+            var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnLine(string line)
+            {
+                var match = TunnelAddress.Match(line);
+                if (match.Success) ready.TrySetResult(match.Value);
+            }
+            // The process manager is the only reader of the redirected pipes.
+            // Subscribe before launch: the agent may print its URL immediately.
+            _processManager.OutputLineReceived += OnLine;
             try
             {
-                var p = Process.GetProcessById(_processManager.Pgid);
-                var regex = new Regex(@"https://[a-zA-Z0-9-]+\.trycloudflare\.com");
-                var logsDir = _settingsService.GetLogsDirectory();
-                Directory.CreateDirectory(logsDir);
-                var logFile = Path.Combine(logsDir, "tunnels.log");
-
-                while (!p.StandardError.EndOfStream)
+                _processManager.StartProcess(startInfo);
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                var exit = _processManager.WaitForExitAsync(deadline.Token);
+                await Task.WhenAny(ready.Task, exit).ConfigureAwait(false);
+                if (!ready.Task.IsCompletedSuccessfully || !_processManager.IsRunning)
                 {
-                    var line = p.StandardError.ReadLine();
-                    if (line != null)
-                    {
-                        try { File.AppendAllText(logFile, line + "\n"); } catch {}
-                        var match = regex.Match(line);
-                        if (match.Success && !tcs.Task.IsCompleted)
-                        {
-                            _publicUrl = match.Value;
-                            tcs.TrySetResult(true);
-                        }
-                    }
+                    RecordStatus("Agent exited or timed out before providing a dashboard address.");
+                    return false;
                 }
+                _publicUrl = await ready.Task.ConfigureAwait(false);
+                RecordStatus("Dashboard tunnel ready.");
+                await deadline.CancelAsync().ConfigureAwait(false);
+                return true;
             }
-            catch {}
             finally
             {
-                tcs.TrySetResult(false);
+                _processManager.OutputLineReceived -= OnLine;
+                if (_publicUrl.Length == 0) _processManager.StopProcessGroup();
             }
-        });
-
-        var completedTask = await Task.WhenAny(tcs.Task, Task.Delay(15000));
-        if (completedTask == tcs.Task)
-        {
-            return await tcs.Task;
         }
-        return false;
+        finally { _lifecycle.Release(); }
     }
 
     public async Task StopAsync()
     {
-        _processManager.StopProcessGroup();
-        _publicUrl = "";
-        await Task.CompletedTask;
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _publicUrl = "";
+            _processManager.StopProcessGroup();
+        }
+        finally { _lifecycle.Release(); }
+    }
+
+    private void RecordStatus(string message)
+    {
+        // Only bounded, application-authored status messages. Never persist provider
+        // output, access URLs, or credentials in the diagnostics file.
+        try
+        {
+            var directory = Directory.CreateDirectory(_settingsService.GetLogsDirectory()).FullName;
+            var file = new FileInfo(Path.Combine(directory, "tunnels.log"));
+            if (file.Exists && file.Length > 1024 * 1024)
+                file.MoveTo(file.FullName + ".previous", true);
+            File.AppendAllText(Path.Combine(directory, "tunnels.log"), $"{DateTimeOffset.UtcNow:O} {message}{Environment.NewLine}");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     public Task<string> GetStatusAsync()

@@ -124,7 +124,12 @@ public sealed class RemoteDashboardHost : IHostedService
     private async Task StartServerInternalAsync(int port, CancellationToken cancellationToken)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseUrls($"http://*:{port}");
+        var lanListener = _settingsService.Settings.RemoteControl.AccessMode == RemoteAccessMode.LanOnly;
+        builder.WebHost.UseUrls(lanListener ? $"http://*:{port}" : $"http://127.0.0.1:{port}");
+        // Never relax auth on a running public listener during a settings change.
+        bool NeedsAuthentication() => !lanListener ||
+            _settingsService.Settings.RemoteControl.AccessMode != RemoteAccessMode.LanOnly ||
+            _settingsService.Settings.RemoteControl.RequireAuthentication;
 
         _app = builder.Build();
         _app.UseWebSockets();
@@ -169,7 +174,7 @@ public sealed class RemoteDashboardHost : IHostedService
                 return await next(context);
             }
 
-            if (_settingsService.Settings.RemoteControl.RequireAuthentication)
+            if (NeedsAuthentication())
             {
                 if (!IsSessionValid(http))
                 {
@@ -224,7 +229,7 @@ public sealed class RemoteDashboardHost : IHostedService
             }
 
             var settings = _settingsService.Settings.RemoteControl;
-            if (settings.RequireAuthentication)
+            if (NeedsAuthentication())
             {
                 if (string.IsNullOrWhiteSpace(password))
                 {
@@ -856,7 +861,7 @@ public sealed class RemoteDashboardHost : IHostedService
         // ---------------------------------------------------------
         _app.Map("/ws/instances/{instanceId}/console", async (HttpContext context, string instanceId) =>
         {
-            if (_settingsService.Settings.RemoteControl.RequireAuthentication && !IsSessionValid(context))
+            if (NeedsAuthentication() && !IsSessionValid(context))
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 return;
@@ -886,7 +891,17 @@ public sealed class RemoteDashboardHost : IHostedService
             }
         });
 
-        await _app.StartAsync(cancellationToken);
+        try
+        {
+            await _app.StartAsync(cancellationToken);
+        }
+        catch
+        {
+            var failedHost = _app;
+            _app = null;
+            await failedHost.DisposeAsync();
+            throw;
+        }
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
@@ -933,7 +948,7 @@ public sealed class RemoteDashboardHost : IHostedService
     private bool IsSessionValid(HttpContext context)
     {
         var settings = _settingsService.Settings.RemoteControl;
-        if (!settings.RequireAuthentication) return true;
+        if (string.IsNullOrWhiteSpace(settings.PasswordHash)) return false;
 
         if (!context.Request.Cookies.TryGetValue("PocketMCRemoteAuth", out var sessionValue) ||
             string.IsNullOrWhiteSpace(sessionValue))
