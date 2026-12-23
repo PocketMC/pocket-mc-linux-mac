@@ -62,6 +62,7 @@ internal static class UiRoutes
             {
                 Console.WriteLine($"OPEN {appearance} {scale}% {route}");
                 navigate();
+                Console.WriteLine($"NAVIGATED {appearance} {scale}% {route}");
                 T? page = null;
                 var deadline=DateTime.UtcNow.AddSeconds(6);
                 do {
