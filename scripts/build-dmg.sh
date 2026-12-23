@@ -2,7 +2,7 @@
 # macOS DMG Packaging Script for PocketMC
 # Usage: ./scripts/build-dmg.sh <rid> <version> [publish_dir]
 
-set -e
+set -euo pipefail
 
 RID="${1:-osx-arm64}"
 VERSION="${2:-1.0.0}"
@@ -11,10 +11,11 @@ OUTPUT_DMG="PocketMC-${RID}.dmg"
 
 echo "==> Packaging macOS DMG for ${RID} (v${VERSION})..."
 
-if [ ! -d "${PUBLISH_DIR}" ]; then
-  echo "Error: Publish directory '${PUBLISH_DIR}' does not exist."
-  exit 1
-fi
+case "$RID" in osx-arm64|osx-x64) ;; *) echo "Unsupported RID: $RID" >&2; exit 1;; esac
+[[ -f "$PUBLISH_DIR/PocketMC.App" ]] || { echo "Missing published PocketMC.App" >&2; exit 1; }
+for tool in hdiutil codesign ditto plutil sips iconutil lipo; do command -v "$tool" >/dev/null || { echo "Missing macOS tool: $tool" >&2; exit 1; }; done
+case "$RID" in osx-arm64) cpu=arm64;; osx-x64) cpu=x86_64;; esac
+lipo -verify_arch "$cpu" "$PUBLISH_DIR/PocketMC.App"
 
 TMP_BUILD_DIR=$(mktemp -d /tmp/pocketmc-dmg.XXXXXX)
 trap 'rm -rf "${TMP_BUILD_DIR}"' EXIT
@@ -24,7 +25,7 @@ mkdir -p "${APP_DIR}/Contents/MacOS"
 mkdir -p "${APP_DIR}/Contents/Resources"
 
 # Copy published application files
-cp -R "${PUBLISH_DIR}/"* "${APP_DIR}/Contents/MacOS/"
+ditto "$PUBLISH_DIR" "$APP_DIR/Contents/MacOS"
 if [ -f "${APP_DIR}/Contents/MacOS/PocketMC.App" ]; then
   chmod +x "${APP_DIR}/Contents/MacOS/PocketMC.App"
 fi
@@ -72,18 +73,25 @@ cat <<EOF > "${APP_DIR}/Contents/Info.plist"
 </plist>
 EOF
 
-# Copy icon if present
-if [ -f "PocketMC.App/Assets/logo_highres.png" ]; then
-  cp "PocketMC.App/Assets/logo_highres.png" "${APP_DIR}/Contents/Resources/pocketmc.png"
-elif [ -f "docs/assets/branding/logo.png" ]; then
-  cp "docs/assets/branding/logo.png" "${APP_DIR}/Contents/Resources/pocketmc.png"
-fi
-
-# Sign the application bundle with ad-hoc signature
-if command -v codesign >/dev/null 2>&1; then
-  echo "==> Applying ad-hoc codesign to PocketMC.app..."
-  codesign --force --deep --sign - "${APP_DIR}"
-fi
+# Generate the ICNS file actually named in Info.plist.
+iconset="$TMP_BUILD_DIR/pocketmc.iconset"
+mkdir "$iconset"
+for size in 16 32 128 256 512; do
+  for scale in 1 2; do
+    name="icon_${size}x${size}"; [[ $scale == 1 ]] || name+="@2x"
+    pixels=$((size * scale))
+    sips -z "$pixels" "$pixels" PocketMC.App/Assets/logo_highres.png --out "$iconset/$name.png" >/dev/null
+  done
+done
+iconutil -c icns "$iconset" -o "$APP_DIR/Contents/Resources/pocketmc.icns"
+plutil -lint "$APP_DIR/Contents/Info.plist"
+codesign --force --deep --sign - "$APP_DIR"
+codesign --verify --deep --strict "$APP_DIR"
+# ZIP and DMG must expose the same signed bundle, not a flat publish folder.
+ditto -c -k --keepParent "$APP_DIR" "$TMP_BUILD_DIR/PocketMC.zip"
+ditto -x -k "$TMP_BUILD_DIR/PocketMC.zip" "$TMP_BUILD_DIR/unzipped"
+codesign --verify --deep --strict "$TMP_BUILD_DIR/unzipped/PocketMC.app"
+mv "$TMP_BUILD_DIR/PocketMC.zip" "PocketMC-${RID}.zip"
 
 # Prepare DMG volume staging with drag-and-drop /Applications shortcut
 DMG_STAGING="${TMP_BUILD_DIR}/dmg_staging"
@@ -97,7 +105,8 @@ if command -v hdiutil >/dev/null 2>&1; then
     -srcfolder "${DMG_STAGING}" \
     -ov -format UDZO \
     "${OUTPUT_DMG}"
-  echo "[SUCCESS] Generated ${OUTPUT_DMG}"
+  hdiutil verify "${OUTPUT_DMG}"
+  echo "[SUCCESS] Generated ${OUTPUT_DMG} and PocketMC-${RID}.zip"
 else
   echo "Warning: 'hdiutil' is only available natively on macOS. Staging .app bundle created."
 fi

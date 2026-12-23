@@ -52,7 +52,7 @@ fetch_file() {
 
   while [ $count -lt $max_retries ]; do
     if command -v curl >/dev/null 2>&1; then
-      if curl -L --progress-bar --connect-timeout 15 "$url" -o "$output"; then
+      if curl --fail -L --progress-bar --connect-timeout 15 "$url" -o "$output"; then
         success=true
         break
       fi
@@ -118,8 +118,8 @@ fi
 rm -f "$TMP_VER_FILE"
 
 if [ -z "$LATEST_TAG" ]; then
-  echo -e "${BLUE}[INFO] Could not query GitHub release metadata API. Using default version tag.${NC}"
-  LATEST_TAG="v1.0.0"
+  echo -e "${BLUE}[INFO] Could not query GitHub release metadata API. Existing installation was not changed.${NC}"
+  exit 1
 fi
 
 ASSET_NAME="PocketMC-${TARGET}.${EXT}"
@@ -184,22 +184,8 @@ EOF
 
   chmod 644 "$DESKTOP_DIR/pocketmc.desktop"
 
-  # Dynamic Firewall Configuration (When running as root)
-  if [ "$EUID" -eq 0 ]; then
-    echo -e "==> Checking Linux firewall configuration..."
-    if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "active"; then
-      echo -e "  -> UFW active. Allowing Minecraft Java (25565/tcp), Bedrock (19132/udp), Dashboard (8080/tcp)..."
-      ufw allow 25565/tcp comment 'PocketMC Java Server' >/dev/null 2>&1 || true
-      ufw allow 19132/udp comment 'PocketMC Bedrock Server' >/dev/null 2>&1 || true
-      ufw allow 8080/tcp comment 'PocketMC Dashboard' >/dev/null 2>&1 || true
-    elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-      echo -e "  -> Firewalld active. Allowing Minecraft ports..."
-      firewall-cmd --permanent --add-port=25565/tcp >/dev/null 2>&1 || true
-      firewall-cmd --permanent --add-port=19132/udp >/dev/null 2>&1 || true
-      firewall-cmd --permanent --add-port=8080/tcp >/dev/null 2>&1 || true
-      firewall-cmd --reload >/dev/null 2>&1 || true
-    fi
-  fi
+  # Installing a desktop application must not expose inbound ports.
+  # Configure individual firewall rules only when sharing a server.
 
   echo -e ""
   echo -e "${GREEN}${BOLD}[SUCCESS] PocketMC successfully installed on Linux!${NC}"
@@ -237,11 +223,6 @@ elif [ "$OS" = "Darwin" ]; then
   else
     echo -e "==> Extracting PocketMC.app to ${BOLD}$TARGET_APP_DIR${NC}..."
     unzip -q -o "$TMP_DIR/$ASSET_NAME" -d "$TARGET_APP_DIR"
-  fi
-
-  # Strip macOS Gatekeeper quarantine attribute
-  if command -v xattr >/dev/null 2>&1; then
-    xattr -dr com.apple.quarantine "$TARGET_APP_DIR/PocketMC.app" 2>/dev/null || true
   fi
 
   # Symlink executable to user PATH

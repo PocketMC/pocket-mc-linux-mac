@@ -9,12 +9,16 @@ on:
     branches:
       - main
 
+concurrency:
+  group: pocketmc-linux-mac-publication
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release-build:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     strategy:
       matrix:
         include:
@@ -37,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Parse Root Configuration
         id: config
@@ -104,22 +108,15 @@ jobs:
           chmod +x scripts/build-deb.sh
           ./scripts/build-deb.sh ${{ matrix.rid }} ${{ steps.config.outputs.version }} publish
 
-      - name: Package Release Archive (zip)
-        if: steps.check_channel.outputs.skip == 'false' && matrix.archive_ext == 'zip'
-        run: |
-          cd publish
-          zip -r ../PocketMC-${{ matrix.rid }}.zip .
-
-      - name: Package macOS Disk Image (DMG)
+      - name: Package and verify macOS app bundle (ZIP and DMG)
         if: steps.check_channel.outputs.skip == 'false' && matrix.os == 'macos-latest'
-        run: |
-          chmod +x scripts/build-dmg.sh
-          ./scripts/build-dmg.sh ${{ matrix.rid }} ${{ steps.config.outputs.version }} publish
+        run: bash scripts/build-dmg.sh ${{ matrix.rid }} ${{ steps.config.outputs.version }} publish
 
       - name: Upload Build Artifacts
         if: steps.check_channel.outputs.skip == 'false'
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: PocketMC-${{ matrix.rid }}-${{ steps.config.outputs.version }}
           path: |
             PocketMC-${{ matrix.rid }}.${{ matrix.archive_ext }}
@@ -134,7 +131,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Parse Version
         id: config
@@ -208,6 +205,8 @@ jobs:
         if: steps.check_channel.outputs.skip == 'false'
         uses: softprops/action-gh-release@v2
         with:
+          target_commitish: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fail_on_unmatched_files: true
           tag_name: v${{ steps.config.outputs.version }}
           name: PocketMC v${{ steps.config.outputs.version }}
           body_path: release_notes.md

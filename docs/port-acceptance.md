@@ -1,0 +1,25 @@
+# Linux/macOS port acceptance: measure behavior, not file counts
+
+Reference: Windows master `34a6c38`; port starts at Linux/macOS main `fd79566`.
+These are acceptance cases, **not claims that the cases have passed**. Run in an isolated
+account with a disposable data root. Record commit, actual OS version, CPU, package,
+commands/UI path, fixture, result, and evidence. Retries don't erase failures.
+
+| Area | Real entry point and required evidence |
+| --- | --- |
+| Installation | On each supported OS/CPU, install actual published candidate (Linux TAR & DEB; macOS ZIP & DMG), launch from menu/Finder, finish root picker, relaunch, and open a real server profile. Compare to direct CLI launch. Record OS security prompts honestly. |
+| Upgrade/data | Start from previously shipped v1.0.4.0, create a disposable custom root, settings, world, and backup. Install candidate using the same method. Confirm original contents, instance IDs, settings, startup and backup restore. Repeat with cancelled/corrupt downloads: previous app and data must still work. |
+| UI parity | First-run, empty/populated dashboard, New Instance, Settings, Console, Players, Backups, Marketplace, Runtimes, Network, Ports Map and Remote Control: capture meaningful before/after screenshots and exercise navigation, selected instance retention, loading/empty/error states, keyboard navigation, scrolling on small windows and light/dark themes. A screenshot without a functioning command is not parity. |
+| Game engines | For every engine Windows actually lists, inspect capability on target OS/CPU. Create, import, launch, connect client, send a console command, gracefully stop, restart, detect occupied ports, and verify no orphaned processes. Repeat Java 8/11/17/21/25 selection. No server binary on platform? Present actionable unsupported state before download and record limitation, not a pass. |
+| Server management | Save/change config and MOTD, manage player list, schedule then cancel restart, view CPU/RAM/live or stopped logs. Verify game client and persisted config see changes after restarting. |
+| Worlds/add-ons | Install/remove a compatible plugin, modpack, resource/data pack, and (if supported) Bedrock pack; confirm metadata and applied files, dependency prompts, failure cleanup, no overwrites of unrelated files. Import a world, take supported hot backup, restore offline and rejoin restored world. |
+| Integrations | Pair local remote dashboard and revoke pairing; verify authorized operations and refusal after revocation. Test optional playit/Cloudflared and cloud backup using explicit opt-in, test accounts and isolated instances. Never label simulated providers/live third-party connections alike. |
+| Packaging checks | Run `bash scripts/tests/packaging-contract.sh` on Debian. On macOS set `MAC_PUBLISH_DIR` to absolute path to a self-contained native publish, then run the same command. Script checks archive and launcher contracts; run interactive smoke tests above separately. |
+| Release | Required status for each feature × platform: **pass**, **failed**, **not tested**, or **not supported with reason**. Gate actual releases on named exceptions and reviewer approval; no publishing or paid CI is part of a local run. |
+
+Test Intel and Apple Silicon macOS separately; Linux x64 and ARM64 separately.
+Building a RID on a different CPU is compilation evidence only, not a runtime test.
+Linux distro support needs recorded distro/version and display system; an Ubuntu CI
+run does not prove all distributions. Signed / notarized builds and in-app update
+installation require independent end-to-end evidence. Keep world data and credentials
+outside any uploaded traces, test fixtures or logs.

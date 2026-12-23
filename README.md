@@ -98,22 +98,20 @@ Prebuilt installers and standalone archives are available on [GitHub Releases](h
   - Intel Macs: `PocketMC-osx-x64.dmg`
   Open the downloaded `.dmg` and drag `PocketMC.app` into your `Applications` folder.
 
-  *Note on macOS Gatekeeper*: If macOS displays an unverified developer or damaged warning on first open, run this one-time command in Terminal to clear the browser quarantine flag:
-  ```bash
-  xattr -cr /Applications/PocketMC.app
-  ```
-  *(The universal `install.sh` script automatically handles this during installation).*
+  The development bundle is ad-hoc signed, not Developer ID notarized. Keep your Mac's security checks enabled. If your policy requires notarized software, use a trusted source build or wait for a notarized release.
 
 - **Linux Archive (`.tar.gz`)**:
   ```bash
-  tar -xzf PocketMC-linux-x64.tar.gz
-  ./publish/PocketMC.App
+  mkdir -p PocketMC-linux
+  tar -xzf PocketMC-linux-x64.tar.gz -C PocketMC-linux
+  cd PocketMC-linux
+  ./PocketMC.App
   ```
 
 - **macOS Archive (`.zip`)**:
   - Apple Silicon (M1-M4): `PocketMC-osx-arm64.zip`
   - Intel Macs: `PocketMC-osx-x64.zip`
-  Extract the archive and move `PocketMC.app` to `/Applications`.
+  Newly built ZIPs contain `PocketMC.app`. Older ZIPs including v1.0.4.0 contain a flat publish directory; use the matching DMG for those versions.
 
 ---
 
