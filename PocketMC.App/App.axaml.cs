@@ -14,6 +14,7 @@ namespace PocketMC.App
         public override void Initialize()
         {
             AvaloniaXamlLoader.Load(this);
+            DialogViewport.Install();
         }
 
         public override void OnFrameworkInitializationCompleted()
