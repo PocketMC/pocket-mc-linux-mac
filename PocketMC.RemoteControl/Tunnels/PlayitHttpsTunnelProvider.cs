@@ -22,6 +22,8 @@ public class PlayitHttpsTunnelProvider : IRemoteTunnelProvider
     private readonly ISettingsService _settingsService;
     private readonly TunnelProcessGroupManager _processManager;
     private readonly HttpClient _httpClient;
+    private readonly PlayitConnectionEvents _events;
+    public bool IsConnected => IsRunning && _events.AgentConfirmed;
 
     public const string GameAgentId = "playit-game-agent";
     public string ProviderId => GameAgentId;
@@ -29,10 +31,12 @@ public class PlayitHttpsTunnelProvider : IRemoteTunnelProvider
     public bool IsRunning => _processManager.IsRunning;
     public TunnelProcessGroupManager ProcessManager => _processManager;
 
-    public PlayitHttpsTunnelProvider(ISettingsService settingsService)
+    public PlayitHttpsTunnelProvider(ISettingsService settingsService, INotificationService? notifications = null)
     {
         _settingsService = settingsService;
         _processManager = new TunnelProcessGroupManager();
+        _events = new(settingsService, notifications);
+        _processManager.OutputLineReceived += _events.ObserveDaemonLine;
         _httpClient = new HttpClient();
     }
 
@@ -60,6 +64,7 @@ public class PlayitHttpsTunnelProvider : IRemoteTunnelProvider
             startInfo.ArgumentList.Add("--socket-path");
             startInfo.ArgumentList.Add(Path.Combine(settingsDir, $"playit-{Environment.ProcessId}.sock"));
             cancellationToken.ThrowIfCancellationRequested();
+            _events.StartDaemonRun();
             _processManager.StartProcess(startInfo);
             return _processManager.IsRunning;
         }
@@ -88,7 +93,7 @@ public class PlayitHttpsTunnelProvider : IRemoteTunnelProvider
     public async Task StopAsync()
     {
         await _lifecycle.WaitAsync().ConfigureAwait(false);
-        try { _processManager.StopProcessGroup(); }
+        try { _events.StopDaemonRun(); _processManager.StopProcessGroup(); }
         finally { _lifecycle.Release(); }
     }
 

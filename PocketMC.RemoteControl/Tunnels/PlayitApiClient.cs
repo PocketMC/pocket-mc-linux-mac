@@ -215,10 +215,12 @@ public class PlayitApiClient
     private const string BaseApiUrl = "https://api.playit.gg";
     private readonly HttpClient _httpClient;
     private readonly ISettingsService _settingsService;
+    private readonly PlayitConnectionEvents _events;
 
-    public PlayitApiClient(ISettingsService settingsService, HttpClient? httpClient = null)
+    public PlayitApiClient(ISettingsService settingsService, HttpClient? httpClient = null, INotificationService? notifications = null)
     {
         _settingsService = settingsService;
+        _events = new(settingsService,notifications);
         _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         _httpClient.DefaultRequestHeaders.Add("User-Agent", "PocketMC-Desktop-LinuxMac");
         _httpClient.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
@@ -246,6 +248,7 @@ public class PlayitApiClient
 
     public async Task<TunnelListResult> GetTunnelsAsync(CancellationToken cancellationToken = default)
     {
+        string? owner = GetAgentId();
         string? secretKey = GetSecretKey();
         if (string.IsNullOrWhiteSpace(secretKey))
         {
@@ -293,6 +296,7 @@ public class PlayitApiClient
                 .ToList()
                 ?? new List<TunnelData>();
 
+            _events.ObserveTunnels(owner, normalizedTunnels);
             return new TunnelListResult
             {
                 Success = true,
@@ -319,7 +323,7 @@ public class PlayitApiClient
             };
         }
 
-        await EnsureAgentIdAsync(cancellationToken);
+        string? owner = await EnsureAgentIdAsync(cancellationToken);
 
         var payload = new
         {
@@ -364,6 +368,7 @@ public class PlayitApiClient
             if (status == "success" && root.TryGetProperty("data", out JsonElement data))
             {
                 string? createdId = data.TryGetProperty("id", out JsonElement idEl) ? idEl.GetString() : null;
+                _events.RecordCreate(owner, createdId, tunnelType, localPort, enabled);
                 return new TunnelCreateResult { Success = true, TunnelId = createdId };
             }
 

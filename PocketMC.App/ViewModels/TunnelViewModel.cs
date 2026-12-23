@@ -192,6 +192,7 @@ public partial class TunnelViewModel : ObservableObject
             string status = await _tunnelManager.GetTunnelStatusAsync(PlayitHttpsTunnelProvider.GameAgentId);
             bool isAgentRunning = string.Equals(status, "Running", StringComparison.OrdinalIgnoreCase);
 
+            bool connected = _tunnelManager.GetProvider<PlayitHttpsTunnelProvider>(PlayitHttpsTunnelProvider.GameAgentId)?.IsConnected == true;
             var tunnelsList = new List<TunnelData>();
             string errMsg = string.Empty;
 
@@ -217,10 +218,10 @@ public partial class TunnelViewModel : ObservableObject
             {
                 IsLinked = isLinked;
                 AgentId = agentId;
-                AgentStatus = isLinked ? (isAgentRunning ? "Connected" : "Ready") : "Awaiting Setup";
+                AgentStatus = isLinked ? (connected ? "Connected" : isAgentRunning ? "Connecting" : "Ready") : "Awaiting Setup";
                 AgentDetailText = isLinked
                     ? (isAgentRunning
-                        ? $"Agent {agentId} is online and routing traffic."
+                        ? (connected ? $"Agent {agentId} is connected to Playit." : "Agent is running. Waiting for Playit to confirm the connection.")
                         : "Partner connection saved. Start the agent to bring tunnels online.")
                     : "Click Setup Agent to link your Playit.gg account and claim a self-managed agent.";
                 IsAgentRunning = isAgentRunning;

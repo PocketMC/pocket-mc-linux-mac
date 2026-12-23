@@ -59,7 +59,7 @@ public sealed class NativeNotificationService : INotificationService
 
     public void ShowTunnelCreated(int serverPort, string address)
     {
-        SendNotification("Tunnel Created", $"Port {serverPort} is now accessible at {address}.");
+        SendNotification("Tunnel Created", $"Playit assigned {address} to port {serverPort}. Keep the game agent running for players to connect.");
     }
 
     public void ShowRemoteControlStarted()
