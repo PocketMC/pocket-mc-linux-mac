@@ -107,6 +107,41 @@ public class TunnelAndNewsParityTests
     }
 
     [Fact]
+    public async Task DashboardCannotStartStopOrClaimGameAgentAndLegacyPairingDoesNotAutoStart()
+    {
+        var settings = new TempSettingsService(Path.GetTempPath());
+        settings.Settings.PlayitPartnerConnection = new() { IsConfirmed = true, SecretKey = "test-only" };
+        Assert.False(PocketMC.RemoteControl.Hosting.PlayitGameAgentStartup.ShouldRestore(settings.Settings));
+        settings.Settings.RestoreGameTunnelsOnLaunch = true;
+        Assert.True(PocketMC.RemoteControl.Hosting.PlayitGameAgentStartup.ShouldRestore(settings.Settings));
+        settings.Settings.PlayitPartnerConnection.IsConfirmed = false;
+        Assert.False(PocketMC.RemoteControl.Hosting.PlayitGameAgentStartup.ShouldRestore(settings.Settings));
+        var game = new CountingGameAgent();
+        var manager = new RemoteTunnelManager(new[] { game }, settings);
+        await manager.StartTunnelAsync(PlayitHttpsTunnelProvider.GameAgentId);
+        Assert.True(game.Started);
+        Assert.False(manager.GetStatus().IsRunning);
+        settings.Settings.RemoteControl.Enabled = true;
+        settings.Settings.RemoteControl.PasswordHash = "has-owner";
+        settings.Settings.RemoteControl.AccessMode = RemoteAccessMode.PlayitHttpsTunnel;
+        Assert.False((await manager.StartAsync()).Success); // No distinct dashboard provider registered.
+        await manager.StopAsync();
+        Assert.True(game.Started);
+        await manager.StopAllTunnelsAsync();
+        Assert.False(game.Started);
+    }
+
+    private sealed class CountingGameAgent : IRemoteTunnelProvider
+    {
+        public bool Started;
+        public string ProviderId => PlayitHttpsTunnelProvider.GameAgentId;
+        public string DisplayName => "Game";
+        public Task<bool> StartAsync() { Started = true; return Task.FromResult(true); }
+        public Task StopAsync() { Started = false; return Task.CompletedTask; }
+        public Task<string> GetStatusAsync() => Task.FromResult(Started ? "Running" : "Stopped");
+    }
+
+    [Fact]
     public void PlayitAssets_ArePinnedDaemonBuildsForAllSupportedPlatforms()
     {
         var mac = PlayitHttpsTunnelProvider.ResolveDownloadSpec(OSPlatform.OSX, Architecture.Arm64)!;

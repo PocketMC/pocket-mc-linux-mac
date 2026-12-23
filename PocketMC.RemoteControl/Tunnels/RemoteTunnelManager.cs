@@ -31,16 +31,6 @@ public class RemoteTunnelManager
             };
         }
 
-        var playit = _providers.OfType<PlayitHttpsTunnelProvider>().FirstOrDefault();
-        if (playit != null && playit.IsRunning)
-        {
-            return new RemoteTunnelStatus
-            {
-                IsRunning = true,
-                PublicUrl = null
-            };
-        }
-
         return new RemoteTunnelStatus
         {
             IsRunning = false
@@ -86,21 +76,22 @@ public class RemoteTunnelManager
 
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        await StopAllTunnelsAsync();
+        foreach (var provider in _providers.Where(p => p.ProviderId != PlayitHttpsTunnelProvider.GameAgentId))
+            await provider.StopAsync();
     }
 
-    public async Task StartTunnelAsync(string providerId)
+    public async Task StartTunnelAsync(string providerId, CancellationToken cancellationToken = default)
     {
         if (providerId == "cloudflared-quick")
         {
             if (_settingsService?.Settings.RemoteControl.AccessMode == RemoteAccessMode.CloudflaredQuickTunnel)
-                await StartAsync();
+                await StartAsync(cancellationToken);
             return;
         }
         var provider = _providers.FirstOrDefault(p => p.ProviderId == providerId);
         if (provider != null)
         {
-            await provider.StartAsync();
+            await provider.StartAsync(cancellationToken);
         }
     }
 

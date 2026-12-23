@@ -23,8 +23,9 @@ public class PlayitHttpsTunnelProvider : IRemoteTunnelProvider
     private readonly TunnelProcessGroupManager _processManager;
     private readonly HttpClient _httpClient;
 
-    public string ProviderId => "playit-https";
-    public string DisplayName => "Playit.gg HTTPS Tunnel";
+    public const string GameAgentId = "playit-game-agent";
+    public string ProviderId => GameAgentId;
+    public string DisplayName => "Playit.gg Game Tunnel Agent";
     public bool IsRunning => _processManager.IsRunning;
     public TunnelProcessGroupManager ProcessManager => _processManager;
 
@@ -37,15 +38,17 @@ public class PlayitHttpsTunnelProvider : IRemoteTunnelProvider
 
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
 
-    public async Task<bool> StartAsync()
+    public Task<bool> StartAsync() => StartAsync(CancellationToken.None);
+
+    public async Task<bool> StartAsync(CancellationToken cancellationToken)
     {
-        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (_processManager.IsRunning) return true;
             var secret = _settingsService.Settings.PlayitPartnerConnection?.SecretKey;
             if (string.IsNullOrWhiteSpace(secret)) return false;
-            var binPath = await DownloadBinaryAsync().ConfigureAwait(false);
+            var binPath = await DownloadBinaryAsync(cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrEmpty(binPath)) return false;
 
             string settingsDir = _settingsService.GetSettingsDirectory();
@@ -56,6 +59,7 @@ public class PlayitHttpsTunnelProvider : IRemoteTunnelProvider
             startInfo.ArgumentList.Add(secretPath);
             startInfo.ArgumentList.Add("--socket-path");
             startInfo.ArgumentList.Add(Path.Combine(settingsDir, $"playit-{Environment.ProcessId}.sock"));
+            cancellationToken.ThrowIfCancellationRequested();
             _processManager.StartProcess(startInfo);
             return _processManager.IsRunning;
         }
@@ -107,7 +111,7 @@ public class PlayitHttpsTunnelProvider : IRemoteTunnelProvider
         return new(architecture == Architecture.Arm64 ? "playit-linux-aarch64" : "playit-linux-amd64", hash, hash, false);
     }
 
-    private async Task<string> DownloadBinaryAsync()
+    private async Task<string> DownloadBinaryAsync(CancellationToken cancellationToken)
     {
         var platform = OperatingSystem.IsMacOS() ? OSPlatform.OSX : OperatingSystem.IsLinux() ? OSPlatform.Linux : OSPlatform.Windows;
         var spec = ResolveDownloadSpec(platform, RuntimeInformation.ProcessArchitecture);
@@ -119,10 +123,10 @@ public class PlayitHttpsTunnelProvider : IRemoteTunnelProvider
         var extracted = download + ".daemon";
         try
         {
-            using var response = await _httpClient.GetAsync(spec.Url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            using var response = await _httpClient.GetAsync(spec.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return "";
             await using (var file = new FileStream(download, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                await response.Content.CopyToAsync(file).ConfigureAwait(false);
+                await response.Content.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
             if (!await MatchesAsync(download, spec.DownloadHash).ConfigureAwait(false)) return "";
             var candidate = download;
             if (spec.Archived)

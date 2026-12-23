@@ -76,6 +76,7 @@ namespace PocketMC.Core.Models
 
         // Remote Control & Networking
         public RemoteControlSettings RemoteControl { get; set; } = new();
+        public bool RestoreGameTunnelsOnLaunch { get; set; } // Missing from older profiles: keep manual.
         public PlayitPartnerConnection? PlayitPartnerConnection { get; set; } = new();
 
         // Discord Rich Presence & Bot Integration

@@ -148,6 +148,15 @@ public partial class TunnelViewModel : ObservableObject
     [ObservableProperty]
     private string _networkStatusFg = "#10B981";
 
+    [ObservableProperty]
+    private bool _restoreGameTunnelsOnLaunch;
+
+    partial void OnRestoreGameTunnelsOnLaunchChanged(bool value)
+    {
+        _settingsService.Settings.RestoreGameTunnelsOnLaunch = value;
+        _settingsService.Save();
+    }
+
     public List<string> TunnelTypes { get; } = new()
     {
         "minecraft-java",
@@ -165,6 +174,7 @@ public partial class TunnelViewModel : ObservableObject
         _playitApiClient = playitApiClient;
         _tunnelManager = tunnelManager;
         _settingsService = settingsService;
+        _restoreGameTunnelsOnLaunch = settingsService.Settings.RestoreGameTunnelsOnLaunch;
         _statusService = statusService ?? App.Services?.GetService<PlayitStatusService>();
         _navigationService = navigationService ?? App.Services?.GetService<IAppNavigationService>();
     }
@@ -179,7 +189,7 @@ public partial class TunnelViewModel : ObservableObject
         {
             bool isLinked = _playitApiClient.HasPartnerConnection();
             string agentId = _playitApiClient.GetAgentId() ?? "Not Configured";
-            string status = await _tunnelManager.GetTunnelStatusAsync("playit-https");
+            string status = await _tunnelManager.GetTunnelStatusAsync(PlayitHttpsTunnelProvider.GameAgentId);
             bool isAgentRunning = string.Equals(status, "Running", StringComparison.OrdinalIgnoreCase);
 
             var tunnelsList = new List<TunnelData>();
@@ -381,14 +391,14 @@ public partial class TunnelViewModel : ObservableObject
             if (!IsLinked) return;
         }
 
-        await _tunnelManager.StartTunnelAsync("playit-https");
+        await _tunnelManager.StartTunnelAsync(PlayitHttpsTunnelProvider.GameAgentId);
         await RefreshAllAsync();
     }
 
     [RelayCommand]
     private async Task StopAgentAsync()
     {
-        await _tunnelManager.StopTunnelAsync("playit-https");
+        await _tunnelManager.StopTunnelAsync(PlayitHttpsTunnelProvider.GameAgentId);
         await RefreshAllAsync();
     }
 
@@ -504,7 +514,7 @@ public partial class TunnelViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenConsoleAsync()
     {
-        if (_tunnelManager.GetProvider<PlayitHttpsTunnelProvider>("playit-https") is { } provider)
+        if (_tunnelManager.GetProvider<PlayitHttpsTunnelProvider>(PlayitHttpsTunnelProvider.GameAgentId) is { } provider)
         {
             var consoleWin = new Views.Tunnel.PlayitConsoleWindow(provider.ProcessManager);
             if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow != null)
@@ -535,6 +545,9 @@ public partial class TunnelViewModel : ObservableObject
     [RelayCommand]
     private async Task UnlinkAccountAsync()
     {
+        // Unlinking must stop forwarding and forget the previous account's opt-in.
+        await _tunnelManager.StopTunnelAsync(PlayitHttpsTunnelProvider.GameAgentId);
+        RestoreGameTunnelsOnLaunch = false;
         _settingsService.Settings.PlayitPartnerConnection = null;
         _settingsService.Save();
         await RefreshAllAsync();

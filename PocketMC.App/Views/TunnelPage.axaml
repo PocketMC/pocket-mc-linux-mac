@@ -153,6 +153,9 @@
             </StackPanel>
           </Grid>
 
+          <CheckBox IsVisible="{Binding IsLinked}" IsChecked="{Binding RestoreGameTunnelsOnLaunch}"
+                    Content="Reconnect my game tunnels when PocketMC starts"
+                    ToolTip.Tip="Starts your linked Playit agent and its configured routes. Does not start PocketMC Remote Control."/>
           <!-- Error Strip -->
           <Border Background="#22EF4444" BorderBrush="#55EF4444" BorderThickness="1" CornerRadius="6" Padding="10,8"
                   IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">

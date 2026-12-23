@@ -142,6 +142,7 @@ namespace PocketMC.App
                     services.AddHostedService<ServerAutoStart>();
                     services.AddHostedService<DesktopDiscordPresence>();
                     services.AddHostedService<PocketMC.RemoteControl.Hosting.RemoteDashboardStartup>();
+                    services.AddHostedService<PocketMC.RemoteControl.Hosting.PlayitGameAgentStartup>();
                     services.AddSingleton<PocketMC.RemoteControl.Services.LocalNetworkAddressService>();
                     
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.IRemoteTunnelProvider, PocketMC.RemoteControl.Tunnels.CloudflaredQuickTunnelProvider>();

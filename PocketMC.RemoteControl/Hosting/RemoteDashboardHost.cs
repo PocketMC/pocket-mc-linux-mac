@@ -936,7 +936,7 @@ public sealed class RemoteDashboardHost : IHostedService
     {
         try
         {
-            await _tunnelManager.StopAllTunnelsAsync();
+            await _tunnelManager.StopAsync(cancellationToken);
         }
         catch { }
 
