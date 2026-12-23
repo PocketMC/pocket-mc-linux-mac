@@ -56,6 +56,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
     private readonly IDialogService? _dialogService;
     private CancellationTokenSource? _statusCts;
     private bool _isRestarting;
+    private bool _restartPending;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneralTab))]
@@ -86,6 +87,13 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
 
     public bool IsCloudflareMode => AccessMode == RemoteAccessMode.CloudflaredQuickTunnel;
 
+    // These are global caps. An operator also needs the corresponding per-account grant.
+    [ObservableProperty] private bool _allowRemoteConsoleCommands;
+    [ObservableProperty] private bool _allowRemotePlayerActions;
+    [ObservableProperty] private bool _allowRemoteServerSettings;
+    [ObservableProperty] private bool _allowRemoteServerAddons;
+    [ObservableProperty] private bool _allowRemoteFileManager;
+    [ObservableProperty] private bool _allowRemoteServerBackups;
     [ObservableProperty]
     private bool _restoreCloudflareDashboardOnLaunch;
 
@@ -187,6 +195,12 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         var remote = _settingsService.Settings.RemoteControl;
         _isEnabled = remote.Enabled;
         _port = remote.Port <= 0 ? 25580 : remote.Port;
+        _allowRemoteConsoleCommands = remote.AllowRemoteConsoleCommands;
+        _allowRemotePlayerActions = remote.AllowRemotePlayerActions;
+        _allowRemoteServerSettings = remote.AllowRemoteServerSettings;
+        _allowRemoteServerAddons = remote.AllowRemoteServerAddons;
+        _allowRemoteFileManager = remote.AllowRemoteFileManager;
+        _allowRemoteServerBackups = remote.AllowRemoteServerBackups;
         _requireAuthentication = remote.RequireAuthentication;
         _username = remote.Username;
         _accessMode = remote.AccessMode;
@@ -275,13 +289,20 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         SaveAndRestart();
     }
 
+    partial void OnAllowRemoteConsoleCommandsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteConsoleCommands = value; _settingsService.Save(); }
+    partial void OnAllowRemotePlayerActionsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemotePlayerActions = value; _settingsService.Save(); }
+    partial void OnAllowRemoteServerSettingsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteServerSettings = value; _settingsService.Save(); }
+    partial void OnAllowRemoteServerAddonsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteServerAddons = value; _settingsService.Save(); }
+    partial void OnAllowRemoteFileManagerChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteFileManager = value; _settingsService.Save(); }
+    partial void OnAllowRemoteServerBackupsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteServerBackups = value; _settingsService.Save(); }
+
     partial void OnRequireAuthenticationChanged(bool value)
     {
         if (value)
         {
             _settingsService.Settings.RemoteControl.SecurityStamp = Guid.NewGuid().ToString();
         }
-        SaveSettings();
+        SaveAndRestart();
         OnPropertyChanged(nameof(IsOwnerSetupVisible));
     }
 
@@ -350,6 +371,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         Username = trimmedAdminUsername;
         _settingsService.Settings.RemoteControl.Username = trimmedAdminUsername;
         _settingsService.Settings.RemoteControl.PasswordHash = _authService.HashPassword(Password);
+        Password = string.Empty;
         _settingsService.Settings.RemoteControl.SecurityStamp = Guid.NewGuid().ToString();
 
         _settingsService.Save();
@@ -528,8 +550,8 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
 
     public async void SaveAndRestart()
     {
-        if (_isRestarting) return;
         if (!SaveSettings()) return;
+        if (_isRestarting) { _restartPending = true; return; }
 
         _isRestarting = true;
         SetStatus(string.Empty, false);
@@ -561,7 +583,12 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         finally
         {
             _isRestarting = false;
-            UpdateStatus();
+            if (_restartPending)
+            {
+                _restartPending = false;
+                SaveAndRestart();
+            }
+            else UpdateStatus();
         }
     }
 

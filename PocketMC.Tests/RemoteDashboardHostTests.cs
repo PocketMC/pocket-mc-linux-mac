@@ -126,6 +126,8 @@ public class RemoteDashboardHostTests
             var metricsTracker = new ProcessMetricsTracker();
             var localNet = new LocalNetworkAddressService();
             var authService = new RemoteAuthenticationService();
+            settingsService.Settings.RemoteControl.Username = "owner";
+            settingsService.Settings.RemoteControl.PasswordHash = authService.HashPassword("contract-fixture");
             var auditLog = new RemoteAuditLogService(Path.Combine(tempDir, "logs"));
             var limiter = new RemoteRequestLimiter();
             var fakeLogService = new FakeConsoleLogService();
@@ -204,6 +206,12 @@ public class RemoteDashboardHostTests
             // Verify properties persisted
             var reloadedProps = ServerPropertiesHelper.Load(inst.Path);
             Assert.Equal("Updated Remotely", reloadedProps.Motd);
+
+            // LAN visitors can see the basic dashboard without a login; changing files still requires the owner.
+            Assert.Equal(HttpStatusCode.Forbidden, (await httpClient.GetAsync($"/api/instances/{inst.Id}/files")).StatusCode);
+            using var ownerLogin = await httpClient.PostAsync("/api/login",
+                new StringContent(JsonSerializer.Serialize(new { username = "owner", password = "contract-fixture" }), Encoding.UTF8, "application/json"));
+            ownerLogin.EnsureSuccessStatusCode();
 
             // 6. /api/instances/{id}/files
             var filesRes = await httpClient.GetAsync($"/api/instances/{inst.Id}/files");

@@ -238,7 +238,7 @@ public sealed class RemoteDashboardHost : IHostedService
             }
 
             var settings = _settingsService.Settings.RemoteControl;
-            if (NeedsAuthentication())
+            if (NeedsAuthentication() || !string.IsNullOrWhiteSpace(password))
             {
                 if (string.IsNullOrWhiteSpace(password))
                 {
@@ -965,9 +965,11 @@ public sealed class RemoteDashboardHost : IHostedService
         _settingsService.Settings.RemoteControl.AccessMode != RemoteAccessMode.LanOnly ||
         _settingsService.Settings.RemoteControl.RequireAuthentication;
 
-    private RemoteDashboardSessions.Access? GetAccess(HttpContext context) => NeedsAuthentication()
-        ? _sessions.Resolve(context.Request.Cookies[SessionCookie], _settingsService.Settings.RemoteControl)
-        : new RemoteDashboardSessions.Access(true, null);
+    private RemoteDashboardSessions.Access? SignedInAccess(HttpContext context) =>
+        _sessions.Resolve(context.Request.Cookies[SessionCookie], _settingsService.Settings.RemoteControl);
+
+    private RemoteDashboardSessions.Access? GetAccess(HttpContext context) =>
+        SignedInAccess(context) ?? (NeedsAuthentication() ? null : new RemoteDashboardSessions.Access(true, null));
 
     private bool HasPermission(HttpContext context, Func<RemoteControlSettings, bool> global, Func<RemoteControlUser, bool> permission) =>
         global(_settingsService.Settings.RemoteControl) && GetAccess(context)?.Allows(permission) == true;
@@ -975,6 +977,8 @@ public sealed class RemoteDashboardHost : IHostedService
     private RemoteDashboardStatus BuildDashboardStatus(HttpContext context)
     {
         var settings = _settingsService.Settings.RemoteControl;
+        bool signedInOrOpen = GetAccess(context) != null;
+        var link = _tunnelManager.GetStatus();
 
         return new RemoteDashboardStatus
         {
@@ -982,22 +986,22 @@ public sealed class RemoteDashboardHost : IHostedService
             HostRunning = IsRunning,
             Port = settings.Port,
             AccessMode = settings.AccessMode,
-            LocalUrls = _localNetworkAddressService.GetLocalUrls(settings.Port),
-            PublicUrl = null,
-            TunnelRunning = false,
-            TunnelError = null,
+            LocalUrls = signedInOrOpen && settings.AccessMode == RemoteAccessMode.LanOnly ? _localNetworkAddressService.GetLocalUrls(settings.Port) : Array.Empty<string>(),
+            PublicUrl = signedInOrOpen ? link.PublicUrl : null,
+            TunnelRunning = signedInOrOpen && link.IsRunning,
+            TunnelError = signedInOrOpen ? link.ErrorMessage : null,
             AllowRemoteConsoleCommands = HasPermission(context, settings => settings.AllowRemoteConsoleCommands, user => user.AllowRemoteConsoleCommands),
             AllowRemotePlayerActions = HasPermission(context, settings => settings.AllowRemotePlayerActions, user => user.AllowRemotePlayerActions),
             AllowRemoteServerSettings = HasPermission(context, settings => settings.AllowRemoteServerSettings, user => user.AllowRemoteServerSettings),
             AllowRemoteServerAddons = HasPermission(context, settings => settings.AllowRemoteServerAddons, user => user.AllowRemoteServerAddons),
-            AllowRemoteFileManager = GetAccess(context)?.Owner == true && settings.AllowRemoteFileManager,
+            AllowRemoteFileManager = SignedInAccess(context)?.Owner == true && settings.AllowRemoteFileManager,
             AllowRemoteServerBackups = HasPermission(context, settings => settings.AllowRemoteServerBackups, user => user.AllowRemoteServerBackups)
         };
     }
 
     private bool CanAccessRemoteFile(HttpContext context, string relativePath)
     {
-        return RemoteFileAccessPolicy.CanAccess(relativePath, authenticatedAdmin: GetAccess(context)?.Owner == true);
+        return RemoteFileAccessPolicy.CanAccess(relativePath, authenticatedAdmin: SignedInAccess(context)?.Owner == true);
     }
 
     private static string? GetSanitizedPath(string baseDir, string relativePath)

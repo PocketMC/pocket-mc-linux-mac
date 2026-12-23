@@ -161,6 +161,20 @@
                         </StackPanel>
                     </Border>
 
+                    <Border Classes="card" Padding="20">
+                      <StackPanel Spacing="7">
+                        <TextBlock Text="Dashboard actions" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Text="Turn off an action to disable it for everyone. Operators also need that permission on their account."
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteConsoleCommands}" Content="Send console commands"/>
+                        <CheckBox IsChecked="{Binding AllowRemotePlayerActions}" Content="Manage players"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteServerSettings}" Content="Edit server settings"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteServerAddons}" Content="Manage installed add-ons"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteFileManager}" Content="Manage server files (signed-in owner only)"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteServerBackups}" Content="Manage backups"/>
+                      </StackPanel>
+                    </Border>
+
                     <!-- CARD 3: DISCORD NOTIFICATIONS -->
                     <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
                         <StackPanel Spacing="12">
