@@ -140,6 +140,7 @@ namespace PocketMC.App
                     // letting the server supervisor save and stop local instances.
                     services.AddHostedService<DesktopServerLifetime>();
                     services.AddHostedService<ServerAutoStart>();
+                    services.AddHostedService<DesktopDiscordPresence>();
                     services.AddHostedService<PocketMC.RemoteControl.Hosting.RemoteDashboardStartup>();
                     services.AddSingleton<PocketMC.RemoteControl.Services.LocalNetworkAddressService>();
                     

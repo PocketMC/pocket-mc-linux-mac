@@ -74,6 +74,8 @@ public class DiscordRpcServiceTests
             settings);
 
         Assert.Equal("Minecraft Server", presence.Details);
+        Assert.DoesNotContain("Secret Server", presence.Assets.LargeImageText);
+        Assert.Null(presence.Timestamps);
         Assert.Equal("Online", presence.State);
     }
 }

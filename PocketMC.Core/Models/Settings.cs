@@ -114,6 +114,9 @@ namespace PocketMC.Core.Models
 
     public class DiscordRpcSettings
     {
+        // Earlier releases displayed a preview but did not actually broadcast. Never
+        // treat a legacy default as permission to start sharing in the real client.
+        public bool DesktopBroadcastOptIn { get; set; }
         public bool Enabled { get; set; } = true;
         public bool ShowIdle { get; set; } = true;
         public bool ShowServerName { get; set; } = false;

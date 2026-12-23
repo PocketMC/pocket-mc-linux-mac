@@ -39,8 +39,7 @@ namespace PocketMC.App
                 if (!settingsService.Settings.HasCompletedInitialSetup)
                 {
                     var setupWindow = Services.GetRequiredService<RootDirectorySetupWindow>();
-                    var setupVm = Services.GetRequiredService<PocketMC.App.ViewModels.RootDirectorySetupViewModel>();
-                    setupWindow.DataContext = setupVm;
+                    var setupVm = (PocketMC.App.ViewModels.RootDirectorySetupViewModel)setupWindow.DataContext!;
                     desktop.MainWindow = setupWindow;
 
                     setupVm.SetupCompleted += () =>

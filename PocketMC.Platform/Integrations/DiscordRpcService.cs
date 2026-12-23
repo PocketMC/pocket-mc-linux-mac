@@ -30,7 +30,7 @@ public sealed class DiscordRpcService : IDiscordRpcService
             if (_disposed) return;
 
             var rpcSettings = _settingsService?.Settings?.DiscordRpc;
-            if (rpcSettings == null || !rpcSettings.Enabled)
+            if (rpcSettings == null || !rpcSettings.Enabled || !rpcSettings.DesktopBroadcastOptIn)
             {
                 _logger?.LogInformation("Discord RPC is disabled in settings. Skipping initialization.");
                 return;
@@ -47,8 +47,7 @@ public sealed class DiscordRpcService : IDiscordRpcService
 
                 _client.OnReady += (_, e) =>
                 {
-                    _logger?.LogInformation("Discord RPC connected for user {Username}.", e.User.Username);
-                    UpdatePresence();
+                    _logger?.LogDebug("Discord Rich Presence connected.");
                 };
 
                 _client.OnConnectionFailed += (_, e) =>
@@ -72,31 +71,32 @@ public sealed class DiscordRpcService : IDiscordRpcService
             if (_disposed || _client == null || _client.IsDisposed) return;
 
             var rpcSettings = _settingsService?.Settings?.DiscordRpc;
-            if (rpcSettings == null || !rpcSettings.Enabled)
+            if (rpcSettings == null || !rpcSettings.Enabled || !rpcSettings.DesktopBroadcastOptIn)
             {
                 _client.ClearPresence();
                 return;
             }
 
+            if (!rpcSettings.ShowIdle) { _client.ClearPresence(); return; }
             var presence = BuildIdlePresence(rpcSettings);
             _client.SetPresence(presence);
         }
     }
 
-    public void SetServerPresence(string serverName, string version, string loader, int playerCount, bool isOnline)
+    public void SetServerPresence(string serverName, string version, string loader, int playerCount, bool isOnline, DateTime? started = null)
     {
         lock (_lock)
         {
             if (_disposed || _client == null || _client.IsDisposed) return;
 
             var rpcSettings = _settingsService?.Settings?.DiscordRpc;
-            if (rpcSettings == null || !rpcSettings.Enabled)
+            if (rpcSettings == null || !rpcSettings.Enabled || !rpcSettings.DesktopBroadcastOptIn)
             {
                 _client.ClearPresence();
                 return;
             }
 
-            var presence = BuildServerPresence(serverName, version, loader, playerCount, isOnline, rpcSettings);
+            var presence = BuildServerPresence(serverName, version, loader, playerCount, isOnline, rpcSettings, started);
             _client.SetPresence(presence);
         }
     }
@@ -131,7 +131,7 @@ public sealed class DiscordRpcService : IDiscordRpcService
         string loader,
         int playerCount,
         bool isOnline,
-        DiscordRpcSettings rpcSettings)
+        DiscordRpcSettings rpcSettings, DateTime? started = null)
     {
         string details = rpcSettings.ShowServerName ? serverName : "Minecraft Server";
         string state;
@@ -149,14 +149,22 @@ public sealed class DiscordRpcService : IDiscordRpcService
 
         var presence = new RichPresence
         {
-            Details = details,
-            State = state,
+            Details = details.Length > 126 ? details[..125] + "…" : details.PadRight(2),
+            State = state.Length > 126 ? state[..125] + "…" : state,
             Assets = new Assets
             {
-                LargeImageKey = "pocketmc",
-                LargeImageText = serverName
+                LargeImageKey = rpcSettings.ShowSoftwareIcon ? loader.ToLowerInvariant() switch
+                {
+                    "vanillajava" => "vanilla", "pocketmine" => "pocketmine", "paper" => "paper",
+                    "fabric" => "fabric", "forge" => "forge", "neoforge" => "neoforge", "bedrock" => "bedrock",
+                    _ => "pocketmc"
+                } : "pocketmc",
+                LargeImageText = "PocketMC Server"
             }
         };
+
+        if (rpcSettings.ShowUptimeTimer && isOnline && started is DateTime when)
+            presence.Timestamps = new Timestamps(when.ToUniversalTime());
 
         if (rpcSettings.ShowDownloadButton)
         {

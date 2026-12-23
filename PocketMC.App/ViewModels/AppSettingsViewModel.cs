@@ -275,7 +275,7 @@ public partial class AppSettingsViewModel : ObservableObject
         EnableRemoteControlNotifications = s.EnableRemoteControlNotifications;
         EnableAiSummaryNotifications = s.EnableAiSummaryNotifications;
 
-        EnableDiscordRpc = s.EnableDiscordRpc;
+        EnableDiscordRpc = s.EnableDiscordRpc && s.DiscordRpc.DesktopBroadcastOptIn;
         DiscordRpcShowIdle = s.DiscordRpc.ShowIdle;
         DiscordRpcShowServerName = s.DiscordRpc.ShowServerName;
         DiscordRpcShowServerAddress = s.DiscordRpc.ShowServerAddress;
@@ -329,6 +329,7 @@ public partial class AppSettingsViewModel : ObservableObject
 
         s.EnableDiscordRpc = EnableDiscordRpc;
         s.DiscordRpc.Enabled = EnableDiscordRpc;
+        s.DiscordRpc.DesktopBroadcastOptIn = EnableDiscordRpc;
         s.DiscordRpc.ShowIdle = DiscordRpcShowIdle;
         s.DiscordRpc.ShowServerName = DiscordRpcShowServerName;
         s.DiscordRpc.ShowServerAddress = DiscordRpcShowServerAddress;

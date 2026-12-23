@@ -13,10 +13,6 @@ namespace PocketMC.App.Views
         public RootDirectorySetupWindow(RootDirectorySetupViewModel viewModel) : this()
         {
             DataContext = viewModel;
-            viewModel.SetupCompleted += () =>
-            {
-                Close(true);
-            };
         }
     }
 }
