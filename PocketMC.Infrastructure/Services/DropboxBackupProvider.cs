@@ -121,10 +121,9 @@ namespace PocketMC.Infrastructure.Services
 
             string uri = $"https://www.dropbox.com/oauth2/authorize?client_id={ClientId}&response_type=code&redirect_uri={Uri.EscapeDataString(RedirectUri)}&state={state}&token_access_type=offline&code_challenge={codeChallenge}&code_challenge_method=S256";
 
-            PocketMC.Infrastructure.Services.Providers.OAuth.BrowserHelper.OpenUrl(uri);
-
             var receiver = new LoopbackOAuthReceiver();
-            var (code, error) = await receiver.ReceiveCodeAsync(RedirectUri + "/", ct, state);
+            var (code, error) = await receiver.ReceiveCodeAsync(RedirectUri, ct, state,
+                () => BrowserHelper.OpenUrl(uri));
 
             if (!string.IsNullOrEmpty(error)) throw new Exception($"Dropbox Auth Error: {error}");
             if (string.IsNullOrEmpty(code)) throw new Exception("No code returned.");

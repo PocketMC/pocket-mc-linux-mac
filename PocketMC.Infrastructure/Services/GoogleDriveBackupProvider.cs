@@ -151,10 +151,9 @@ namespace PocketMC.Infrastructure.Services
 
             string authUrl = $"https://accounts.google.com/o/oauth2/v2/auth?client_id={ClientId}&redirect_uri={Uri.EscapeDataString(RedirectUri)}&response_type=code&scope={Uri.EscapeDataString(DriveService.Scope.DriveFile)}&access_type=offline&prompt=consent&state={state}&code_challenge={codeChallenge}&code_challenge_method=S256";
 
-            PocketMC.Infrastructure.Services.Providers.OAuth.BrowserHelper.OpenUrl(authUrl);
-
             var receiver = new LoopbackOAuthReceiver();
-            var (code, error) = await receiver.ReceiveCodeAsync(RedirectUri + "/", ct, state);
+            var (code, error) = await receiver.ReceiveCodeAsync(RedirectUri, ct, state,
+                () => BrowserHelper.OpenUrl(authUrl));
 
             if (!string.IsNullOrEmpty(error)) throw new Exception($"Google Auth Error: {error}");
             if (string.IsNullOrEmpty(code)) throw new Exception("No code returned.");
