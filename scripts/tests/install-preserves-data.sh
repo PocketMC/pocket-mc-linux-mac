@@ -48,7 +48,7 @@ pack TWO
 bash "$repo/install.sh" >/dev/null
 new=$(readlink "$launcher")
 [[ $new != "$old" && $("$launcher") == TWO ]]
-grep -Fx "Exec=\"$launcher\"" "$HOME/.local/share/applications/pocketmc.desktop" >/dev/null
+grep -Fx "Exec=\"$launcher\" %u" "$HOME/.local/share/applications/pocketmc.desktop" >/dev/null
 bash "$repo/uninstall.sh" --yes >/dev/null
 [[ ! -e $launcher && ! -L $launcher && ! -e $new && ! -e $old ]]
 [[ $(cat "$base/previous-world.dat") == 'custom data' ]]
