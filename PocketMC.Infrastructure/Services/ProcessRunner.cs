@@ -11,18 +11,6 @@ using PocketMC.Core.Services;
 
 namespace PocketMC.Infrastructure.Services
 {
-    public static class UnixNative
-    {
-        [DllImport("libc", SetLastError = true)]
-        public static extern int setpgid(int pid, int pgid);
-
-        [DllImport("libc", SetLastError = true)]
-        public static extern int kill(int pid, int sig);
-
-        public const int SIGTERM = 15;
-        public const int SIGKILL = 9;
-    }
-
     public class ProcessRunner : IProcessRunner
     {
         private readonly IJavaService _javaService;
@@ -30,7 +18,6 @@ namespace PocketMC.Infrastructure.Services
         private readonly IConsoleLogService _logService;
         private readonly InstanceOperationCoordinator _coordinator;
         private readonly ConcurrentDictionary<string, RunningInstanceInfo> _runningInstances = new();
-        private readonly ConcurrentDictionary<string, (int Count, DateTime LastAttempt)> _autoRestartStats = new();
         private readonly ConcurrentDictionary<string, string> _states = new();
 
         public event Action<string, string>? StateChanged;
@@ -54,20 +41,17 @@ namespace PocketMC.Infrastructure.Services
             public required Process Process { get; set; }
             public required string State { get; set; }
             public required int Pgid { get; set; }
-            public int AutoRestartCount { get; set; }
+            public required ServerInstance Instance { get; init; }
+            public TaskCompletionSource Exited { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public DateTime LastStartAttempt { get; set; }
         }
 
         public async Task StartAsync(ServerInstance instance, bool isAutoRestart = false)
         {
+            using var operation = await _coordinator.AcquireAsync(instance.Path);
             if (_runningInstances.ContainsKey(instance.Slug))
             {
                 return; // Already running
-            }
-
-            if (!isAutoRestart)
-            {
-                _autoRestartStats.TryRemove(instance.Slug, out _);
             }
 
             _logService.ClearLogs(instance.Slug);
@@ -75,25 +59,19 @@ namespace PocketMC.Infrastructure.Services
 
             try
             {
-                KillOrphanedProcessesForInstance(instance);
                 InspectSessionLock(instance);
 
                 string execPath = "";
                 string arguments = "";
 
-                if (instance.EngineVersion.StartsWith("mock:"))
+                if (instance.EngineType == EngineType.PocketMine)
                 {
-                    var parts = instance.EngineVersion.Split(':');
-                    execPath = parts[1];
-                    arguments = parts.Length > 2 ? parts[2] : "";
-                }
-                else if (instance.EngineType == EngineType.PocketMine)
-                {
-                    execPath = await _phpService.GetPHPExecutablePathAsync(instance.EngineVersion);
+                    execPath = await _phpService.GetPHPExecutablePathAsync("8.2");
                     arguments = "PocketMine-MP.phar";
                 }
                 else if (instance.EngineType == EngineType.Bedrock)
                 {
+                    EnginePlatform.RequireBedrockHost();
                     execPath = Path.Combine(instance.Path, "bedrock_server");
                     arguments = "";
                 }
@@ -105,7 +83,7 @@ namespace PocketMC.Infrastructure.Services
                 }
                 else if (instance.EngineType == EngineType.Forge || instance.EngineType == EngineType.NeoForge)
                 {
-                    string javaVersion = MapMinecraftVersionToJavaVersion(instance.EngineVersion);
+                    string javaVersion = InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(instance.EngineVersion).ToString();
                     execPath = await _javaService.GetJavaExecutablePathAsync(javaVersion);
 
                     // Check for modern Forge/NeoForge unix launch args file
@@ -131,7 +109,7 @@ namespace PocketMC.Infrastructure.Services
                 }
                 else
                 {
-                    string javaVersion = MapMinecraftVersionToJavaVersion(instance.EngineVersion);
+                    string javaVersion = InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(instance.EngineVersion).ToString();
                     execPath = await _javaService.GetJavaExecutablePathAsync(javaVersion);
                     arguments = $"{instance.JvmArgs} -jar server.jar nogui";
                 }
@@ -159,11 +137,6 @@ namespace PocketMC.Infrastructure.Services
                         _logService.WriteLog(instance.Slug, "[PocketMC Engine] server.jar downloaded successfully.");
                     }
 
-                    string eulaPath = Path.Combine(instance.Path, "eula.txt");
-                    if (!File.Exists(eulaPath))
-                    {
-                        await File.WriteAllTextAsync(eulaPath, "eula=true\n");
-                    }
                 }
 
                 var startInfo = new ProcessStartInfo
@@ -179,7 +152,7 @@ namespace PocketMC.Infrastructure.Services
                 };
 
                 var process = new Process { StartInfo = startInfo };
-                process.EnableRaisingEvents = true;
+
 
                 process.OutputDataReceived += (sender, args) =>
                 {
@@ -202,39 +175,28 @@ namespace PocketMC.Infrastructure.Services
                     Process = process,
                     State = "Starting",
                     Pgid = 0,
+                    Instance = instance,
                     LastStartAttempt = DateTime.UtcNow
                 };
 
-                _runningInstances[instance.Slug] = info;
-
-                process.Exited += (sender, args) =>
-                {
-                    if (_runningInstances.TryGetValue(instance.Slug, out var runningInfo))
-                    {
-                        HandleProcessExit(instance, runningInfo);
-                    }
-                };
-
-                process.Start();
-                info.Pgid = process.Id;
-                info.State = "Running";
-
                 try
                 {
-                    if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-                    {
-                        UnixNative.setpgid(process.Id, process.Id);
-                    }
+                    process.Start();
                 }
-                catch (Exception ex)
+                catch
                 {
-                    _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Warn: setpgid failed: {ex.Message}");
+                    process.Dispose();
+                    throw;
                 }
-
-                TransitionState(instance.Slug, "Running");
+                info.Pgid = process.Id;
+                info.State = "Running";
+                _runningInstances[instance.Slug] = info;
                 _coordinator.SetRunning(instance.Path, true);
+                // Publish Running before starting observation, including for very short-lived children.
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
+                TransitionState(instance.Slug, "Running");
+                _ = ObserveExitAsync(instance, info);
             }
             catch (Exception ex)
             {
@@ -242,23 +204,8 @@ namespace PocketMC.Infrastructure.Services
                 _coordinator.SetRunning(instance.Path, false);
                 _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Failed to start server process: {ex.Message}");
                 TransitionState(instance.Slug, "Crashed");
+                throw;
             }
-        }
-
-        private string MapMinecraftVersionToJavaVersion(string mcVersion)
-        {
-            if (Version.TryParse(mcVersion, out var version))
-            {
-                if (version >= new Version(1, 22, 0)) return "25";
-                if (version >= new Version(1, 20, 5)) return "21";
-                if (version >= new Version(1, 17, 0)) return "17";
-                if (version >= new Version(1, 12, 0)) return "11";
-                return "8";
-            }
-            if (mcVersion.StartsWith("1.22") || mcVersion.StartsWith("1.23") || mcVersion.StartsWith("1.24")) return "25";
-            if (mcVersion.StartsWith("1.21")) return "21";
-            if (mcVersion.StartsWith("1.20") || mcVersion.StartsWith("1.19") || mcVersion.StartsWith("1.18") || mcVersion.StartsWith("1.17")) return "17";
-            return "8";
         }
 
         private async Task DownloadVanillaServerJarAsync(string mcVersion, string destinationPath)
@@ -372,235 +319,61 @@ namespace PocketMC.Infrastructure.Services
             await response.Content.CopyToAsync(fs);
         }
 
-        private void HandleProcessExit(ServerInstance instance, RunningInstanceInfo info)
+        private async Task ObserveExitAsync(ServerInstance instance, RunningInstanceInfo info)
         {
-            _runningInstances.TryRemove(instance.Slug, out _);
-            _coordinator.SetRunning(instance.Path, false);
-
-            int exitCode = 0;
+            // Only this observer removes the process and emits its terminal state.
             try
             {
-                exitCode = info.Process.ExitCode;
-            }
-            catch
-            {
-                // Process disposed or unavailable
-            }
-
-            if (exitCode == 0 || info.State == "Stopping" || info.State == "Stopped")
-            {
-                TransitionState(instance.Slug, "Stopped");
-                _autoRestartStats.TryRemove(instance.Slug, out _);
-            }
-            else
-            {
-                _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Server crashed with non-zero exit code: {exitCode}");
-                TransitionState(instance.Slug, "Crashed");
-
-                // Auto restart check (only if explicitly enabled on instance)
-                if (instance.EnableAutoRestart)
+                await info.Process.WaitForExitAsync().ConfigureAwait(false);
+                int code = info.Process.ExitCode;
+                lock (info)
                 {
-                    var now = DateTime.UtcNow;
-                    var stats = _autoRestartStats.GetOrAdd(instance.Slug, _ => (0, now));
-                    if ((now - stats.LastAttempt).TotalMinutes >= 5)
-                    {
-                        stats = (0, now);
-                    }
-
-                    if (stats.Count < 3)
-                    {
-                        stats = (stats.Count + 1, now);
-                        _autoRestartStats[instance.Slug] = stats;
-
-                        int delaySec = instance.AutoRestartDelaySeconds;
-                        _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Auto-restart attempt {stats.Count} of 3 in {delaySec}s...");
-                        Task.Run(async () =>
-                        {
-                            if (delaySec > 0)
-                            {
-                                await Task.Delay(TimeSpan.FromSeconds(delaySec));
-                            }
-                            await StartAsync(instance, isAutoRestart: true);
-                        });
-                    }
+                    var finalState = info.State == "Stopping" || code == 0 ? "Stopped" : "Crashed";
+                    info.State = finalState;
+                    if (finalState == "Crashed")
+                        _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Server exited with code {code}.");
+                    _coordinator.SetRunning(instance.Path, false);
+                    // Announce the exit before a new owner can reserve this slug.
+                    TransitionState(instance.Slug, finalState);
+                    _runningInstances.TryRemove(new KeyValuePair<string, RunningInstanceInfo>(instance.Slug, info));
+                    info.Process.Dispose();
                 }
+                info.Exited.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Could not observe process exit: {ex.Message}");
+                info.Exited.TrySetException(ex);
             }
         }
 
         public async Task StopAsync(ServerInstance instance)
         {
-            if (!_runningInstances.TryGetValue(instance.Slug, out var info))
+            using var operation = await _coordinator.AcquireAsync(instance.Path);
+            if (!_runningInstances.TryGetValue(instance.Slug, out var info)) return;
+            lock (info)
             {
-                return;
+                if (info.State is "Stopped" or "Crashed") return;
+                info.State = "Stopping";
+                TransitionState(instance.Slug, "Stopping");
             }
-
-            info.State = "Stopping";
-            TransitionState(instance.Slug, "Stopping");
-            _autoRestartStats.TryRemove(instance.Slug, out _);
-
-            string stopCommand = "stop";
-
-            if (instance.EngineType == EngineType.VanillaJava || instance.EngineType == EngineType.Paper ||
-                instance.EngineType == EngineType.Fabric || instance.EngineType == EngineType.Forge ||
-                instance.EngineType == EngineType.NeoForge)
-            {
+            if (instance.EngineType is EngineType.VanillaJava or EngineType.Paper or EngineType.Fabric or EngineType.Forge or EngineType.NeoForge)
                 await SendCommandAsync(instance, "save-all");
-                await Task.Delay(500);
-            }
+            await SendCommandAsync(instance, "stop");
 
-            await SendCommandAsync(instance, stopCommand);
-
-            var shutdownTimeout = ShutdownTimeout;
-            var exited = false;
-
-            try
+            try { await info.Exited.Task.WaitAsync(ShutdownTimeout); }
+            catch (TimeoutException)
             {
-                using (var cts = new System.Threading.CancellationTokenSource(shutdownTimeout))
+                _logService.WriteLog(instance.Slug, "[PocketMC Engine] Graceful stop timed out. Terminating the owned server process tree.");
+                lock (info)
                 {
-                    await info.Process.WaitForExitAsync(cts.Token);
-                    exited = true;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // Graceful stop timed out, escalate to SIGKILL
-            }
-
-            if (!exited)
-            {
-                _logService.WriteLog(instance.Slug, "[PocketMC Engine] Graceful stop timed out. Terminating process tree...");
-
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-                {
-                    try
+                    if (info.State == "Stopping")
                     {
-                        UnixNative.kill(-info.Pgid, UnixNative.SIGTERM);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Error sending SIGTERM: {ex.Message}");
-                    }
-
-                    try
-                    {
-                        using var termCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                        await info.Process.WaitForExitAsync(termCts.Token);
-                        exited = true;
-                    }
-                    catch (OperationCanceledException) { }
-
-                    if (!exited)
-                    {
-                        try
-                        {
-                            UnixNative.kill(-info.Pgid, UnixNative.SIGKILL);
-                        }
-                        catch { }
+                        try { info.Process.Kill(entireProcessTree: true); }
+                        catch (InvalidOperationException) { /* already exited */ }
                     }
                 }
-
-                // Process tree kill ensuring no orphan remains
-                try
-                {
-                    info.Process.Kill(entireProcessTree: true);
-                    await info.Process.WaitForExitAsync();
-                }
-                catch (Exception ex)
-                {
-                    _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Process.Kill completed: {ex.Message}");
-                }
-            }
-
-            TransitionState(instance.Slug, "Stopped");
-            _runningInstances.TryRemove(instance.Slug, out _);
-            _coordinator.SetRunning(instance.Path, false);
-        }
-
-        private void KillOrphanedProcessesForInstance(ServerInstance instance)
-        {
-            if (string.IsNullOrWhiteSpace(instance.Path) || !Directory.Exists(instance.Path))
-            {
-                return;
-            }
-
-            try
-            {
-                int currentPid = Environment.ProcessId;
-
-                // 1. Linux /proc scanner
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-                {
-                    string targetPath = Path.GetFullPath(instance.Path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-                    if (Directory.Exists("/proc"))
-                    {
-                        foreach (var dir in Directory.GetDirectories("/proc"))
-                        {
-                            var dirName = Path.GetFileName(dir);
-                            if (!int.TryParse(dirName, out int pid) || pid == currentPid || pid <= 1)
-                            {
-                                continue;
-                            }
-
-                            try
-                            {
-                                string cwdSymlink = Path.Combine(dir, "cwd");
-                                var linkTarget = File.ResolveLinkTarget(cwdSymlink, returnFinalTarget: true)?.FullName;
-                                if (!string.IsNullOrEmpty(linkTarget))
-                                {
-                                    string resolvedTarget = Path.GetFullPath(linkTarget).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                                    if (string.Equals(resolvedTarget, targetPath, StringComparison.OrdinalIgnoreCase) ||
-                                        resolvedTarget.StartsWith(targetPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Cleaning up orphaned process {pid} using instance directory...");
-                                        try
-                                        {
-                                            var proc = Process.GetProcessById(pid);
-                                            proc.Kill(entireProcessTree: true);
-                                            proc.WaitForExit(1500);
-                                        }
-                                        catch { }
-                                    }
-                                }
-                            }
-                            catch
-                            {
-                                // Ignore unreadable /proc entries
-                            }
-                        }
-                    }
-                }
-
-                // 2. Terminate any processes holding session.lock using fuser
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-                {
-                    try
-                    {
-                        var lockFiles = Directory.GetFiles(instance.Path, "session.lock", SearchOption.AllDirectories);
-                        foreach (var lockFile in lockFiles)
-                        {
-                            try
-                            {
-                                using var fuserProc = Process.Start(new ProcessStartInfo
-                                {
-                                    FileName = "fuser",
-                                    Arguments = $"-k \"{lockFile}\"",
-                                    RedirectStandardOutput = true,
-                                    RedirectStandardError = true,
-                                    UseShellExecute = false,
-                                    CreateNoWindow = true
-                                });
-                                fuserProc?.WaitForExit(1500);
-                            }
-                            catch { }
-                        }
-                    }
-                    catch { }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Note: Process inspection: {ex.Message}");
+                await info.Exited.Task.WaitAsync(TimeSpan.FromSeconds(10));
             }
         }
 
@@ -630,17 +403,7 @@ namespace PocketMC.Infrastructure.Services
 
         public async Task StopAllAsync()
         {
-            var runningKeys = _runningInstances.Keys.ToList();
-            if (runningKeys.Count == 0) return;
-
-            var tasks = new List<Task>();
-            foreach (var slug in runningKeys)
-            {
-                var dummyInstance = new ServerInstance { Slug = slug };
-                tasks.Add(StopAsync(dummyInstance));
-            }
-
-            await Task.WhenAll(tasks);
+            await Task.WhenAll(_runningInstances.Values.Select(info => StopAsync(info.Instance)));
         }
 
         public Task SendCommandAsync(ServerInstance instance, string command)
@@ -649,14 +412,6 @@ namespace PocketMC.Infrastructure.Services
             {
                 try
                 {
-                    if (info.Process.HasExited)
-                    {
-                        _runningInstances.TryRemove(instance.Slug, out _);
-                        TransitionState(instance.Slug, info.Process.ExitCode == 0 ? "Stopped" : "Crashed");
-                        _logService.WriteLog(instance.Slug, "[System] Cannot send command: Server process has terminated.");
-                        return Task.CompletedTask;
-                    }
-
                     info.Process.StandardInput.WriteLine(command);
                     info.Process.StandardInput.Flush();
                 }
@@ -676,19 +431,6 @@ namespace PocketMC.Infrastructure.Services
         {
             if (_runningInstances.TryGetValue(slug, out var info))
             {
-                try
-                {
-                    if (info.Process.HasExited)
-                    {
-                        _runningInstances.TryRemove(slug, out _);
-                        TransitionState(slug, info.Process.ExitCode == 0 ? "Stopped" : "Crashed");
-                        pgid = 0;
-                        state = _states.TryGetValue(slug, out var s) ? s : "Stopped";
-                        return false;
-                    }
-                }
-                catch { }
-
                 pgid = info.Pgid;
                 state = info.State;
                 return true;

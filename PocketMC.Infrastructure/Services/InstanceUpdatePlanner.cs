@@ -65,25 +65,13 @@ namespace PocketMC.Infrastructure.Services
 
         public static int MapMinecraftVersionToJavaVersion(string mcVersion)
         {
-            if (string.IsNullOrWhiteSpace(mcVersion)) return 17;
-
-            var clean = mcVersion.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? mcVersion[1..] : mcVersion;
-            var core = clean.Split(new[] { '-', '+' }, 2)[0];
-
-            if (Version.TryParse(core, out var v))
-            {
-                if (v >= new Version(1, 22, 0)) return 25;
-                if (v >= new Version(1, 20, 5)) return 21;
-                if (v >= new Version(1, 17, 0)) return 17;
-                if (v >= new Version(1, 12, 0)) return 11;
-                return 8;
-            }
-
-            if (clean.StartsWith("1.22") || clean.StartsWith("1.23")) return 25;
-            if (clean.StartsWith("1.21") || clean.StartsWith("1.20.5") || clean.StartsWith("1.20.6")) return 21;
-            if (clean.StartsWith("1.20") || clean.StartsWith("1.19") || clean.StartsWith("1.18") || clean.StartsWith("1.17")) return 17;
-            if (clean.StartsWith("1.16") || clean.StartsWith("1.15") || clean.StartsWith("1.14") || clean.StartsWith("1.13") || clean.StartsWith("1.12")) return 11;
-
+            var core = (mcVersion ?? "").Trim().TrimStart('v', 'V').Split('-', '+')[0];
+            if (!Version.TryParse(core, out var raw)) return 21;
+            var v = new Version(raw.Major, raw.Minor, Math.Max(0, raw.Build));
+            if (v >= new Version(1, 22, 0)) return 25;
+            if (v >= new Version(1, 20, 5)) return 21;
+            if (v >= new Version(1, 17, 0)) return 17;
+            if (v >= new Version(1, 16, 5)) return 11;
             return 8;
         }
 
