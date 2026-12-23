@@ -54,7 +54,7 @@ internal static class UiRoutes
                 }
             }
             CheckRoute<AppSettingsPage>("app-settings", () => shell.NavigateSettingsCommand.Execute(null),
-                view => view.GetVisualDescendants().OfType<Button>().Single(b=>b.Command == ((AppSettingsViewModel)view.DataContext!).SaveSettingsCommand));
+                view => view.GetVisualDescendants().OfType<Button>().Single(b=>b.Content is not string && b.Command == ((AppSettingsViewModel)view.DataContext!).SaveSettingsCommand));
             CheckRoute<RemoteControlPage>("remote", () => shell.NavigateRemoteControlCommand.Execute(null),
                 view => view.GetVisualDescendants().OfType<ToggleButton>().First(b=>b.Content as string=="Users & Permissions"));
 

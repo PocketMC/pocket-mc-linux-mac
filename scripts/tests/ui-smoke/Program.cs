@@ -133,7 +133,7 @@ try
     var layer = window.FindControl<Image>("WallpaperBlurLayer")!;
     WriteWallpaper(SkiaSharp.SKColors.Firebrick);
     settings.Settings.CustomBackgroundImagePath = wallpaper;
-    settings.Settings.WindowBackdrop = "Blurred Wallpaper";
+    settings.Settings.WindowBackdrop = "BlurredWallpaper";
     shell.RequestBackdropRefresh();
     PumpUntil(() => shell.IsWallpaperActive && layer.IsVisible && layer.Source != null);
     var firstImage = layer.Source;
