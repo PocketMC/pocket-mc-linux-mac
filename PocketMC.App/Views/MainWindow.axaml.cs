@@ -174,93 +174,32 @@ public partial class MainWindow : Window
     {
         var vm = DataContext as MainWindowViewModel;
 
-        // Escape: Back navigation
-        if (e.Key == Key.Escape)
+        if (vm != null && !e.Handled)
         {
-            if (vm != null && vm.CanNavigateBack)
+            var action = ShellShortcut.Resolve(e.Key, e.KeyModifiers, OperatingSystem.IsMacOS(), e.Source is TextBox);
+            var command = action switch
             {
-                vm.NavigateBackCommand.Execute(null);
+                ShellShortcutAction.Back when vm.CanNavigateBack => vm.NavigateBackCommand,
+                ShellShortcutAction.Forward when vm.CanNavigateForward => vm.NavigateForwardCommand,
+                ShellShortcutAction.Dashboard => vm.NavigateDashboardCommand,
+                ShellShortcutAction.Tunnel => vm.NavigateTunnelCommand,
+                ShellShortcutAction.Remote => vm.NavigateRemoteControlCommand,
+                ShellShortcutAction.Runtimes => vm.NavigateRuntimesCommand,
+                ShellShortcutAction.Settings => vm.NavigateSettingsCommand,
+                ShellShortcutAction.About => vm.NavigateAboutCommand,
+                ShellShortcutAction.News => vm.NavigateNewsCommand,
+                ShellShortcutAction.TogglePane => vm.TogglePaneCommand,
+                ShellShortcutAction.Refresh => App.Services?.GetService<DashboardViewModel>()?.RefreshInstancesCommand,
+                ShellShortcutAction.New => App.Services?.GetService<DashboardViewModel>()?.NewInstanceCommand,
+                _ => (System.Windows.Input.ICommand?) null,
+            };
+            if (command?.CanExecute(null) == true)
+            {
+                command.Execute(null);
                 e.Handled = true;
                 return;
             }
         }
-        // Alt+Left: Back navigation
-        else if (e.Key == Key.Left && e.KeyModifiers.HasFlag(KeyModifiers.Alt))
-        {
-            if (vm != null && vm.CanNavigateBack)
-            {
-                vm.NavigateBackCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-        }
-        // Alt+Right: Forward navigation
-        else if (e.Key == Key.Right && e.KeyModifiers.HasFlag(KeyModifiers.Alt))
-        {
-            if (vm != null && vm.CanNavigateForward)
-            {
-                vm.NavigateForwardCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-        }
-        // Ctrl+B: Toggle navigation rail
-        else if (e.Key == Key.B && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.TogglePaneCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+1: Dashboard
-        else if (e.Key == Key.D1 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateDashboardCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+2: Tunnel
-        else if (e.Key == Key.D2 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateTunnelCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+3: Remote Control
-        else if (e.Key == Key.D3 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateRemoteControlCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+4: Runtimes
-        else if (e.Key == Key.D4 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateRuntimesCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+5 or Ctrl+,: Settings
-        else if ((e.Key == Key.D5 || e.Key == Key.OemComma) && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateSettingsCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+6: About
-        else if (e.Key == Key.D6 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateAboutCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+7: News
-        else if (e.Key == Key.D7 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateNewsCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-
         base.OnKeyDown(e);
     }
 }

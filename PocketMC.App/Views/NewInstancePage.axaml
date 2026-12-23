@@ -48,7 +48,7 @@
                      Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,6"/>
           <Button Command="{Binding ApplyPresetVanillaJavaCommand}" Content="{loc:Tr 'Vanilla Java'}" Classes="secondary" Padding="10,5" Margin="0,0,6,6"/>
           <Button Command="{Binding ApplyPresetCrossplayGeyserCommand}" Content="{loc:Tr 'Java + Geyser Crossplay'}" Classes="secondary" Padding="10,5" Margin="0,0,6,6"/>
-          <Button Command="{Binding ApplyPresetBedrockCommand}" Content="{loc:Tr 'Bedrock Dedicated'}" Classes="secondary" Padding="10,5" Margin="0,0,6,6"/>
+          <Button IsVisible="{Binding IsOfficialBedrockSupported}" Command="{Binding ApplyPresetBedrockCommand}" Content="{loc:Tr 'Bedrock Dedicated'}" Classes="secondary" Padding="10,5" Margin="0,0,6,6"/>
           <Button Command="{Binding ApplyPresetPumpkinCommand}" Content="{loc:Tr 'Pumpkin (Fast Native)'}" Classes="secondary" Padding="10,5" Margin="0,0,6,6"/>
           <Button Command="{Binding ApplyPresetPocketMineCommand}" Content="PocketMine PHP" Classes="secondary" Padding="10,5" Margin="0,0,6,6"/>
         </WrapPanel>
@@ -59,6 +59,9 @@
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="28,20,28,20" Spacing="16">
 
+        <TextBlock IsVisible="{Binding !IsOfficialBedrockSupported}"
+                   Text="{loc:Tr 'Official Bedrock Dedicated Server runs on Linux x64 only. Use PocketMine or Pumpkin on this host.'}"
+                   FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
         <!-- Inline ErrorCallout Banner matching Windows -->
         <Border IsVisible="{Binding HasError}"
                 Background="#2B1A1A" BorderBrush="#F38BA8" BorderThickness="1"
