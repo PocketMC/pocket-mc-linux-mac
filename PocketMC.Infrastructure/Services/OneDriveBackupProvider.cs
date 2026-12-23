@@ -179,7 +179,8 @@ namespace PocketMC.Infrastructure.Services
                 string safeName = CloudPathSanitizer.SanitizeFolderName(request.BackupFileName);
                 string remotePath = $"/{sanitizedInstance}-{request.InstanceId}/{safeName}";
 
-                var createSessionUrl = $"https://graph.microsoft.com/v1.0/me/drive/special/approot:{remotePath}:/createUploadSession";
+                var itemPath = Uri.EscapeDataString($"{sanitizedInstance}-{request.InstanceId}") + "/" + Uri.EscapeDataString(safeName);
+                var createSessionUrl = $"https://graph.microsoft.com/v1.0/me/drive/special/approot:/{itemPath}:/createUploadSession";
 
                 using var requestMsg = new HttpRequestMessage(HttpMethod.Post, createSessionUrl);
                 requestMsg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -191,6 +192,8 @@ namespace PocketMC.Infrastructure.Services
                 var sessionJson = await response.Content.ReadAsStringAsync(cancellationToken);
                 using var doc = JsonDocument.Parse(sessionJson);
                 var uploadUrl = doc.RootElement.GetProperty("uploadUrl").GetString()!;
+                if (!Uri.TryCreate(uploadUrl, UriKind.Absolute, out var uploadTarget) || uploadTarget.Scheme != "https" || !string.IsNullOrEmpty(uploadTarget.UserInfo))
+                    throw new IOException("OneDrive did not supply a secure upload session.");
 
                 var fileInfo = new FileInfo(request.LocalZipPath);
                 long totalBytes = fileInfo.Length;
@@ -211,7 +214,7 @@ namespace PocketMC.Infrastructure.Services
                     var chunkContent = new ByteArrayContent(buffer, 0, bytesRead);
                     chunkContent.Headers.ContentRange = new ContentRangeHeaderValue(bytesUploaded, endRange, totalBytes);
 
-                    using var chunkMsg = new HttpRequestMessage(HttpMethod.Put, uploadUrl);
+                    using var chunkMsg = new HttpRequestMessage(HttpMethod.Put, uploadTarget);
                     chunkMsg.Content = chunkContent;
 
                     using var chunkResponse = await _httpClient.SendAsync(chunkMsg, cancellationToken);
@@ -264,46 +267,40 @@ namespace PocketMC.Infrastructure.Services
         {
             string sanitizedInstance = CloudPathSanitizer.SanitizeFolderName(instanceName);
             string folderPath = $"/{sanitizedInstance}-{instanceId}";
-            string url = $"https://graph.microsoft.com/v1.0/me/drive/special/approot:{folderPath}:/children";
+            string url = $"https://graph.microsoft.com/v1.0/me/drive/special/approot:/{Uri.EscapeDataString(folderPath.TrimStart('/'))}:/children";
 
             string? token = await GetValidAccessTokenAsync(ct);
             if (token == null) return Array.Empty<CloudRemoteBackupItem>();
 
-            using var requestMsg = new HttpRequestMessage(HttpMethod.Get, url);
-            requestMsg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-            using var response = await _httpClient.SendAsync(requestMsg, ct);
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return Array.Empty<CloudRemoteBackupItem>();
-            response.EnsureSuccessStatusCode();
-
-            var json = await response.Content.ReadAsStringAsync(ct);
-            using var doc = JsonDocument.Parse(json);
-
-            var list = new List<CloudRemoteBackupItem>();
-            if (doc.RootElement.TryGetProperty("value", out var items))
+            return await CloudBackupPages.LoadAsync(async (cursor, ctPage) =>
             {
-                foreach (var item in items.EnumerateArray())
+                // Continuation URLs are data, not authority to forward this account's bearer token.
+                using var req = new HttpRequestMessage(HttpMethod.Get, CloudBackupPages.GraphPageUri(cursor ?? url));
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using var response = await _httpClient.SendAsync(req, ctPage);
+                if (response.StatusCode == System.Net.HttpStatusCode.NotFound && cursor == null)
+                    return (new List<CloudRemoteBackupItem>(), (string?)null);
+                response.EnsureSuccessStatusCode();
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ctPage));
+                var entries = new List<CloudRemoteBackupItem>();
+                foreach (var item in doc.RootElement.GetProperty("value").EnumerateArray())
                 {
-                    list.Add(new CloudRemoteBackupItem
-                    {
-                        Provider = ProviderType,
-                        ProviderFileId = item.GetProperty("id").GetString()!,
-                        FileName = item.GetProperty("name").GetString()!,
-                        RemotePath = folderPath + "/" + item.GetProperty("name").GetString(),
-                        SizeBytes = item.GetProperty("size").GetInt64(),
-                        CreatedUtc = item.GetProperty("createdDateTime").GetDateTimeOffset()
-                    });
+                    if (!item.TryGetProperty("file", out _)) continue;
+                    var name = item.GetProperty("name").GetString()!;
+                    entries.Add(new CloudRemoteBackupItem { Provider = ProviderType, ProviderFileId = item.GetProperty("id").GetString()!,
+                        FileName = name, RemotePath = folderPath + "/" + name, SizeBytes = item.GetProperty("size").GetInt64(),
+                        CreatedUtc = item.GetProperty("createdDateTime").GetDateTimeOffset() });
                 }
-            }
-            return list;
+                return (entries, doc.RootElement.TryGetProperty("@odata.nextLink", out var next) ? next.GetString() : null);
+            }, ct);
         }
 
         public async Task DeleteBackupAsync(string providerFileId, CancellationToken ct)
         {
             string? token = await GetValidAccessTokenAsync(ct);
-            if (token == null) return;
+            if (token == null) throw new UnauthorizedAccessException("Reconnect OneDrive before deleting a backup.");
 
-            var url = $"https://graph.microsoft.com/v1.0/me/drive/items/{providerFileId}";
+            var url = $"https://graph.microsoft.com/v1.0/me/drive/items/{Uri.EscapeDataString(providerFileId)}";
             using var requestMsg = new HttpRequestMessage(HttpMethod.Delete, url);
             requestMsg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
@@ -316,7 +313,7 @@ namespace PocketMC.Infrastructure.Services
             string? token = await GetValidAccessTokenAsync(ct);
             if (token == null) throw new UnauthorizedAccessException("OneDrive token is expired or missing.");
 
-            var url = $"https://graph.microsoft.com/v1.0/me/drive/items/{providerFileId}/content";
+            var url = $"https://graph.microsoft.com/v1.0/me/drive/items/{Uri.EscapeDataString(providerFileId)}/content";
             using var requestMsg = new HttpRequestMessage(HttpMethod.Get, url);
             requestMsg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 

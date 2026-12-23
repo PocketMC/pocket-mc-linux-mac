@@ -257,22 +257,17 @@ namespace PocketMC.Infrastructure.Services
 
             try
             {
-                var list = await client.Files.ListFolderAsync(remotePath);
-                var results = new List<CloudRemoteBackupItem>();
-
-                foreach (var item in list.Entries.Where(i => i.IsFile))
+                return await CloudBackupPages.LoadAsync(async (cursor, token) =>
                 {
-                    results.Add(new CloudRemoteBackupItem
+                    token.ThrowIfCancellationRequested();
+                    var page = cursor == null ? await client.Files.ListFolderAsync(remotePath) : await client.Files.ListFolderContinueAsync(cursor);
+                    var items = page.Entries.Where(i => i.IsFile).Select(i => new CloudRemoteBackupItem
                     {
-                        Provider = ProviderType,
-                        ProviderFileId = item.AsFile.Id,
-                        FileName = item.Name,
-                        RemotePath = item.PathDisplay,
-                        SizeBytes = (long)item.AsFile.Size,
-                        CreatedUtc = item.AsFile.ClientModified
-                    });
-                }
-                return results;
+                        Provider = ProviderType, ProviderFileId = i.AsFile.Id, FileName = i.Name, RemotePath = i.PathDisplay,
+                        SizeBytes = (long)i.AsFile.Size, CreatedUtc = i.AsFile.ClientModified
+                    }).ToList();
+                    return (items, page.HasMore ? page.Cursor : null);
+                }, ct);
             }
             catch (ApiException<ListFolderError> ex) when (ex.ErrorResponse.IsPath && ex.ErrorResponse.AsPath.Value.IsNotFound)
             {
@@ -283,7 +278,7 @@ namespace PocketMC.Infrastructure.Services
         public async Task DeleteBackupAsync(string providerFileId, CancellationToken ct)
         {
             var client = await GetClientAsync(ct);
-            if (client == null) return;
+            if (client == null) throw new UnauthorizedAccessException("Reconnect Dropbox before deleting a backup.");
             await client.Files.DeleteV2Async(providerFileId);
         }
 

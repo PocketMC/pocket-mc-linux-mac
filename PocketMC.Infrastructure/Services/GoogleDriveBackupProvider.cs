@@ -246,19 +246,22 @@ namespace PocketMC.Infrastructure.Services
             return $"mimeType='application/vnd.google-apps.folder' and name='{EscapeDriveQueryStringLiteral(folderName)}' and trashed=false";
         }
 
-        private async Task<string> GetOrCreateFolderAsync(DriveService service, string folderName, string? parentId = null)
+        private static async Task<string?> FindFolderAsync(DriveService service, string name, string? parent, CancellationToken ct)
         {
-            var request = service.Files.List();
-            request.Q = FolderNameEqualsQuery(folderName);
-            if (parentId != null) request.Q += $" and '{EscapeDriveQueryStringLiteral(parentId)}' in parents";
-            else request.Q += " and 'root' in parents";
+            var list = service.Files.List();
+            list.Q = FolderNameEqualsQuery(name) + $" and '{EscapeDriveQueryStringLiteral(parent ?? "root")}' in parents";
+            list.PageSize = 2;
+            list.Fields = "nextPageToken,files(id)";
+            var result = await list.ExecuteAsync(ct);
+            if (result.Files?.Count > 1 || !string.IsNullOrEmpty(result.NextPageToken))
+                throw new IOException("Multiple backup folders have the same name in this Google Drive location. Resolve the duplicate before continuing.");
+            return result.Files?.FirstOrDefault()?.Id;
+        }
 
-            var result = await request.ExecuteAsync();
-            if (result.Files != null && result.Files.Count > 0)
-            {
-                return result.Files[0].Id;
-            }
-
+        private async Task<string> GetOrCreateFolderAsync(DriveService service, string folderName, string? parentId, CancellationToken ct)
+        {
+            var existing = await FindFolderAsync(service, folderName, parentId, ct);
+            if (existing != null) return existing;
             var fileMetadata = new Google.Apis.Drive.v3.Data.File()
             {
                 Name = folderName,
@@ -270,7 +273,7 @@ namespace PocketMC.Infrastructure.Services
             }
             var createRequest = service.Files.Create(fileMetadata);
             createRequest.Fields = "id";
-            var file = await createRequest.ExecuteAsync();
+            var file = await createRequest.ExecuteAsync(ct);
             return file.Id;
         }
 
@@ -281,9 +284,9 @@ namespace PocketMC.Infrastructure.Services
                 var service = await GetServiceAsync(cancellationToken);
                 if (service == null) throw new UnauthorizedAccessException("Google Drive token expired or missing.");
 
-                string rootId = await GetOrCreateFolderAsync(service, "PocketMC Backups");
+                string rootId = await GetOrCreateFolderAsync(service, "PocketMC Backups", null, cancellationToken);
                 string instanceFolderName = $"{CloudPathSanitizer.SanitizeFolderName(request.InstanceName)}-{request.InstanceId}";
-                string instanceFolderId = await GetOrCreateFolderAsync(service, instanceFolderName, rootId);
+                string instanceFolderId = await GetOrCreateFolderAsync(service, instanceFolderName, rootId, cancellationToken);
 
                 var fileMetadata = new Google.Apis.Drive.v3.Data.File()
                 {
@@ -295,6 +298,7 @@ namespace PocketMC.Infrastructure.Services
                 using var stream = new FileStream(request.LocalZipPath, FileMode.Open, FileAccess.Read);
 
                 var createRequest = service.Files.Create(fileMetadata, stream, "application/zip");
+                createRequest.Fields = "id,size";
                 createRequest.ChunkSize = ResumableUpload.MinimumChunkSize * 4;
 
                 long totalBytes = fileInfo.Length;
@@ -317,7 +321,7 @@ namespace PocketMC.Infrastructure.Services
 
                 var result = await createRequest.UploadAsync(cancellationToken);
 
-                if (result.Status == UploadStatus.Failed)
+                if (result.Status != UploadStatus.Completed || string.IsNullOrEmpty(createRequest.ResponseBody?.Id) || createRequest.ResponseBody.Size != totalBytes)
                 {
                     throw result.Exception ?? new Exception("Google Drive upload failed silently.");
                 }
@@ -341,43 +345,32 @@ namespace PocketMC.Infrastructure.Services
 
             string instanceFolderName = $"{CloudPathSanitizer.SanitizeFolderName(instanceName)}-{instanceId}";
 
-            var folderReq = service.Files.List();
-            folderReq.Q = FolderNameEqualsQuery(instanceFolderName);
-            var folderRes = await folderReq.ExecuteAsync(ct);
-
-            if (folderRes.Files == null || folderRes.Files.Count == 0) return Array.Empty<CloudRemoteBackupItem>();
-
-            string folderId = folderRes.Files[0].Id;
-
-            var listReq = service.Files.List();
-            listReq.Q = $"'{EscapeDriveQueryStringLiteral(folderId)}' in parents and trashed=false";
-            listReq.Fields = "files(id, name, size, createdTime)";
-
-            var listRes = await listReq.ExecuteAsync(ct);
-
-            var results = new List<CloudRemoteBackupItem>();
-            if (listRes.Files != null)
+            var root = await FindFolderAsync(service, "PocketMC Backups", null, ct);
+            if (root == null) return Array.Empty<CloudRemoteBackupItem>();
+            string? folderId = await FindFolderAsync(service, instanceFolderName, root, ct);
+            if (folderId == null) return Array.Empty<CloudRemoteBackupItem>();
+            return await CloudBackupPages.LoadAsync(async (cursor, token) =>
             {
-                foreach (var f in listRes.Files)
+                var list = service.Files.List();
+                list.Q = $"'{EscapeDriveQueryStringLiteral(folderId)}' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'";
+                list.Fields = "nextPageToken,files(id,name,size,createdTime)";
+                list.PageSize = 200;
+                list.PageToken = cursor;
+                var page = await list.ExecuteAsync(token);
+                var items = (page.Files ?? Array.Empty<Google.Apis.Drive.v3.Data.File>()).Select(f => new CloudRemoteBackupItem
                 {
-                    results.Add(new CloudRemoteBackupItem
-                    {
-                        Provider = ProviderType,
-                        ProviderFileId = f.Id,
-                        FileName = f.Name,
-                        RemotePath = $"/PocketMC Backups/{instanceFolderName}/{f.Name}",
-                        SizeBytes = f.Size ?? 0,
-                        CreatedUtc = f.CreatedTimeDateTimeOffset ?? DateTimeOffset.UtcNow
-                    });
-                }
-            }
-            return results;
+                    Provider = ProviderType, ProviderFileId = f.Id, FileName = f.Name,
+                    RemotePath = $"/PocketMC Backups/{instanceFolderName}/{f.Name}", SizeBytes = f.Size ?? 0,
+                    CreatedUtc = f.CreatedTimeDateTimeOffset ?? DateTimeOffset.UnixEpoch
+                }).ToList();
+                return (items, page.NextPageToken);
+            }, ct);
         }
 
         public async Task DeleteBackupAsync(string providerFileId, CancellationToken ct)
         {
             var service = await GetServiceAsync(ct);
-            if (service == null) return;
+            if (service == null) throw new UnauthorizedAccessException("Reconnect Google Drive before deleting a backup.");
 
             await service.Files.Delete(providerFileId).ExecuteAsync(ct);
         }
@@ -415,7 +408,8 @@ namespace PocketMC.Infrastructure.Services
             };
 
             using var stream = new FileStream(localDestinationPath, FileMode.Create, FileAccess.Write);
-            await request.DownloadAsync(stream, ct);
+            var result = await request.DownloadAsync(stream, ct);
+            if (result.Status != Google.Apis.Download.DownloadStatus.Completed) throw new IOException("Google Drive did not confirm the download.");
         }
 
         private async Task<HttpResponseMessage> PostToProxyAsync<T>(string path, T payload, CancellationToken ct)
