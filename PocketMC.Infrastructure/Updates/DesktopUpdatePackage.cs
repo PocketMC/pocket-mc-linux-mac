@@ -120,6 +120,13 @@ public sealed class DesktopUpdatePackage(HttpClient http,string? publicKey,strin
         }
         catch{ Directory.Delete(dir,true);throw; }
     }
+    public void Discard(StagedDesktopUpdate staged)
+    {
+        string candidate=Path.GetFullPath(staged.Directory);
+        if(Path.GetDirectoryName(candidate)==Root && Regex.IsMatch(Path.GetFileName(candidate),"^candidate-[a-f0-9]{32}$") &&
+           Directory.Exists(candidate) && new DirectoryInfo(candidate).LinkTarget==null)
+            Directory.Delete(candidate,true);
+    }
     public async Task<(string Path,string Sha256)> VerifyStagedAsync(StagedDesktopUpdate update,CancellationToken token=default)
     {
         RequireNewTag(update.Tag);

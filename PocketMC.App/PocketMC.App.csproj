@@ -9,6 +9,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../scripts/apply-desktop-update.sh" LogicalName="PocketMC.ApplyDesktopUpdate.sh"
+                      Condition="Exists('../scripts/apply-desktop-update.sh')" />
     <ProjectReference Include="..\PocketMC.Core\PocketMC.Core.csproj" />
     <ProjectReference Include="..\PocketMC.Infrastructure\PocketMC.Infrastructure.csproj" />
     <ProjectReference Include="..\PocketMC.Platform\PocketMC.Platform.csproj" />

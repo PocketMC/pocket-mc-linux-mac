@@ -466,6 +466,14 @@
               <Button Content="{loc:Tr 'Open Releases'}" Classes="secondary" Command="{Binding OpenDesktopReleasesCommand}"/>
               <TextBlock Text="{Binding UpdateCheckStatus}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
             </StackPanel>
+            <TextBlock Text="{Binding DesktopUpdates.TrustNote}" TextWrapping="Wrap"/>
+            <WrapPanel Orientation="Horizontal">
+              <Button Content="Prepare verified update" Classes="secondary" Margin="0,0,6,4" Command="{Binding DesktopUpdates.PrepareCommand}" IsEnabled="{Binding DesktopUpdates.CanPrepare}"/>
+              <Button Content="Install prepared update" Classes="primary" Margin="0,0,6,4" Command="{Binding DesktopUpdates.ApplyCommand}" IsEnabled="{Binding DesktopUpdates.CanApply}"/>
+              <Button Content="Roll back previous install" Classes="secondary" Margin="0,0,6,4" Command="{Binding DesktopUpdates.RollbackCommand}" IsEnabled="{Binding DesktopUpdates.CanRollback}"/>
+            </WrapPanel>
+            <ProgressBar IsVisible="{Binding DesktopUpdates.Busy}" Value="{Binding DesktopUpdates.Percent}" Maximum="100"/>
+            <TextBlock Text="{Binding DesktopUpdates.Message}" TextWrapping="Wrap"/>
           </StackPanel>
         </Expander>
 

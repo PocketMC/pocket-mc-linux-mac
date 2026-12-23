@@ -36,6 +36,7 @@ public sealed record DependencyHealthRow(string Name, string Status, string Stat
 
 public partial class AppSettingsViewModel : ObservableObject
 {
+    public DesktopUpdateControls? DesktopUpdates { get; }
     private readonly ISettingsService _settingsService;
     private readonly PocketMC.Platform.Lifecycle.DesktopLoginItem? _login;
     [ObservableProperty] private bool _startAtLogin;
@@ -222,11 +223,12 @@ public partial class AppSettingsViewModel : ObservableObject
         ThemeManager? themeManager = null,
         IEnumerable<ICloudBackupProvider>? cloudProviders = null,
         PocketMC.Infrastructure.Power.ServerSleepPreventionCoordinator? sleepCoordinator = null,
-        PocketMC.Platform.Lifecycle.DesktopLoginItem? login = null)
+        PocketMC.Platform.Lifecycle.DesktopLoginItem? login = null, DesktopUpdateControls? desktopUpdates = null)
     {
         _settingsService = settingsService;
         _sleepCoordinator = sleepCoordinator;
         _login = login;
+        DesktopUpdates = desktopUpdates;
         _accentColorService = accentColorService;
         _wallpaperService = wallpaperService;
         _backupService = backupService;
