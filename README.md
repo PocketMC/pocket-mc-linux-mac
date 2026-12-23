@@ -76,6 +76,8 @@ Install or update PocketMC on Linux or macOS using a single command:
 curl -fsSL https://raw.githubusercontent.com/PocketMC/pocket-mc-linux-mac/main/install.sh | bash
 ```
 
+The script installs into a new payload directory before replacing the launcher. If extraction or validation fails, your old launcher still works. The Linux uninstaller preserves worlds and unlisted files; older flat installations without a file list are deliberately not purged. On macOS the upgrade keeps a backup of the previous app bundle and prints its location.
+
 ### Uninstallation
 
 Uninstall PocketMC anytime using the standalone uninstaller script:

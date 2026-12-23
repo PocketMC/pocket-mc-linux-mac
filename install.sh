@@ -26,19 +26,8 @@ if [ "$1" = "uninstall" ] || [ "$1" = "--uninstall" ]; then
   if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/uninstall.sh" ]; then
     exec "$SCRIPT_DIR/uninstall.sh" "${@:2}"
   else
-    # Fallback inline uninstaller if downloaded via curl piped script
-    if [ "$OS" = "Linux" ]; then
-      rm -rf "/opt/pocketmc" "$HOME/.local/share/pocketmc"
-      rm -f "/usr/local/bin/pocketmc" "$HOME/.local/bin/pocketmc"
-      rm -f "/usr/share/applications/pocketmc.desktop" "$HOME/.local/share/applications/pocketmc.desktop"
-      rm -f "/usr/share/pixmaps/pocketmc.png" "$HOME/.local/share/icons/pocketmc.png"
-      echo -e "${GREEN}[OK] PocketMC uninstalled from Linux.${NC}"
-    elif [ "$OS" = "Darwin" ]; then
-      rm -rf "/Applications/PocketMC.app" "$HOME/Applications/PocketMC.app"
-      rm -f "/usr/local/bin/pocketmc" "$HOME/.local/bin/pocketmc"
-      echo -e "${GREEN}[OK] PocketMC uninstalled from macOS.${NC}"
-    fi
-    exit 0
+    echo "Use the standalone uninstall.sh from PocketMC to remove this installation; no files were changed." >&2
+    exit 1
   fi
 fi
 
@@ -127,7 +116,15 @@ DOWNLOAD_URL="https://github.com/$REPO/releases/download/$LATEST_TAG/$ASSET_NAME
 
 echo -e "==> Fetching ${BOLD}$ASSET_NAME${NC} ($LATEST_TAG)..."
 TMP_DIR=$(mktemp -d /tmp/pocketmc-install.XXXXXX)
-trap 'rm -rf "$TMP_DIR"' EXIT
+MOUNT_DIR=""
+cleanup_install() {
+  if [[ -n "$MOUNT_DIR" ]]; then
+    hdiutil detach "$MOUNT_DIR" -quiet 2>/dev/null || true
+    rmdir "$MOUNT_DIR" 2>/dev/null || true
+  fi
+  rm -rf "$TMP_DIR"
+}
+trap cleanup_install EXIT
 
 if ! fetch_file "$DOWNLOAD_URL" "$TMP_DIR/$ASSET_NAME"; then
   echo -e "${RED}[ERROR] Failed to download release asset from: $DOWNLOAD_URL${NC}"
@@ -152,20 +149,38 @@ if [ "$OS" = "Linux" ]; then
 
   mkdir -p "$INSTALL_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 
-  echo -e "==> Unpacking release archive to ${BOLD}$INSTALL_DIR${NC}..."
-  rm -rf "$INSTALL_DIR"/*
-  tar -xzf "$TMP_DIR/$ASSET_NAME" -C "$INSTALL_DIR"
-
-  # Ensure binary permissions & symlink
-  if [ -f "$INSTALL_DIR/PocketMC.App" ]; then
-    chmod +x "$INSTALL_DIR/PocketMC.App"
-    ln -sf "$INSTALL_DIR/PocketMC.App" "$BIN_DIR/pocketmc"
+  # Stage into a fresh directory on the destination filesystem. Never empty
+  # INSTALL_DIR: older installers shared it with some user-selected data roots.
+  mkdir -p "$INSTALL_DIR/releases"
+  PAYLOAD=$(mktemp -d "$INSTALL_DIR/releases/build.XXXXXXXX")
+  if ! tar --no-same-owner -xzf "$TMP_DIR/$ASSET_NAME" -C "$PAYLOAD" ||
+     [[ ! -f "$PAYLOAD/PocketMC.App" || -L "$PAYLOAD/PocketMC.App" ]]; then
+    echo "Incomplete PocketMC archive; existing launcher and user data were not changed." >&2
+    rm -rf "$PAYLOAD"  # pristine private staging directory, never selected as a data root
+    exit 1
   fi
+  if [[ -e "$PAYLOAD/.pocketmc-files" || -L "$PAYLOAD/.pocketmc-files" ]]; then
+    echo 'Unexpected reserved filename in archive; old installation was not changed.' >&2
+    rm -rf "$PAYLOAD"; exit 1
+  fi
+  chmod +x "$PAYLOAD/PocketMC.App"
+  # Only these package files can be removed by the uninstaller, not extra worlds.
+  (cd "$PAYLOAD" && find . \( -type f -o -type l \) ! -name .pocketmc-files -print0 > .pocketmc-files)
+  if [[ $EUID -eq 0 ]]; then chmod 755 "$PAYLOAD"; fi
+  # Replace the launcher in one rename, only after the complete archive exists.
+  if [[ -e "$BIN_DIR/pocketmc" && ! -L "$BIN_DIR/pocketmc" ]]; then
+    echo "Existing $BIN_DIR/pocketmc is not an installer-managed symlink; it was not replaced." >&2
+    exit 1
+  fi
+  linkstage=$(mktemp -d "$BIN_DIR/.pocketmc-link.XXXXXXXX")
+  ln -s "$PAYLOAD/PocketMC.App" "$linkstage/pocketmc"
+  mv -Tf "$linkstage/pocketmc" "$BIN_DIR/pocketmc"
+  rmdir "$linkstage"
 
   # Copy / Download icon for launcher
   RAW_ICON_URL="https://raw.githubusercontent.com/$REPO/main/docs/assets/branding/logo.png"
-  if [ -f "$INSTALL_DIR/docs/assets/branding/logo.png" ]; then
-    cp "$INSTALL_DIR/docs/assets/branding/logo.png" "$ICON_DIR/pocketmc.png"
+  if [ -f "$PAYLOAD/Assets/logo_highres.png" ]; then
+    cp "$PAYLOAD/Assets/logo_highres.png" "$ICON_DIR/pocketmc.png"
   else
     fetch_file "$RAW_ICON_URL" "$ICON_DIR/pocketmc.png" >/dev/null 2>&1 || true
   fi
@@ -175,7 +190,7 @@ if [ "$OS" = "Linux" ]; then
 [Desktop Entry]
 Name=PocketMC
 Comment=Local-first Minecraft Server Manager
-Exec=$BIN_DIR/pocketmc
+Exec="$BIN_DIR/pocketmc"
 Icon=$ICON_DIR/pocketmc.png
 Terminal=false
 Type=Application
@@ -191,12 +206,12 @@ EOF
   echo -e "${GREEN}${BOLD}[SUCCESS] PocketMC successfully installed on Linux!${NC}"
   echo -e ""
   echo -e "${BOLD}Installation Directory Overview:${NC}"
-  echo -e "  - App Binaries:     ${BOLD}$INSTALL_DIR${NC}"
+  echo -e "  - App Binaries:     ${BOLD}$PAYLOAD${NC}"
   echo -e "  - Terminal Command: ${BOLD}$BIN_DIR/pocketmc${NC}"
   echo -e "  - Desktop Shortcut: ${BOLD}$DESKTOP_DIR/pocketmc.desktop${NC}"
   echo -e "  - Launcher Icon:    ${BOLD}$ICON_DIR/pocketmc.png${NC}"
   echo -e "  - Instance Data:    ${BOLD}$HOME/.pocketmc${NC} (created on first run)"
-  echo -e "  - User Configs:     ${BOLD}$HOME/.config/pocketmc${NC} (created on first run)"
+  echo -e "  - User Configs:     ${BOLD}$HOME/.config/PocketMC${NC} (created on first run)"
 
   if [ "$EUID" -ne 0 ] && [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
     echo -e ""
@@ -212,17 +227,32 @@ elif [ "$OS" = "Darwin" ]; then
     mkdir -p "$TARGET_APP_DIR"
   fi
 
-  if [ "$EXT" = "dmg" ]; then
-    echo -e "==> Mounting DMG and installing PocketMC.app to ${BOLD}$TARGET_APP_DIR${NC}..."
-    MOUNT_DIR=$(mktemp -d /tmp/pocketmc-mount.XXXXXX)
-    hdiutil attach "$TMP_DIR/$ASSET_NAME" -nobrowse -mountpoint "$MOUNT_DIR" -quiet
-    rm -rf "$TARGET_APP_DIR/PocketMC.app"
-    cp -R "$MOUNT_DIR/PocketMC.app" "$TARGET_APP_DIR/"
-    hdiutil detach "$MOUNT_DIR" -quiet 2>/dev/null || true
-    rm -rf "$MOUNT_DIR"
+  echo "==> Verifying and staging PocketMC.app..."
+  MOUNT_DIR=$(mktemp -d /tmp/pocketmc-mount.XXXXXX)
+  hdiutil attach "$TMP_DIR/$ASSET_NAME" -readonly -nobrowse -mountpoint "$MOUNT_DIR" -quiet
+  BUNDLE="$MOUNT_DIR/PocketMC.app"
+  [[ -x "$BUNDLE/Contents/MacOS/PocketMC.App" ]] || { echo 'DMG has no PocketMC executable.' >&2; exit 1; }
+  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$BUNDLE/Contents/Info.plist") == io.github.pocketmc.app ]] || { echo 'Unexpected app identity.' >&2; exit 1; }
+  stage=$(mktemp -d "$TARGET_APP_DIR/.pocketmc-install.XXXXXXXX")
+  # Release bundles are ad-hoc signed; do not strip quarantine or approve them.
+  if ! ditto "$BUNDLE" "$stage/new.app" || ! codesign --verify --deep --strict "$stage/new.app"; then
+    rm -rf "$stage"
+    echo 'Bundle validation failed; the previous app remains installed.' >&2
+    exit 1
+  fi
+  dest="$TARGET_APP_DIR/PocketMC.app"
+  if [[ -e "$dest" || -L "$dest" ]]; then
+    [[ ! -L "$dest" && $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$dest/Contents/Info.plist") == io.github.pocketmc.app ]] || { echo 'Refusing to replace an unrelated file or app.' >&2; exit 1; }
+    mv "$dest" "$stage/previous.app"
+  fi
+  if ! mv "$stage/new.app" "$dest"; then
+    [[ ! -d "$stage/previous.app" ]] || mv "$stage/previous.app" "$dest"
+    exit 1
+  fi
+  if [[ -d "$stage/previous.app" ]]; then
+    echo "Previous app retained at $stage/previous.app; remove it after testing."
   else
-    echo -e "==> Extracting PocketMC.app to ${BOLD}$TARGET_APP_DIR${NC}..."
-    unzip -q -o "$TMP_DIR/$ASSET_NAME" -d "$TARGET_APP_DIR"
+    rmdir "$stage"
   fi
 
   # Symlink executable to user PATH
@@ -243,7 +273,7 @@ elif [ "$OS" = "Darwin" ]; then
   echo -e "${BOLD}Installation Directory Overview:${NC}"
   echo -e "  - Application Bundle: ${BOLD}$TARGET_APP_DIR/PocketMC.app${NC}"
   echo -e "  - Terminal Command:   ${BOLD}$BIN_DIR/pocketmc${NC}"
-  echo -e "  - Instance Data:      ${BOLD}$HOME/.pocketmc${NC} (created on first run)"
-  echo -e "  - Application Config: ${BOLD}$HOME/Library/Application Support/pocketmc${NC}"
+  echo -e "  - Instance Data:      ${BOLD}$HOME/PocketMC${NC} (created on first run)"
+  echo -e "  - Application Config: ${BOLD}$HOME/Library/Application Support/PocketMC${NC}"
   echo -e "  - Launch directly via Spotlight or Launchpad."
 fi

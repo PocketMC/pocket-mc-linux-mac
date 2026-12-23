@@ -43,32 +43,47 @@ fi
 echo -e "==> Removing PocketMC installation files..."
 
 if [ "$OS" = "Linux" ]; then
-  # Remove system-wide root installations if run as root or if files exist
-  if [ "$EUID" -eq 0 ] || [ -d "/opt/pocketmc" ]; then
-    echo -e "  - Removing system-wide files (/opt/pocketmc, /usr/local/bin/pocketmc)..."
-    rm -rf "/opt/pocketmc"
-    rm -f "/usr/local/bin/pocketmc"
-    rm -f "/usr/share/applications/pocketmc.desktop"
-    rm -f "/usr/share/pixmaps/pocketmc.png"
+  if [[ $EUID -eq 0 ]]; then
+    base=/opt/pocketmc; launcher=/usr/local/bin/pocketmc
+    desktop=/usr/share/applications/pocketmc.desktop; icon=/usr/share/pixmaps/pocketmc.png
+  else
+    base="$HOME/.local/share/pocketmc"; launcher="$HOME/.local/bin/pocketmc"
+    desktop="$HOME/.local/share/applications/pocketmc.desktop"; icon="$HOME/.local/share/icons/pocketmc.png"
   fi
-
-  # Remove user-level installations
-  echo -e "  - Removing user-level files (~/.local/share/pocketmc, ~/.local/bin/pocketmc)..."
-  rm -rf "$HOME/.local/share/pocketmc"
-  rm -f "$HOME/.local/bin/pocketmc"
-  rm -f "$HOME/.local/share/applications/pocketmc.desktop"
-  rm -f "$HOME/.local/share/icons/pocketmc.png"
-
-  echo -e ""
-  echo -e "${GREEN}${BOLD}[SUCCESS] PocketMC successfully uninstalled from Linux.${NC}"
+  if [[ -L "$launcher" ]]; then
+    case "$(readlink "$launcher")" in
+      "$base/"*) rm "$launcher"; rm -f "$desktop" "$icon";;
+      *) echo 'Launcher is managed elsewhere (e.g. distro package); leaving it alone.'; exit 0;;
+    esac
+  fi
+  # Legacy flat installs had no manifest, so unknown files must be preserved.
+  for payload in "$base"/releases/build.*; do
+    [[ -d "$payload" && ! -L "$base" && ! -L "$base/releases" && ! -L "$payload" && -f "$payload/.pocketmc-files" && ! -L "$payload/.pocketmc-files" ]] || continue
+    physical=$(realpath -- "$payload")
+    while IFS= read -r -d '' rel; do
+      case "$rel" in ./*) ;; *) continue;; esac
+      case "/${rel#./}/" in *'/../'*|*'/./'*|*'//'*) continue;; esac
+      d=$(realpath -e -- "$payload/$(dirname -- "$rel")" 2>/dev/null) || continue
+      [[ $d == "$physical" || $d == "$physical/"* ]] || continue
+      rm -f -- "$payload/$rel"
+    done < "$payload/.pocketmc-files"
+    rm -- "$payload/.pocketmc-files"
+    # Do not remove unlisted files or dirs (including custom game data).
+    rmdir -- "$payload" 2>/dev/null || true
+  done
+  rmdir -- "$base/releases" "$base" 2>/dev/null || true
+  echo "PocketMC removed for this scope. Unlisted files and older installs in $base were kept."
 
 elif [ "$OS" = "Darwin" ]; then
-  echo -e "  - Removing Application bundle (/Applications/PocketMC.app)..."
-  rm -rf "/Applications/PocketMC.app" "$HOME/Applications/PocketMC.app"
-  rm -f "/usr/local/bin/pocketmc" "$HOME/.local/bin/pocketmc"
-
-  echo -e ""
-  echo -e "${GREEN}${BOLD}[SUCCESS] PocketMC successfully uninstalled from macOS.${NC}"
+  if [[ $EUID -eq 0 ]]; then bin=/usr/local/bin/pocketmc; else bin="$HOME/.local/bin/pocketmc"; fi
+  if [[ -L "$bin" ]]; then target=$(readlink "$bin"); else target=""; fi
+  case "$target" in
+    /Applications/PocketMC.app/Contents/MacOS/PocketMC.App|"$HOME/Applications/PocketMC.app/Contents/MacOS/PocketMC.App") app=${target%/Contents/MacOS/PocketMC.App};;
+    *) echo 'No script-managed Mac install found. Uninstall PocketMC.app in Finder.'; exit 0;;
+  esac
+  [[ ! -L "$app" && $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist") == io.github.pocketmc.app ]] || { echo 'Unexpected app identity; nothing removed.' >&2; exit 1; }
+  rm -rf -- "$app"; rm -- "$bin"
+  echo "PocketMC.app removed. Your worlds and settings were kept."
 else
   echo -e "${RED}[ERROR] Unsupported operating system: $OS${NC}"
   exit 1
