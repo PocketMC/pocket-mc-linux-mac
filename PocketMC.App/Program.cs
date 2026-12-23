@@ -33,7 +33,7 @@ namespace PocketMC.App
             if (!instance.TryAcquireLock())
             {
                 // Do not queue raw command lines or account-link tokens on disk.
-                return instance.SendArgumentsToExistingInstanceAsync([]).GetAwaiter().GetResult() ? 0 : 1;
+                return instance.SendArgumentsToExistingInstanceAsync(DesktopActivation.ForwardableArguments(args)).GetAwaiter().GetResult() ? 0 : 1;
             }
 
             // 2. Start the hosted background services (non-blocking)

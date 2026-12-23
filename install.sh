@@ -190,11 +190,12 @@ if [ "$OS" = "Linux" ]; then
 [Desktop Entry]
 Name=PocketMC
 Comment=Local-first Minecraft Server Manager
-Exec="$BIN_DIR/pocketmc"
+Exec="$BIN_DIR/pocketmc" %u
 Icon=$ICON_DIR/pocketmc.png
 Terminal=false
 Type=Application
 Categories=Game;Utility;Network;
+MimeType=x-scheme-handler/pocketmc;
 EOF
 
   chmod 644 "$DESKTOP_DIR/pocketmc.desktop"

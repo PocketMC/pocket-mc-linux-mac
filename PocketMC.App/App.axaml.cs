@@ -34,6 +34,36 @@ namespace PocketMC.App
                 Services.GetService<PocketMC.App.Services.AccentColorService>()?.ApplyCurrentAccent();
                 _ = System.Threading.Tasks.Task.Run(() => PocketMC.Infrastructure.Configuration.AppConfig.RefreshRemoteConfigAsync());
 
+                var dispatcher = Avalonia.Threading.Dispatcher.UIThread;
+                string? pendingRoute = PocketMC.App.Services.DesktopActivation.SelectRoute(desktop.Args);
+                bool DisplayRoute()
+                {
+                    if (pendingRoute == null || desktop.MainWindow?.DataContext is not ViewModels.MainWindowViewModel vm) return false;
+                    RestoreMainWindow();
+                    switch (pendingRoute)
+                    {
+                        case "dashboard": vm.NavigateDashboard(); break;
+                        case "remote": vm.NavigateRemoteControl(); break;
+                        case "settings": vm.NavigateSettings(); break;
+                        case "tunnel": vm.NavigateTunnel(); break;
+                        case "runtimes": vm.NavigateRuntimes(); break;
+                        case "news": vm.NavigateNews(); break;
+                        case "about": vm.NavigateAbout(); break;
+                    }
+                    pendingRoute = null;
+                    return true;
+                }
+                void Activate(IEnumerable<string> args)
+                {
+                    pendingRoute = PocketMC.App.Services.DesktopActivation.SelectRoute(args);
+                    if (!DisplayRoute()) RestoreMainWindow();
+                }
+                if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activation)
+                    activation.Activated += (_, e) =>
+                    {
+                        if (e is ProtocolActivatedEventArgs received)
+                            dispatcher.Post(() => Activate([received.Uri.OriginalString]));
+                    };
                 SplashWindow.ShowSplash();
 
                 if (!settingsService.Settings.HasCompletedInitialSetup)
@@ -47,6 +77,7 @@ namespace PocketMC.App
                         var mainWindow = Services.GetRequiredService<MainWindow>();
                         desktop.MainWindow = mainWindow;
                         mainWindow.Show();
+                        DisplayRoute();
                         setupWindow.Close();
                     };
                 }
@@ -55,9 +86,8 @@ namespace PocketMC.App
                     desktop.MainWindow = Services.GetRequiredService<MainWindow>();
                 }
 
-                var dispatcher = Avalonia.Threading.Dispatcher.UIThread;
                 Services.GetRequiredService<PocketMC.Core.Services.ISingleInstanceService>()
-                    .StartListening(_ => dispatcher.Post(RestoreMainWindow));
+                    .StartListening(args => dispatcher.Post(() => Activate(args)));
 
                 if (desktop.MainWindow != null)
                 {
@@ -67,7 +97,8 @@ namespace PocketMC.App
                         if (!firstDisplay) return; // Restoring a hidden window must not hide it again.
                         firstDisplay = false;
                         SplashWindow.CloseSplash();
-                        if (desktop.MainWindow is MainWindow && settingsService.Settings.StartMinimizedToTray)
+                        bool activated = DisplayRoute();
+                        if (!activated && desktop.MainWindow is MainWindow && settingsService.Settings.StartMinimizedToTray)
                         {
                             desktop.MainWindow.Hide();
                             return; // Don't show transient news dialogs over a hidden owner.
