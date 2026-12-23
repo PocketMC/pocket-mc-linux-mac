@@ -48,7 +48,7 @@ namespace PocketMC.App.Converters
             text = text.Trim();
 
             // Detect JSON MOTD format
-            if (text.StartsWith("{"))
+            if (text.StartsWith("{") || text.StartsWith("["))
             {
                 try
                 {
@@ -64,7 +64,6 @@ namespace PocketMC.App.Converters
 
             // Normalise prefixes to §
             text = text.Replace("\\u00A7", "§");
-            text = text.Replace("&", "§");
             text = text.Replace("\\n", "\n");
 
             ParseLegacyMotd(text, textBlock);
@@ -87,7 +86,7 @@ namespace PocketMC.App.Converters
             int i = 0;
             while (i < text.Length)
             {
-                if (text[i] == '§' && i + 1 < text.Length)
+                if (IsCode(text, i))
                 {
                     char code = char.ToLowerInvariant(text[i + 1]);
                     i += 2;
@@ -120,9 +119,11 @@ namespace PocketMC.App.Converters
                 }
                 else
                 {
-                    int nextSection = text.IndexOf('§', i);
-                    string chunk = nextSection == -1 ? text.Substring(i) : text.Substring(i, nextSection - i);
-                    i = nextSection == -1 ? text.Length : nextSection;
+                    // Consume at least one character. A trailing or unknown marker is ordinary
+                    // text, including the in-progress "&" while someone edits the preview.
+                    int start = i++;
+                    while (i < text.Length && !IsCode(text, i)) i++;
+                    string chunk = text[start..i];
 
                     if (!string.IsNullOrEmpty(chunk))
                     {
@@ -135,7 +136,7 @@ namespace PocketMC.App.Converters
 
                         if (isUnderline && isStrikethrough)
                         {
-                            run.TextDecorations = TextDecorations.Underline;
+                            run.TextDecorations = BothDecorations;
                         }
                         else if (isUnderline)
                         {
@@ -153,44 +154,64 @@ namespace PocketMC.App.Converters
             }
         }
 
-        private static void ParseJsonMotd(JsonElement element, TextBlock textBlock)
+        private static bool IsCode(string text, int index) =>
+            index + 1 < text.Length && text[index] is '§' or '&' &&
+            "0123456789abcdefklmnor".Contains(char.ToLowerInvariant(text[index + 1]));
+
+        private static readonly TextDecorationCollection BothDecorations =
+            new() { TextDecorations.Underline[0], TextDecorations.Strikethrough[0] };
+
+        private static readonly Dictionary<string, char> NamedColors = new(StringComparer.OrdinalIgnoreCase)
         {
-            textBlock.Inlines ??= new InlineCollection();
-            if (element.ValueKind == JsonValueKind.String)
+            ["black"]='0', ["dark_blue"]='1', ["dark_green"]='2', ["dark_aqua"]='3',
+            ["dark_red"]='4', ["dark_purple"]='5', ["gold"]='6', ["gray"]='7',
+            ["dark_gray"]='8', ["blue"]='9', ["green"]='a', ["aqua"]='b',
+            ["red"]='c', ["light_purple"]='d', ["yellow"]='e', ["white"]='f'
+        };
+
+        private readonly record struct MotdStyle(IBrush Brush, bool Bold, bool Italic, bool Underline, bool Strike);
+        private static void ParseJsonMotd(JsonElement node, TextBlock target) =>
+            ParseJsonMotd(node, target, new MotdStyle(DefaultBrush, false, false, false, false));
+
+        private static void ParseJsonMotd(JsonElement node, TextBlock target, MotdStyle style)
+        {
+            if (node.ValueKind == JsonValueKind.Array)
             {
-                textBlock.Inlines.Add(new Run(element.GetString() ?? string.Empty) { Foreground = DefaultBrush });
+                foreach (var child in node.EnumerateArray()) ParseJsonMotd(child, target, style);
                 return;
             }
-
-            if (element.ValueKind == JsonValueKind.Object)
+            string? text;
+            if (node.ValueKind == JsonValueKind.String) text = node.GetString();
+            else if (node.ValueKind == JsonValueKind.Object)
             {
-                if (element.TryGetProperty("text", out var textProp))
+                if (node.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String &&
+                    color.GetString() is { } name)
                 {
-                    string txt = textProp.GetString() ?? string.Empty;
-                    IBrush brush = DefaultBrush;
-                    if (element.TryGetProperty("color", out var colorProp))
-                    {
-                        string colorStr = colorProp.GetString() ?? string.Empty;
-                        if (colorStr.StartsWith("#") && Color.TryParse(colorStr, out var parsedColor))
-                        {
-                            brush = new SolidColorBrush(parsedColor);
-                        }
-                    }
-
-                    if (!string.IsNullOrEmpty(txt))
-                    {
-                        textBlock.Inlines.Add(new Run(txt) { Foreground = brush });
-                    }
+                    if (NamedColors.TryGetValue(name, out var code)) style = style with { Brush = ColorMap[code] };
+                    else if (name.StartsWith("#") && Color.TryParse(name, out var rgb))
+                        style = style with { Brush = new SolidColorBrush(rgb) };
                 }
-
-                if (element.TryGetProperty("extra", out var extraProp) && extraProp.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var item in extraProp.EnumerateArray())
-                    {
-                        ParseJsonMotd(item, textBlock);
-                    }
-                }
+                static bool Flag(JsonElement node, string name, bool inherited) =>
+                    node.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? value.GetBoolean() : inherited;
+                style = style with { Bold = Flag(node, "bold", style.Bold), Italic = Flag(node, "italic", style.Italic),
+                    Underline = Flag(node, "underlined", style.Underline), Strike = Flag(node, "strikethrough", style.Strike) };
+                text = node.TryGetProperty("text", out var span) && span.ValueKind == JsonValueKind.String ? span.GetString() : null;
             }
+            else return;
+
+            if (!string.IsNullOrEmpty(text))
+            {
+                var run = new Run(text) { Foreground = style.Brush,
+                    FontWeight = style.Bold ? FontWeight.Bold : FontWeight.Normal, FontStyle = style.Italic ? FontStyle.Italic : FontStyle.Normal };
+                if (style.Underline && style.Strike) run.TextDecorations = BothDecorations;
+                else if (style.Underline) run.TextDecorations = TextDecorations.Underline;
+                else if (style.Strike) run.TextDecorations = TextDecorations.Strikethrough;
+                target.Inlines ??= new InlineCollection();
+                target.Inlines.Add(run);
+            }
+            if (node.ValueKind == JsonValueKind.Object && node.TryGetProperty("extra", out var extra) && extra.ValueKind == JsonValueKind.Array)
+                ParseJsonMotd(extra, target, style);
         }
     }
 }
