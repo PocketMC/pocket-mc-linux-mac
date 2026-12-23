@@ -56,13 +56,13 @@ namespace PocketMC.App.ViewModels
         public async Task LoadInstancesAsync()
         {
             await ListVm.LoadInstancesAsync();
-            foreach (var card in Instances)
+            foreach (var card in ListVm.AllInstances)
             {
                 RefreshCardCapabilityBadges(card);
             }
-            if (SelectedInstance == null && Instances.Count > 0)
+            if (SelectedInstance == null || !Instances.Contains(SelectedInstance))
             {
-                SelectedInstance = Instances[0];
+                SelectedInstance = Instances.FirstOrDefault();
             }
             OnPropertyChanged(nameof(HasInstances));
             OnPropertyChanged(nameof(ServerState));
@@ -100,6 +100,20 @@ namespace PocketMC.App.ViewModels
         public IRelayCommand<InstanceCardViewModel> ServerSettingsCommand { get; }
         public IRelayCommand<InstanceCardViewModel> OpenConsoleCommand { get; }
         public IRelayCommand<InstanceCardViewModel> OpenPlayersCommand { get; }
+        [RelayCommand]
+        private async Task ToggleHiddenAsync(InstanceCardViewModel? card)
+        {
+            if (card == null) return;
+            try
+            {
+                await ListVm.ToggleHiddenAsync(card);
+            }
+            catch (Exception e)
+            {
+                _dialogService?.ShowMessage("Could not save dashboard visibility", e.Message, DialogType.Error);
+            }
+        }
+
         public IAsyncRelayCommand<InstanceCardViewModel> TogglePinCommand { get; }
         public IAsyncRelayCommand<InstanceCardViewModel> CopyIpCommand { get; }
         public IAsyncRelayCommand<InstanceCardViewModel> CopyLanIpCommand { get; }
@@ -149,6 +163,16 @@ namespace PocketMC.App.ViewModels
                 }
             };
 
+            ListVm.PropertyChanged += (_, change) =>
+            {
+                if (change.PropertyName == nameof(DashboardInstanceListViewModel.HasOnlyHiddenInstances))
+                {
+                    if (SelectedInstance == null || !Instances.Contains(SelectedInstance))
+                        SelectedInstance = Instances.FirstOrDefault();
+                    OnPropertyChanged(nameof(HasInstances));
+                }
+            };
+
             MetricsVm = metricsVm ?? new DashboardMetricsViewModel(metricsProvider);
 
             ActionsVm = actionsVm ?? new DashboardActionsViewModel(
@@ -180,7 +204,7 @@ namespace PocketMC.App.ViewModels
                     bool deleted = await ActionsVm.DeleteInstanceAsync(card);
                     if (deleted)
                     {
-                        Instances.Remove(card);
+                        ListVm.RemoveCard(card);
                         OnPropertyChanged(nameof(HasInstances));
                     }
                 }
@@ -247,7 +271,7 @@ namespace PocketMC.App.ViewModels
         {
             Dispatcher.UIThread.Post(() =>
             {
-                var card = Instances.FirstOrDefault(c => c.Slug == slug);
+                var card = ListVm.AllInstances.FirstOrDefault(c => c.Slug == slug);
                 card?.UpdateRestartCountdown(secondsRemaining);
             });
         }
@@ -256,7 +280,7 @@ namespace PocketMC.App.ViewModels
         {
             Dispatcher.UIThread.Post(() =>
             {
-                var card = Instances.FirstOrDefault(c => c.Instance.Slug == slug);
+                var card = ListVm.AllInstances.FirstOrDefault(c => c.Instance.Slug == slug);
                 if (card != null)
                 {
                     DateTime? sessionStart = _processRunner.GetSessionStartTime(slug);
@@ -290,7 +314,7 @@ namespace PocketMC.App.ViewModels
                 catch { /* Ignore API errors during background polling */ }
             }
 
-            foreach (var card in Instances.ToList())
+            foreach (var card in ListVm.AllInstances)
             {
                 bool isRunning = _processRunner.TryGetRunningInfo(card.Instance.Slug, out int pgid, out string state);
                 if (isRunning && pgid > 0)

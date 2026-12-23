@@ -108,6 +108,22 @@ namespace PocketMC.App.ViewModels
         public string Name => _instance.Name;
         public string Slug => _instance.Slug;
         public string Description => _instance.Description;
+        public bool IsHidden => _instance.IsHidden;
+        public string VisibilityMenuHeader => IsHidden ? "Unhide from dashboard" : "Hide from dashboard";
+
+        public void SetHidden(bool hidden)
+        {
+            _instance.IsHidden = hidden;
+            OnPropertyChanged(nameof(IsHidden));
+            OnPropertyChanged(nameof(VisibilityMenuHeader));
+        }
+
+        public void RefreshMetadata(ServerInstance instance)
+        {
+            _instance = instance;
+            OnPropertyChanged(string.Empty);
+        }
+
         public bool IsPinned => _instance.PinnedAt.HasValue;
         public string PinMenuHeader => IsPinned ? "Unpin from Top" : "Pin to Top";
         public string PinButtonTooltip => IsPinned ? "Pinned to Top" : "Pin to Top";

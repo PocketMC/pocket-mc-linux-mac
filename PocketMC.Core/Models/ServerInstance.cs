@@ -27,6 +27,8 @@ namespace PocketMC.Core.Models
         public string Description { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? LastPlayedAt { get; set; }
+        // Dashboard visibility only; never changes server lifecycle or files.
+        public bool IsHidden { get; set; }
         public DateTime? PinnedAt { get; set; }
         public int? ServerPort { get; set; } = 25565;
         public int? GeyserBedrockPort { get; set; }

@@ -52,6 +52,9 @@
       </Button>
 
       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <CheckBox Content="{Binding ListVm.ShowAllLabel}" IsVisible="{Binding ListVm.ShowVisibilityFilter}"
+                  IsChecked="{Binding ListVm.ShowAllInstances, Mode=TwoWay}"
+                  VerticalAlignment="Center" ToolTip.Tip="Include hidden servers on the dashboard"/>
         <Button Command="{Binding NavigateToImportCommand}"
                 Classes="secondary" Padding="12,7">
           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -123,7 +126,7 @@
         </WrapPanel>
 
         <!-- Empty State -->
-        <Border Classes="card" Padding="48,56" IsVisible="{Binding !HasInstances}">
+        <Border Classes="card" Padding="48,56" IsVisible="{Binding ListVm.HasNoInstances}">
           <StackPanel Spacing="12" HorizontalAlignment="Center" MaxWidth="420">
             <lucide:LucideIcon Kind="ServerOff" Size="42" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
             <TextBlock Text="No server instances yet" FontSize="17" FontWeight="SemiBold"
@@ -145,6 +148,15 @@
                 </StackPanel>
               </Button>
             </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="48,40" IsVisible="{Binding ListVm.HasOnlyHiddenInstances}">
+          <StackPanel Spacing="8" HorizontalAlignment="Center">
+            <TextBlock Text="All servers are hidden" FontSize="17" FontWeight="SemiBold"
+                       HorizontalAlignment="Center"/>
+            <TextBlock Text="Select Show all above to view your servers. Hiding a server doesn't stop it."
+                       TextWrapping="Wrap" TextAlignment="Center"/>
           </StackPanel>
         </Border>
 
@@ -222,13 +234,14 @@
 
                     <!-- Overflow Menu Button -->
                     <Button Grid.Column="1" Classes="subtle" Padding="6" VerticalAlignment="Top"
-                            ToolTip.Tip="Instance Options">
+                            AutomationProperties.Name="Instance options" ToolTip.Tip="Instance Options">
                       <lucide:LucideIcon Kind="EllipsisVertical" Size="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
                       <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                           <MenuItem Header="{Binding PinMenuHeader}"
                                     Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).TogglePinCommand}"
                                     CommandParameter="{Binding}"/>
+                          <MenuItem Header="{Binding VisibilityMenuHeader}" Click="ToggleHidden_OnClick"/>
                           <MenuItem Header="Open Console"
                                     Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).OpenConsoleCommand}"
                                     CommandParameter="{Binding}"/>
