@@ -22,6 +22,7 @@ namespace PocketMC.Core.Models
         public double WallpaperTintOpacity { get; set; } = 0.72;
 
         // Window State
+        public int UiScaling { get; set; } = 100;
         public double? WindowWidth { get; set; }
         public double? WindowHeight { get; set; }
         public bool IsWindowMaximized { get; set; }

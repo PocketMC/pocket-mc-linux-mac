@@ -62,6 +62,20 @@ public partial class AppSettingsViewModel : ObservableObject
     public IReadOnlyList<Localization.LanguageOption> Languages { get; } = Localization.LocalizationService.Instance.Languages;
     [ObservableProperty] private Localization.LanguageOption? _selectedLanguage;
 
+    public IReadOnlyList<int> UiScales => UiScalePreference.Options;
+    [ObservableProperty] private int _selectedUiScaling = 100;
+    partial void OnSelectedUiScalingChanged(int value)
+    {
+        var normalized = UiScalePreference.Normalize(value);
+        if (normalized != value) { SelectedUiScaling = normalized; return; }
+        if (_settingsService.Settings.UiScaling == normalized) return;
+        _settingsService.Settings.UiScaling = normalized;
+        _settingsService.Save();
+        (App.Services?.GetService(typeof(MainWindowViewModel)) as MainWindowViewModel)?.RefreshUiScaling();
+    }
+
+    [RelayCommand] private void ResetUiScaling() => SelectedUiScaling = 100;
+
     // 3. Appearance & Wallpaper Backdrop
     [ObservableProperty] private string _selectedTheme = "System";
     [ObservableProperty] private string _accentColorMode = "Custom";
@@ -261,6 +275,7 @@ public partial class AppSettingsViewModel : ObservableObject
         var s = _settingsService.Settings;
 
         SelectedLanguage = Languages.FirstOrDefault(l => string.Equals(l.Tag, s.Language, StringComparison.OrdinalIgnoreCase)) ?? Languages[0];
+        SelectedUiScaling = UiScalePreference.Normalize(s.UiScaling);
         SelectedTheme = s.Theme;
         AccentColorMode = s.AccentColorMode;
         CustomAccentColor = s.CustomAccentColor ?? "#008B00";
@@ -593,6 +608,7 @@ public partial class AppSettingsViewModel : ObservableObject
     {
         var defaults = new Core.Models.Settings();
         SelectedLanguage = Languages[0];
+        SelectedUiScaling = 100;
         SelectedTheme = defaults.Theme;
         AccentColorMode = defaults.AccentColorMode;
         CustomAccentColor = defaults.CustomAccentColor ?? "#008B00";

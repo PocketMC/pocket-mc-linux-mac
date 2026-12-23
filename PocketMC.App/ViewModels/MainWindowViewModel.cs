@@ -74,6 +74,21 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
     [ObservableProperty]
     private bool _isWallpaperActive;
 
+    public int UiScalePercent => PocketMC.Core.Models.UiScalePreference.Normalize(_settingsService.Settings.UiScaling);
+    public event Action? UiScalingChanged;
+    public void RefreshUiScaling() => UiScalingChanged?.Invoke();
+
+    public void ResetUiScaling()
+    {
+        if (CurrentViewModel is AppSettingsViewModel page) page.SelectedUiScaling = 100;
+        if (_settingsService.Settings.UiScaling != 100)
+        {
+            _settingsService.Settings.UiScaling = 100;
+            _settingsService.Save();
+            RefreshUiScaling();
+        }
+    }
+
     public event Action? BackdropRefreshRequested;
 
     public void RequestBackdropRefresh() => BackdropRefreshRequested?.Invoke();

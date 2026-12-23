@@ -51,6 +51,7 @@ public class SettingsBackupService
             package.Appearance = new AppearanceBackupData
             {
                 WindowBackdrop = settings.WindowBackdrop,
+                UiScaling = settings.UiScaling,
                 AccentColorMode = settings.AccentColorMode,
                 CustomAccentColor = settings.CustomAccentColor,
                 CustomBackgroundImagePath = settings.CustomBackgroundImagePath,
@@ -164,6 +165,7 @@ public class SettingsBackupService
         if (categories.IncludeAppearance && package.Appearance != null)
         {
             target.WindowBackdrop = package.Appearance.WindowBackdrop;
+            if (package.Appearance.UiScaling is int zoom) target.UiScaling = UiScalePreference.Normalize(zoom);
             target.AccentColorMode = package.Appearance.AccentColorMode;
             target.CustomAccentColor = package.Appearance.CustomAccentColor;
             target.CustomBackgroundImagePath = package.Appearance.CustomBackgroundImagePath;

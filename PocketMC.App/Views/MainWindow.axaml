@@ -190,7 +190,11 @@
       </Border>
 
       <!-- Main Client Content Grid -->
-      <Grid Grid.Row="2" ColumnDefinitions="Auto, *">
+      <!-- Scale app content, not the window manager controls or the system's DPI setting. -->
+      <ScrollViewer Grid.Row="2" x:Name="ZoomViewport" SizeChanged="ZoomViewport_OnSizeChanged"
+                    HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <LayoutTransformControl x:Name="ZoomTransform">
+      <Grid x:Name="ZoomBody" ColumnDefinitions="Auto, *">
 
         <!-- Collapsible NavigationView Sidebar Rail -->
         <Border Grid.Column="0"
@@ -368,6 +372,8 @@
           <ContentControl Content="{Binding CurrentViewModel}" />
         </Border>
       </Grid>
+        </LayoutTransformControl>
+      </ScrollViewer>
     </Grid>
   </Grid>
 </Window>

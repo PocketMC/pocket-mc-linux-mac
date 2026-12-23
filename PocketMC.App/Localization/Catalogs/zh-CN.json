@@ -2199,6 +2199,7 @@
     "Number of backups to keep": "保留备份数",
     "Backup interval in hours": "备份间隔（小时）",
     "Automatic pruning": "自动清理旧备份",
-    "Official Bedrock Dedicated Server runs on Linux x64 only. Use PocketMine or Pumpkin on this host.": "官方基岩版专用服务器仅支持 Linux x64。在当前设备上可选择 PocketMine 或 Pumpkin。"
+    "Official Bedrock Dedicated Server runs on Linux x64 only. Use PocketMine or Pumpkin on this host.": "官方基岩版专用服务器仅支持 Linux x64。在当前设备上可选择 PocketMine 或 Pumpkin。",
+    "Reset zoom to 100%": "将界面缩放重置为 100%"
   }
 }

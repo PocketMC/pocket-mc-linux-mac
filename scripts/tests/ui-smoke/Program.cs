@@ -81,6 +81,21 @@ try
     shell.NavigateSettingsCommand.Execute(null);
     PumpUntil(() => window.GetVisualDescendants().OfType<AppSettingsPage>().Any());
     var settingsVm = (AppSettingsViewModel)shell.CurrentViewModel!;
+    foreach (var percentage in new[] { 75, 125, 150, 200 })
+    {
+        settingsVm.SelectedUiScaling = percentage;
+        var toggle = window.GetVisualDescendants().OfType<Button>().Single(b => b.Command == shell.TogglePaneCommand);
+        var before = shell.IsPaneOpen;
+        PumpUntil(() => toggle.Bounds.Width > 0 && Math.Abs(
+            (toggle.TranslatePoint(new Point(10, 0), window)!.Value.X - toggle.TranslatePoint(default, window)!.Value.X)
+            - percentage / 10d) < .05);
+        Click(toggle);
+        PumpUntil(() => shell.IsPaneOpen != before);
+        Check(new SettingsService(temporary.FullName).Settings.UiScaling == percentage, $"at {percentage}% layout, hit testing and saved preference agree");
+    }
+    settingsVm.ResetUiScalingCommand.Execute(null);
+    PumpUntil(() => settingsVm.SelectedUiScaling == 100 && shell.UiScalePercent == 100);
+    Check(new SettingsService(temporary.FullName).Settings.UiScaling == 100, "Reset returns to 100% without changing OS DPI");
     settingsVm.SelectedLanguage = settingsVm.Languages.Single(l => l.Tag == "zh-CN");
     // No Save button should be required to switch the app language.
     PumpUntil(() => VisibleText(LocalizationService.T("App Settings")));
@@ -91,7 +106,11 @@ try
     PumpUntil(() => window.GetVisualDescendants().OfType<DashboardView>().Any() && VisibleText(LocalizationService.T("Instances")));
     Check(VisibleText(LocalizationService.T("Stopped")), "status display translated without changing the server state");
     SaveFrame("dashboard-zh-CN.png");
+    var viewport = window.ClientSize;
     window.Close();
+    var closed = new SettingsService(temporary.FullName).Settings;
+    Check(closed.WindowWidth == viewport.Width && closed.WindowHeight == viewport.Height,
+        "normal window geometry persisted independently of content zoom");
     Console.WriteLine("PASS Linux/headless shell, pointer input, dashboard filtering and Settings language switch.");
 
     bool VisibleText(string text) => window.GetVisualDescendants().OfType<TextBlock>()

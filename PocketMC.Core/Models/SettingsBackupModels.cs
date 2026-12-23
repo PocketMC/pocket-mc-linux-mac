@@ -31,6 +31,7 @@ public class AppBehaviorBackupData
 
 public class AppearanceBackupData
 {
+    public int? UiScaling { get; set; }
     public string WindowBackdrop { get; set; } = "BlurredWallpaper";
     public string AccentColorMode { get; set; } = "Custom";
     public string? CustomAccentColor { get; set; } = "#008B00";

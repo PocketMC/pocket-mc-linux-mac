@@ -67,6 +67,7 @@ public partial class MainWindow : Window
         if (_subscribedVm != null)
         {
             _subscribedVm.BackdropRefreshRequested -= ApplyBackdropFromSettings;
+            _subscribedVm.UiScalingChanged -= ApplyClientZoom;
             _subscribedVm = null;
         }
 
@@ -74,11 +75,14 @@ public partial class MainWindow : Window
         {
             _subscribedVm = vm;
             _subscribedVm.BackdropRefreshRequested += ApplyBackdropFromSettings;
+            _subscribedVm.UiScalingChanged += ApplyClientZoom;
+            ApplyClientZoom();
         }
     }
 
     protected override void OnOpened(EventArgs e)
     {
+        RestoreShellGeometry();
         base.OnOpened(e);
 
         try
@@ -115,9 +119,11 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        SaveShellGeometry();
         if (_subscribedVm != null)
         {
             _subscribedVm.BackdropRefreshRequested -= ApplyBackdropFromSettings;
+            _subscribedVm.UiScalingChanged -= ApplyClientZoom;
             _subscribedVm.Dispose();
             _subscribedVm = null;
         }
@@ -182,6 +188,13 @@ public partial class MainWindow : Window
 
         if (vm != null && !e.Handled)
         {
+            var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+            if ((e.Key == Key.D0 || e.Key == Key.NumPad0) && e.KeyModifiers == primary)
+            {
+                vm.ResetUiScaling();
+                e.Handled = true;
+                return;
+            }
             var action = ShellShortcut.Resolve(e.Key, e.KeyModifiers, OperatingSystem.IsMacOS(), e.Source is TextBox);
             var command = action switch
             {

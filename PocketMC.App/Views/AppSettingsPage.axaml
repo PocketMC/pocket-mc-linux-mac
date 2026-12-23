@@ -115,6 +115,17 @@
             </Grid>
           </Expander.Header>
           <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <TextBlock Text="{loc:Tr 'UI Scaling'}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center"/>
+              <ComboBox Grid.Column="1" AutomationProperties.Name="{loc:Tr 'UI Scaling'}" MinWidth="92"
+                        ItemsSource="{Binding UiScales}" SelectedItem="{Binding SelectedUiScaling, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="x:Int32"><TextBlock Text="{Binding StringFormat='{}{0}%'}"/></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Grid.Column="2" Content="{loc:Tr 'Reset'}" Command="{Binding ResetUiScalingCommand}"
+                      AutomationProperties.Name="{loc:Tr 'Reset zoom to 100%'}"/>
+            </Grid>
             <Grid ColumnDefinitions="*, 180">
               <TextBlock Text="{loc:Tr 'Language'}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center"/>
               <ComboBox Grid.Column="1" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}"
