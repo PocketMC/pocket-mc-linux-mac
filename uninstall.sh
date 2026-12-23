@@ -40,9 +40,30 @@ if [ "$AUTO_CONFIRM" = false ]; then
   esac
 fi
 
+# Login items are per-user preferences, never system-wide. Match the precise
+# path and creator marker; do not unlink through symlinked XDG/LaunchAgents dirs.
+remove_managed_login_item() {
+  [[ $EUID -ne 0 ]] || return 0
+  local path="$1" kind="$2" ancestor="$1"
+  [[ $path == /* && -f "$path" && ! -L "$path" ]] || return 0
+  while [[ "$ancestor" != / ]]; do
+    [[ ! -L "$ancestor" ]] || return 0
+    ancestor=$(dirname -- "$ancestor")
+  done
+  case "$kind" in
+    linux) grep -Fxq -- '# PocketMC managed login item v1' "$path" || return 0;;
+    mac) grep -Eq -- '^[[:blank:]]*<!--[[:blank:]]*PocketMC managed login item v1[[:blank:]]*-->[[:blank:]]*$' "$path" || return 0;;
+    *) return 0;;
+  esac
+  rm -- "$path"
+}
+
 echo -e "==> Removing PocketMC installation files..."
 
 if [ "$OS" = "Linux" ]; then
+  config="${XDG_CONFIG_HOME:-$HOME/.config}"
+  [[ "$config" == /* ]] || config="$HOME/.config"
+  remove_managed_login_item "$config/autostart/io.github.pocketmc.desktop" linux
   if [[ $EUID -eq 0 ]]; then
     base=/opt/pocketmc; launcher=/usr/local/bin/pocketmc
     desktop=/usr/share/applications/pocketmc.desktop; icon=/usr/share/pixmaps/pocketmc.png
@@ -75,6 +96,7 @@ if [ "$OS" = "Linux" ]; then
   echo "PocketMC removed for this scope. Unlisted files and older installs in $base were kept."
 
 elif [ "$OS" = "Darwin" ]; then
+  remove_managed_login_item "$HOME/Library/LaunchAgents/io.github.pocketmc.desktop.plist" mac
   if [[ $EUID -eq 0 ]]; then bin=/usr/local/bin/pocketmc; else bin="$HOME/.local/bin/pocketmc"; fi
   if [[ -L "$bin" ]]; then target=$(readlink "$bin"); else target=""; fi
   case "$target" in

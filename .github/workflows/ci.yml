@@ -51,3 +51,4 @@ jobs:
         run: |
           bash scripts/tests/packaging-contract.sh
           bash scripts/tests/install-preserves-data.sh
+          bash scripts/tests/login-item-uninstall.sh
