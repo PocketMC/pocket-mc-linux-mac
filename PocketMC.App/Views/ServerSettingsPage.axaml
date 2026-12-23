@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:PocketMC.App.Localization"
+             xmlns:views="using:PocketMC.App.Views"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:settings="using:PocketMC.App.ViewModels.Settings"
              xmlns:conv="using:PocketMC.App.Converters"
@@ -576,6 +577,8 @@
         <ScrollViewer IsVisible="{Binding IsTab4Selected}" VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="14" Margin="0,0,8,12">
 
+            <views:JavaDataPacksPanel DataContext="{Binding Addons}"/>
+
             <!-- Search & Sort Bar -->
             <Grid ColumnDefinitions="*, Auto" IsVisible="{Binding Addons.HasSupportedAddonTypes}">
               <TextBox Grid.Column="0" Text="{Binding Addons.SearchText, Mode=TwoWay}" Watermark="{Binding Addons.SearchPlaceholder}" Margin="0,0,12,0"/>
@@ -805,21 +808,23 @@
               </Grid>
             </Border>
 
-            <!-- Data Retention Config -->
+            <!-- Retention is shared with the scheduler; manual snapshots are exempt only if opted in. -->
             <Border Classes="card" Padding="16">
-              <Grid ColumnDefinitions="*, Auto">
-                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                  <TextBlock Text="{loc:Tr 'Automated Data Retention'}" FontSize="14" FontWeight="SemiBold"/>
-                  <TextBlock Text="Backup interval and scheduled snapshot pruning limit" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                </StackPanel>
-                <WrapPanel Grid.Column="1" VerticalAlignment="Center">
-                  <TextBlock Text="Interval (h):" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12"/>
-                  <TextBox Text="{Binding Backups.BackupIntervalHours, Mode=TwoWay}" Width="64" Margin="0,0,12,0"/>
-                  <CheckBox Content="Automatic pruning" IsChecked="{Binding Backups.AutomaticBackupPruningEnabled, Mode=TwoWay}" Margin="0,0,12,0"/>
-                  <TextBlock Text="Keep:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12"/>
-                  <TextBox Text="{Binding Backups.MaxBackupsToKeep, Mode=TwoWay}" Width="64" IsEnabled="{Binding Backups.AutomaticBackupPruningEnabled}"/>
+              <StackPanel Spacing="10">
+                <TextBlock Text="{loc:Tr 'Automated Data Retention'}" FontSize="14" FontWeight="SemiBold"/>
+                <WrapPanel>
+                  <TextBlock Text="Backup interval (hours)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBox Text="{Binding Backups.BackupIntervalHours, Mode=TwoWay}" Width="64"
+                           AutomationProperties.Name="Backup interval in hours" Margin="0,0,16,0"/>
+                  <CheckBox Content="Automatic pruning" IsChecked="{Binding Backups.AutomaticBackupPruningEnabled, Mode=TwoWay}" Margin="0,0,16,0"/>
+                  <TextBlock Text="Keep" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBox Text="{Binding Backups.MaxBackupsToKeep, Mode=TwoWay}" Width="64"
+                           AutomationProperties.Name="Number of backups to keep" IsEnabled="{Binding Backups.AutomaticBackupPruningEnabled}"/>
                 </WrapPanel>
-              </Grid>
+                <CheckBox Content="Keep manual backups outside this limit"
+                          IsChecked="{Binding Backups.ExcludeManualBackupsFromKeepLimit, Mode=TwoWay}"
+                          IsEnabled="{Binding Backups.AutomaticBackupPruningEnabled}"/>
+              </StackPanel>
             </Border>
 
             <!-- Cloud Off-site Sync Card -->
@@ -1022,11 +1027,22 @@
                   <ToggleSwitch Content="Enable Query" IsChecked="{Binding Advanced.EnableQuery, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                   <ToggleSwitch Content="Enable RCON" IsChecked="{Binding Advanced.EnableRcon, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                 </WrapPanel>
-                <Grid ColumnDefinitions="*, 16, *, 16, *" IsVisible="{Binding Advanced.EnableRcon}">
+                <Grid ColumnDefinitions="*, 16, *" IsVisible="{Binding Advanced.EnableRcon}">
                   <TextBox Grid.Column="0" Text="{Binding Advanced.RconPort, Mode=TwoWay}" Watermark="RCON Port (25575)"/>
                   <TextBox Grid.Column="2" Text="{Binding Advanced.RconPassword, Mode=TwoWay}" PasswordChar="*" Watermark="RCON Password"/>
-                  <TextBox Grid.Column="4" Text="{Binding Advanced.ResourcePack, Mode=TwoWay}" Watermark="Resource Pack URL"/>
+
                 </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card" Padding="20" IsVisible="{Binding Addons.SupportsJavaDataPacks}">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Java server resource pack" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="Resource pack URL"/>
+                <TextBox Text="{Binding Advanced.ResourcePack, Mode=TwoWay}" Watermark="https://example.org/pack.zip" AutomationProperties.Name="Resource pack URL"/>
+                <TextBlock Text="SHA-1 checksum (optional)"/>
+                <TextBox Text="{Binding Advanced.ResourcePackSha1, Mode=TwoWay}" Watermark="40 hexadecimal characters" AutomationProperties.Name="Resource pack SHA-1 checksum"/>
+                <CheckBox Content="Require players to accept this pack" IsChecked="{Binding Advanced.RequireResourcePack, Mode=TwoWay}"/>
               </StackPanel>
             </Border>
 
