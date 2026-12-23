@@ -125,7 +125,9 @@ internal static class LocalWorldArchive
         foreach (var entry in archive.Entries)
         {
             string name = entry.FullName.TrimEnd('/');
-            if (name.Contains('\\') || name.Split('/').Length > MaxDepth || !names.Add(name))
+            if (name.Contains('\\') || name.Contains(':') || name.Any(char.IsControl) || PathSafety.ContainsTraversal(name) ||
+                name.Split('/').Any(p => p.Length == 0 || p == ".") || ((entry.ExternalAttributes >> 16) & 0xf000) == 0xa000 ||
+                name.Split('/').Length > MaxDepth || !names.Add(name))
                 throw new InvalidDataException("Backup has ambiguous or excessively nested names.");
             if (name == Layout && entry.Length > MaxLayoutBytes) throw new InvalidDataException("World layout is too large.");
             bytes = checked(bytes + entry.Length);

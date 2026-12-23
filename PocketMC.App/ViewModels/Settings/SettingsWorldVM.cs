@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -45,7 +46,14 @@ namespace PocketMC.App.ViewModels.Settings
         [ObservableProperty] private string _worldStatusText = "Checking world...";
         [ObservableProperty] private string _worldSizeText = string.Empty;
 
-        public bool SupportsBedrockWorlds => _instance?.EngineType == EngineType.Bedrock;
+        [ObservableProperty] private IReadOnlyList<string> _availableWorlds = Array.Empty<string>();
+        [ObservableProperty] private string? _selectedWorldChoice;
+        partial void OnSelectedWorldChoiceChanged(string? value)
+        {
+            if (value != null && AvailableWorlds.Contains(value)) LevelName = value;
+        }
+
+        public bool SupportsBedrockWorlds => _instance?.EngineType is EngineType.Bedrock or EngineType.PocketMine;
         public string ImportWorldButtonText => SupportsBedrockWorlds ? "Import World (ZIP / .mcworld)" : "Import World (ZIP)";
 
         public List<string> Difficulties { get; } = new() { "peaceful", "easy", "normal", "hard" };
@@ -76,6 +84,8 @@ namespace PocketMC.App.ViewModels.Settings
         {
             _instance = instance;
             _serverDir = instance.Path;
+            try { LevelName = WorldManager.ConfiguredName(_serverDir, instance.EngineType); }
+            catch (IOException) { LevelName = string.Empty; }
             OnPropertyChanged(nameof(SupportsBedrockWorlds));
             OnPropertyChanged(nameof(ImportWorldButtonText));
             RefreshWorldStatus();
@@ -96,13 +106,18 @@ namespace PocketMC.App.ViewModels.Settings
                 return;
             }
 
-            string targetWorld = WorldManager.ResolveWorldDirectory(
-                _serverDir,
-                _instance?.EngineType ?? EngineType.VanillaJava,
-                LevelName);
-            var (_, status, size) = WorldManager.InspectWorld(targetWorld);
-            WorldStatusText = status;
-            WorldSizeText = size;
+            try
+            {
+                var engine = _instance?.EngineType ?? EngineType.VanillaJava;
+                AvailableWorlds = WorldManager.ListWorlds(_serverDir, engine);
+                SelectedWorldChoice = AvailableWorlds.FirstOrDefault(name => name == LevelName);
+                var (_, status, size) = WorldManager.InspectWorld(WorldManager.ResolveWorldDirectory(_serverDir, engine, LevelName));
+                WorldStatusText = status;
+                WorldSizeText = size;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            { WorldStatusText = ex.Message; WorldSizeText = string.Empty; }
+
         }
 
         private async Task UploadWorldAsync()
@@ -120,19 +135,20 @@ namespace PocketMC.App.ViewModels.Settings
                 "Minecraft World Archives (*.zip;*.mcworld)|*.zip;*.mcworld");
             if (string.IsNullOrWhiteSpace(archive) || !File.Exists(archive)) return;
 
-            string targetWorld = WorldManager.ResolveWorldDirectory(
-                _serverDir,
-                _instance?.EngineType ?? EngineType.VanillaJava,
-                LevelName);
-
             try
             {
+                string targetWorld = WorldManager.ResolveWorldDirectory(_serverDir, _instance!.EngineType, LevelName);
+                if (Directory.Exists(targetWorld))
+                {
+                    var confirm = await _dialogService.ShowDialogAsync("Replace world?", $"Replace “{LevelName}” with the selected archive? Back up this world first.", DialogType.Warning, showCancel: true);
+                    if (confirm is not (DialogResult.Ok or DialogResult.Yes)) return;
+                }
                 await _dialogService.ShowProgressDialogAsync("Importing World", "Extracting archive and installing world...", async progress =>
                 {
                     await _worldManager.ImportWorldZipAsync(archive, targetWorld, (pct, msg) =>
                     {
                         progress.Report(new ProgressDialogUpdate(pct < 0 ? 0 : pct, msg));
-                    });
+                    }, knownInstanceRoot: _serverDir, expectedEngine: _instance!.EngineType);
                 });
 
                 RefreshWorldStatus();
@@ -154,20 +170,21 @@ namespace PocketMC.App.ViewModels.Settings
                 return;
             }
 
+            try
+            {
+            string targetWorld = WorldManager.ResolveWorldDirectory(_serverDir, _instance!.EngineType, LevelName);
             var confirm = await _dialogService.ShowDialogAsync(
                 "Wipe World Data",
-                "Are you sure you want to permanently delete this world folder? A fresh world will generate on next start.",
+                $"Permanently delete “{LevelName}”? A fresh world will generate on next start if this world is configured.",
                 DialogType.Warning,
                 showCancel: true);
 
             if (confirm != DialogResult.Ok && confirm != DialogResult.Yes) return;
 
-            string targetWorld = WorldManager.ResolveWorldDirectory(
-                _serverDir,
-                _instance?.EngineType ?? EngineType.VanillaJava,
-                LevelName);
             await _worldManager.WipeWorldAsync(_serverDir, targetWorld);
             RefreshWorldStatus();
+            }
+            catch (Exception ex) { _dialogService.ShowMessage("World not deleted", ex.Message, DialogType.Error); }
         }
 
         private void BrowseMaps()
@@ -177,7 +194,7 @@ namespace PocketMC.App.ViewModels.Settings
             var marketVm = App.Services?.GetService(typeof(MarketplaceViewModel)) as MarketplaceViewModel;
             if (nav != null && marketVm != null)
             {
-                _ = marketVm.InitializeForMapsAsync(_instance);
+                _ = marketVm.InitializeForMapsAsync(_instance, selectedLevelName: LevelName);
                 nav.NavigateToDetailPage(
                     new Views.Marketplace.MapBrowserPage { DataContext = marketVm },
                     $"Browse Maps: {_instance.Name}",

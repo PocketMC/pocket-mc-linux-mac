@@ -306,30 +306,7 @@ namespace PocketMC.Infrastructure.Services
                 return Path.Combine(instance.Path, "worlds");
             }
 
-            if (instance.EngineType == EngineType.Bedrock)
-            {
-                string levelName = "Bedrock level";
-                if (TryGetProperty(instance.Path, "level-name", out var configuredLevelName) &&
-                    !string.IsNullOrWhiteSpace(configuredLevelName))
-                {
-                    levelName = configuredLevelName.Trim();
-                }
-
-                string safeLevelName = ValidateBedrockLevelName(levelName);
-                string worldsRoot = Path.Combine(instance.Path, "worlds");
-                string? resolved = PathSafety.ValidateContainedPath(worldsRoot, safeLevelName);
-                if (resolved == null)
-                {
-                    throw new InvalidDataException("Bedrock level-name resolves outside the worlds directory. Refusing backup/restore for safety.");
-                }
-
-                return resolved;
-            }
-
-            string javaLevel = TryGetProperty(instance.Path, "level-name", out var configured) && !string.IsNullOrWhiteSpace(configured)
-                ? configured.Trim() : "world";
-            return PathSafety.ValidateContainedPath(instance.Path, ValidateBedrockLevelName(javaLevel))
-                ?? throw new InvalidDataException("World folder is outside the instance.");
+            return WorldManager.ResolveWorldDirectory(instance.Path, instance.EngineType);
         }
 
         internal static string ValidateBedrockLevelName(string levelName)

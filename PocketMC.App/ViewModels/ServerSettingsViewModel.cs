@@ -267,7 +267,7 @@ namespace PocketMC.App.ViewModels
             General.LoadIcon();
 
             // World
-            World.LevelName = GetPropValue("level-name", "world");
+            World.LevelName = GetPropValue("level-name", WorldManager.DefaultName(SelectedInstance.EngineType));
             World.Difficulty = GetPropValue("difficulty", "easy");
             World.Gamemode = GetPropValue("gamemode", "survival");
             World.ForceGamemode = GetPropBool("force-gamemode", false);

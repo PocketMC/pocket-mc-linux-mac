@@ -101,16 +101,7 @@ public static class JavaDataPackLibrary
         if (!Supports(instance.EngineType)) throw new InvalidOperationException("Java data packs aren't supported on this server engine.");
         string root = Check(instance.Path);
         if (!Directory.Exists(root)) throw new DirectoryNotFoundException("The selected instance directory no longer exists.");
-        string props = Check(Path.Combine(root, "server.properties"));
-        string level = "world";
-        if (File.Exists(props))
-            foreach (var line in File.ReadLines(props))
-            {
-                var pair = line.Split('=', 2);
-                if (pair.Length == 2 && pair[0].Trim().Equals("level-name", StringComparison.OrdinalIgnoreCase) && pair[1].Trim().Length > 0)
-                    level = pair[1].Trim();
-            }
-        return Check(PathSafety.ValidateContainedPath(root, BackupService.ValidateBedrockLevelName(level)) ?? throw new InvalidDataException("Unsafe configured world."));
+        return WorldManager.ResolveWorldDirectory(root, instance.EngineType);
     }
     internal static string Target(string world, string dir, string name)
     {

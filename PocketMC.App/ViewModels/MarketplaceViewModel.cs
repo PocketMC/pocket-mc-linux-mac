@@ -356,7 +356,8 @@ public partial class MarketplaceViewModel : ObservableObject
         _ = InitializeMarketplaceAsync();
     }
 
-    public async Task InitializeForMapsAsync(ServerInstance instance, Action<string>? onMapDownloaded = null)
+    private string? _selectedMapWorld;
+    public async Task InitializeForMapsAsync(ServerInstance instance, Action<string>? onMapDownloaded = null, string? selectedLevelName = null)
     {
         _suppressAutoSearch = true;
         try
@@ -366,6 +367,7 @@ public partial class MarketplaceViewModel : ObservableObject
             IsMapMode = true;
             IsModpackMode = false;
             _onMapDownloaded = onMapDownloaded;
+            _selectedMapWorld = selectedLevelName;
             _onModpackDownloaded = null;
 
             Providers.Clear();
@@ -1160,23 +1162,32 @@ public partial class MarketplaceViewModel : ObservableObject
 
         string safeName = SanitizeArchiveFileName(version.FileName);
         string tempZip = Path.Combine(Path.GetTempPath(), $"pmc_map_{Guid.NewGuid():N}_{safeName}");
-        await DownloadUrlToFileAsync(version.DownloadUrl, tempZip, new Progress<double>(p => ProgressPercent = p), CancellationToken.None);
-
-        if (_onMapDownloaded != null)
+        bool transferred = false;
+        try
         {
-            _onMapDownloaded.Invoke(tempZip);
-            NavigateBack();
-            return;
+            string? target = _onMapDownloaded == null && !string.IsNullOrWhiteSpace(Instance.Path)
+                ? WorldManager.ResolveWorldDirectory(Instance.Path, Instance.EngineType, _selectedMapWorld) : null;
+            if (target != null && Directory.Exists(target))
+            {
+                if (_dialogService == null) throw new InvalidOperationException("Confirmation is required to replace an existing world.");
+                var answer = await _dialogService.ShowDialogAsync("Replace world?", $"Replace “{Path.GetFileName(target)}” with “{itemVM.Hit.Title}”? Back up this world first.", DialogType.Warning, showCancel: true);
+                if (answer is not (DialogResult.Ok or DialogResult.Yes)) { StatusText = "Map import cancelled."; return; }
+            }
+            await DownloadUrlToFileAsync(version.DownloadUrl, tempZip, new Progress<double>(p => ProgressPercent = p), CancellationToken.None);
+            if (_onMapDownloaded != null)
+            {
+                _onMapDownloaded.Invoke(tempZip);
+                transferred = true; // the new-instance wizard now owns the archive
+                NavigateBack();
+                return;
+            }
+            if (_worldManager == null || target == null) throw new InvalidOperationException("Select a server before installing a map.");
+            await _worldManager.ImportWorldZipAsync(tempZip, target, knownInstanceRoot: Instance.Path, expectedEngine: Instance.EngineType);
+            StatusText = $"Imported map '{itemVM.Hit.Title}' into '{Path.GetFileName(target)}'.";
+            _dialogService?.ShowMessage("Map Imported", StatusText, DialogType.Information);
         }
+        finally { if (!transferred && File.Exists(tempZip)) try { File.Delete(tempZip); } catch (IOException) { } }
 
-        if (_worldManager != null && !string.IsNullOrWhiteSpace(Instance.Path))
-        {
-            string targetWorld = WorldManager.ResolveWorldDirectory(Instance.Path, Instance.EngineType);
-            await _worldManager.ImportWorldZipAsync(tempZip, targetWorld);
-            try { File.Delete(tempZip); } catch { }
-            StatusText = $"Imported map '{itemVM.Hit.Title}' cleanly.";
-            _dialogService?.ShowMessage("Map Imported", $"World '{itemVM.Hit.Title}' imported successfully into {Instance.Name}.", DialogType.Information);
-        }
     }
 
     private async Task<string?> DownloadTempModpackAsync(ResolvedDependency rootItem)
