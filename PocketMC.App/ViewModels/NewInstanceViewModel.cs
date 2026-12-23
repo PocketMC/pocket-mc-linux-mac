@@ -231,7 +231,9 @@ namespace PocketMC.App.ViewModels
         }
 
         public ObservableCollection<string> Versions { get; } = new();
-        public List<EngineType> EngineTypes { get; } = Enum.GetValues(typeof(EngineType)).Cast<EngineType>().ToList();
+        public bool IsOfficialBedrockSupported => EnginePlatform.IsOfficialBedrockSupported;
+        public List<EngineType> EngineTypes { get; } = Enum.GetValues<EngineType>()
+            .Where(e => e != EngineType.Bedrock || EnginePlatform.IsOfficialBedrockSupported).ToList();
 
         public IAsyncRelayCommand CreateInstanceCommand { get; }
         public IAsyncRelayCommand CancelCommand { get; }
