@@ -333,7 +333,7 @@
             </Expander>
 
             <!-- Performance & Memory Allocation -->
-            <Expander Classes="card-expander" IsExpanded="True" IsVisible="{Binding IsJavaSettings}">
+            <Expander Classes="card-expander" IsExpanded="True" IsVisible="{Binding SupportsJvmRuntime}">
               <Expander.Header>
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <lucide:LucideIcon Kind="Cpu" Size="16" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center"/>
@@ -532,7 +532,11 @@
                 <TextBlock Text="{loc:Tr 'World Generation'}" FontSize="16" FontWeight="SemiBold"/>
                 <WrapPanel>
                   <StackPanel Width="260" Margin="0,0,18,12" Spacing="4">
-                    <TextBlock Text="World Folder / Level Name" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Available worlds'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <ComboBox ItemsSource="{Binding World.AvailableWorlds}" SelectedItem="{Binding World.SelectedWorldChoice, Mode=TwoWay}"
+                              AutomationProperties.Name="{loc:Tr 'Available worlds'}" HorizontalAlignment="Stretch"
+                              PlaceholderText="{loc:Tr 'Choose an existing world'}"/>
+                    <TextBlock Text="{loc:Tr 'World Folder / Level Name'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBox Text="{Binding World.LevelName, Mode=TwoWay}"/>
                   </StackPanel>
                   <StackPanel Width="260" Margin="0,0,18,12" Spacing="4">

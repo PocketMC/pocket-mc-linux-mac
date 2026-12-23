@@ -90,6 +90,8 @@ namespace PocketMC.App.ViewModels
         public bool IsJavaSettings => SelectedInstance == null ||
             SelectedInstance.EngineType is not EngineType.Bedrock and not EngineType.PocketMine;
 
+        public bool SupportsJvmRuntime => IsJavaSettings && SelectedInstance?.EngineType != EngineType.Pumpkin;
+
         public bool IsBedrockSettings => SelectedInstance?.EngineType == EngineType.Bedrock;
         public bool SupportsJavaWorldGenerator => SelectedInstance == null ||
             SelectedInstance.EngineType is not EngineType.Bedrock and not EngineType.PocketMine;
@@ -223,6 +225,7 @@ namespace PocketMC.App.ViewModels
 
                 OnPropertyChanged(nameof(IsJavaSettings));
                 OnPropertyChanged(nameof(IsBedrockSettings));
+                OnPropertyChanged(nameof(SupportsJvmRuntime));
                 OnPropertyChanged(nameof(SupportsJavaWorldGenerator));
                 OnPropertyChanged(nameof(SupportsWorldImport));
                 OnPropertyChanged(nameof(DisplayNameLabel));
