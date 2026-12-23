@@ -101,6 +101,11 @@ namespace PocketMC.Tests
             public string? ImportedName { get; private set; }
             public string? ImportedZipPath { get; private set; }
 
+            public Task ExportInstanceAsync(string slug, string targetZipPath, bool includeWorlds, bool includeSensitiveConfiguration)
+            {
+                Assert.True(includeWorlds); Assert.False(includeSensitiveConfiguration);
+                return ExportInstanceAsync(slug, targetZipPath);
+            }
             public Task ExportInstanceAsync(string slug, string targetZipPath)
             {
                 ExportCalled = true;

@@ -84,7 +84,7 @@ namespace PocketMC.App.ViewModels.Instances
                 }
 
                 OverallProgress = 60;
-                await _instanceService.ExportInstanceAsync(_instance.Slug, DestinationZipPath);
+                await _instanceService.ExportInstanceAsync(_instance.Slug, DestinationZipPath, IncludeWorlds, IncludeSensitiveConfiguration);
 
                 OverallProgress = 100;
                 CurrentStep = $"Successfully exported to {Path.GetFileName(DestinationZipPath)}";

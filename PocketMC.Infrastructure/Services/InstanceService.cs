@@ -268,81 +268,16 @@ namespace PocketMC.Infrastructure.Services
             return Task.FromResult(clone);
         }
 
-        public Task ExportInstanceAsync(string slug, string targetZipPath)
+        public Task ExportInstanceAsync(string slug, string targetZipPath) => ExportInstanceAsync(slug, targetZipPath, true, false);
+
+        public async Task ExportInstanceAsync(string slug, string targetZipPath, bool includeWorlds, bool includeSensitiveConfiguration)
         {
-            ServerInstance? instance;
+            ServerInstance instance;
             lock (_cache)
-            {
-                instance = _cache.FirstOrDefault(i => i.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase));
-                if (instance == null)
-                {
-                    throw new KeyNotFoundException($"Instance with slug '{slug}' not found.");
-                }
-            }
-
-            if (!Directory.Exists(instance.Path))
-            {
-                throw new DirectoryNotFoundException($"Instance directory not found: {instance.Path}");
-            }
-
-            if (File.Exists(targetZipPath))
-            {
-                File.Delete(targetZipPath);
-            }
-
-            var manifest = new InstanceExportManifest
-            {
-                ExportVersion = "1.0",
-                Origin = new InstanceExportOrigin
-                {
-                    PocketMcVersion = "1.0.3",
-                    Timestamp = DateTimeOffset.UtcNow
-                },
-                ServerMeta = new InstanceExportServerMeta
-                {
-                    Name = instance.Name
-                },
-                Software = new InstanceExportSoftware
-                {
-                    Type = instance.EngineType.ToString(),
-                    MinecraftVersion = instance.EngineVersion
-                },
-                Runtime = new InstanceExportRuntime
-                {
-                    Type = (instance.EngineType == EngineType.Bedrock || instance.EngineType == EngineType.PocketMine) ? "Native" : "Java"
-                }
-            };
-
-            using (var archive = ZipFile.Open(targetZipPath, ZipArchiveMode.Create))
-            {
-                // Write manifest
-                var manifestEntry = archive.CreateEntry(InstanceExportManifest.ManifestFileName);
-                using (var writer = new StreamWriter(manifestEntry.Open()))
-                {
-                    writer.Write(JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
-                }
-
-                // Add all files except excluded ones
-                var instanceDir = new DirectoryInfo(instance.Path);
-                foreach (var file in instanceDir.EnumerateFiles("*", SearchOption.AllDirectories))
-                {
-                    string relPath = Path.GetRelativePath(instance.Path, file.FullName).Replace('\\', '/');
-
-                    // Filter out locks, temporary directories and bridge files
-                    if (relPath.Equals("session.lock", StringComparison.OrdinalIgnoreCase) ||
-                        relPath.EndsWith("/session.lock", StringComparison.OrdinalIgnoreCase) ||
-                        relPath.StartsWith(".pocketmc-staging", StringComparison.OrdinalIgnoreCase) ||
-                        relPath.StartsWith(".pocketmc-bridge", StringComparison.OrdinalIgnoreCase) ||
-                        relPath.EndsWith(".sock", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    archive.CreateEntryFromFile(file.FullName, relPath);
-                }
-            }
-
-            return Task.CompletedTask;
+                instance = _cache.FirstOrDefault(i => i.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new KeyNotFoundException($"Instance '{slug}' not found.");
+            using var lease = await new InstanceOperationCoordinator().AcquireAsync(instance.Path, requiresStopped: true);
+            await Task.Run(() => WindowsInstancePackage.Write(instance, targetZipPath, includeWorlds, includeSensitiveConfiguration));
         }
 
         public Task<ServerInstance> ImportInstanceAsync(string sourceZipPath, string name)
@@ -358,17 +293,29 @@ namespace PocketMC.Infrastructure.Services
 
             Directory.CreateDirectory(targetDir);
             var targetDirFullPath = Path.GetFullPath(targetDir) + Path.DirectorySeparatorChar;
+            ServerInstance? importedInstance = null;
 
             try
             {
                 using (var archive = ZipFile.OpenRead(sourceZipPath))
                 {
+                    bool windows = archive.GetEntry("manifest.json") != null && (archive.GetEntry("pocket-mc.json") != null ||
+                        archive.Entries.Any(e => e.FullName.StartsWith("server/", StringComparison.Ordinal)));
+                    if (windows) importedInstance = WindowsInstancePackage.Read(archive, name, slug, targetDir);
                     foreach (var entry in archive.Entries)
                     {
-                        var destinationPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
+                        string relative = entry.FullName.Replace('\\','/');
+                        if (windows)
+                        {
+                            if (relative == "meta/icon.png") relative = "server-icon.png";
+                            else if (relative.StartsWith("server/", StringComparison.Ordinal)) relative = relative["server/".Length..];
+                            else continue;
+                            if (relative.Length == 0 || relative == "instance.json") continue;
+                        }
+                        var destinationPath = Path.GetFullPath(Path.Combine(targetDir, relative));
 
                         // Zip Slip validation: check if the destination path escapes the target directory
-                        if (!destinationPath.StartsWith(targetDirFullPath, StringComparison.OrdinalIgnoreCase))
+                        if (!destinationPath.StartsWith(targetDirFullPath, StringComparison.Ordinal))
                         {
                             throw new SecurityException($"Zip Slip detected: Entry '{entry.FullName}' resolves to '{destinationPath}' which is outside target root '{targetDirFullPath}'");
                         }
@@ -397,9 +344,7 @@ namespace PocketMC.Infrastructure.Services
 
             // Look for existing local metadata or write a fresh one
             var metaPath = Path.Combine(targetDir, "instance.json");
-            ServerInstance? importedInstance = null;
-
-            if (File.Exists(metaPath))
+            if (importedInstance == null && File.Exists(metaPath))
             {
                 try
                 {

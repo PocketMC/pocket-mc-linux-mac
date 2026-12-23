@@ -61,7 +61,7 @@ namespace PocketMC.App.ViewModels.Instances
             try
             {
                 using var archive = ZipFile.OpenRead(path);
-                var manifestEntry = archive.GetEntry(InstanceExportManifest.ManifestFileName);
+                var manifestEntry = archive.GetEntry(InstanceExportManifest.ManifestFileName) ?? archive.GetEntry("manifest.json");
                 if (manifestEntry != null)
                 {
                     using var reader = new StreamReader(manifestEntry.Open());

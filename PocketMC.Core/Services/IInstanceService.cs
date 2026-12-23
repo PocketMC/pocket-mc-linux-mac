@@ -12,6 +12,8 @@ namespace PocketMC.Core.Services
         Task<ServerInstance> CloneInstanceAsync(string slug, string newName);
         Task SaveInstanceAsync(ServerInstance instance);
         Task ExportInstanceAsync(string slug, string targetZipPath);
+        Task ExportInstanceAsync(string slug, string targetZipPath, bool includeWorlds, bool includeSensitiveConfiguration) =>
+            throw new System.NotSupportedException("This instance provider does not support filtered portable exports.");
         Task<ServerInstance> ImportInstanceAsync(string sourceZipPath, string name);
         Task<List<ServerInstance>> ListInstancesAsync();
     }

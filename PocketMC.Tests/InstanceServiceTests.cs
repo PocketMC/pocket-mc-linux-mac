@@ -51,6 +51,59 @@ namespace PocketMC.Tests
         }
 
         [Fact]
+        public async Task ExportWorldAndSharingChoicesChangeTheActualArchive()
+        {
+            var instance = await _instanceService.CreateInstanceAsync("Portable", EngineType.Paper, "1.21");
+            File.WriteAllText(Path.Combine(instance.Path, "server.properties"), "level-name=survival\nrcon.password=private-test-value");
+            Directory.CreateDirectory(Path.Combine(instance.Path, "survival"));
+            File.WriteAllText(Path.Combine(instance.Path, "survival", "level.dat"), "WORLD");
+            Directory.CreateDirectory(Path.Combine(instance.Path, "plugins", "test"));
+            File.WriteAllText(Path.Combine(instance.Path, "plugins", "test", "config.yml"), "private-test-value");
+            var path = Path.Combine(_testTempDir, "portable.zip");
+            await _instanceService.ExportInstanceAsync(instance.Slug, path, false, false);
+            using (var share = ZipFile.OpenRead(path))
+            {
+                Assert.NotNull(share.GetEntry("manifest.json")); Assert.NotNull(share.GetEntry("pocket-mc.json"));
+                Assert.Null(share.GetEntry("server/survival/level.dat")); Assert.Null(share.GetEntry("server/plugins/test/config.yml"));
+                using var reader = new StreamReader(share.GetEntry("server/server.properties")!.Open());
+                Assert.DoesNotContain("private-test-value", reader.ReadToEnd());
+            }
+            await _instanceService.ExportInstanceAsync(instance.Slug, path, true, true);
+            using var full = ZipFile.OpenRead(path);
+            Assert.NotNull(full.GetEntry("server/survival/level.dat")); Assert.NotNull(full.GetEntry("server/plugins/test/config.yml"));
+            using var props = new StreamReader(full.GetEntry("server/server.properties")!.Open());
+            Assert.Contains("private-test-value", props.ReadToEnd());
+        }
+
+        [Fact]
+        public async Task ImportWindowsPackagePreservesWorldAndReadsPortableServerMetadata()
+        {
+            var zipPath = Path.Combine(_testTempDir, "from-windows.zip");
+            using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                void Add(string path, string contents)
+                {
+                    using var writer = new StreamWriter(archive.CreateEntry(path).Open());
+                    writer.Write(contents);
+                }
+                Add("manifest.json", """{"exportVersion":"1.0","serverMeta":{"name":"Old name","description":"SMP"},"software":{"type":"Fabric","minecraftVersion":"1.21","loaderVersion":"0.16.0"},"runtime":{"type":"Java"}}""");
+                Add("pocket-mc.json", """{"MinRamMb":768,"MaxRamMb":3072,"ServerPort":26669}""");
+                Add("server/server.properties", "server-port=26669");
+                Add("server/world/level.dat", "existing world");
+                Add("meta/icon.png", "icon bytes");
+            }
+            var imported = await _instanceService.ImportInstanceAsync(zipPath, "Imported SMP");
+            Assert.Equal(EngineType.Fabric, imported.EngineType);
+            Assert.Equal("1.21", imported.EngineVersion); Assert.Equal("0.16.0", imported.LoaderVersion);
+            Assert.Equal("SMP", imported.Description);
+            Assert.Equal(26669, imported.ServerPort); Assert.Equal(3072, imported.MaxRamMb);
+            Assert.Equal("existing world", File.ReadAllText(Path.Combine(imported.Path, "world", "level.dat")));
+            Assert.True(File.Exists(Path.Combine(imported.Path, "server-icon.png")));
+            Assert.False(Directory.Exists(Path.Combine(imported.Path, "server")));
+            Assert.DoesNotContain("pocket-mc.json", Directory.GetFiles(imported.Path).Select(Path.GetFileName));
+        }
+
+        [Fact]
         [Trait("Category", "Unit")]
         public async Task CreateInstance_GeneratesSlugAndDirectories()
         {
