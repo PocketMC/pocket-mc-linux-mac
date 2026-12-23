@@ -139,6 +139,7 @@ namespace PocketMC.App
                     // Host stops in reverse order: close remote entry points before
                     // letting the server supervisor save and stop local instances.
                     services.AddHostedService<DesktopServerLifetime>();
+                    services.AddHostedService<ServerAutoStart>();
                     services.AddHostedService<PocketMC.RemoteControl.Hosting.RemoteDashboardStartup>();
                     services.AddSingleton<PocketMC.RemoteControl.Services.LocalNetworkAddressService>();
                     

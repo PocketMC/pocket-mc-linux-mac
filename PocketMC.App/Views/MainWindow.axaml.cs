@@ -93,6 +93,20 @@ public partial class MainWindow : Window
         }
     }
 
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel && ShouldHideInsteadOfClosing(e.CloseReason, e.IsProgrammatic,
+                App.Services?.GetService<ISettingsService>()?.Settings.MinimizeToTrayOnClose == true))
+        {
+            e.Cancel = true;
+            Hide(); // Tray Open or launching PocketMC again will restore this window.
+        }
+    }
+
+    public static bool ShouldHideInsteadOfClosing(WindowCloseReason reason, bool isProgrammatic, bool enabled)
+        => enabled && !isProgrammatic && reason == WindowCloseReason.WindowClosing;
+
     protected override void OnClosed(EventArgs e)
     {
         if (_subscribedVm != null)

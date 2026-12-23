@@ -65,6 +65,11 @@ namespace PocketMC.App
                     desktop.MainWindow.Loaded += async (s, e) =>
                     {
                         SplashWindow.CloseSplash();
+                        if (desktop.MainWindow is MainWindow && settingsService.Settings.StartMinimizedToTray)
+                        {
+                            desktop.MainWindow.Hide();
+                            return; // Don't show transient news dialogs over a hidden owner.
+                        }
                         try
                         {
                             var whatsNewService = Services.GetRequiredService<PocketMC.Infrastructure.WhatsNew.WhatsNewService>();
@@ -97,16 +102,9 @@ namespace PocketMC.App
                     };
                 }
 
-                try
-                {
-                    var playitClient = Services.GetRequiredService<PocketMC.RemoteControl.Tunnels.PlayitApiClient>();
-                    var tunnelManager = Services.GetRequiredService<PocketMC.RemoteControl.Tunnels.RemoteTunnelManager>();
-                    if (playitClient.HasPartnerConnection())
-                    {
-                        _ = tunnelManager.StartTunnelAsync("playit-https");
-                    }
-                }
-                catch { }
+                // RemoteDashboardStartup owns listener/tunnel restoration. Merely
+                // having a paired Playit account does not opt the user into hosting.
+
 
             }
 
