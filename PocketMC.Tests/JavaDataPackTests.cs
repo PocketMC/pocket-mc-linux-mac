@@ -88,6 +88,50 @@ public sealed class JavaDataPackTests : IDisposable
         Assert.Equal("my server", props["motd"]);
     }
 
+    [Theory]
+    [InlineData(EngineType.Paper, "plugins", ".jar")]
+    [InlineData(EngineType.Fabric, "mods", ".jar")]
+    [InlineData(EngineType.PocketMine, "plugins", ".phar")]
+    public async Task AddonCommandsNeverReplaceAnotherCopyOrMutateARunningServer(EngineType engine, string folder, string ext)
+    {
+        server.EngineType = engine;
+        var active = Path.Combine(Directory.CreateDirectory(Path.Combine(root, folder)).FullName, "test" + ext);
+        var disabled = active + ".disabled";
+        var source = Path.Combine(root, Path.GetFileName(active));
+        File.WriteAllText(source, "new local copy");
+        File.WriteAllText(active, "active copy");
+        File.WriteAllText(disabled, "disabled copy");
+        bool running = false;
+        int edits = 0;
+        var vm = new SettingsAddonsVM(new Dialogs { File = source, Accept = true }, () => edits++, isRunningCheck: () => running);
+        vm.SetInstance(server);
+        var list = folder == "mods" ? vm.Mods : vm.Plugins;
+        var import = folder == "mods" ? vm.AddModCommand : vm.AddPluginCommand;
+        await vm.ToggleAddonCommand.ExecuteAsync(list.Single(i => i.IsEnabled));
+        await vm.ToggleAddonCommand.ExecuteAsync(list.Single(i => !i.IsEnabled));
+        await import.ExecuteAsync(null);
+        Assert.Equal("active copy", File.ReadAllText(active));
+        Assert.Equal("disabled copy", File.ReadAllText(disabled));
+        Assert.Equal(0, edits);
+        running = true;
+        await vm.DeleteAddonCommand.ExecuteAsync(list.First());
+        Assert.Equal(2, Directory.GetFiles(Path.GetDirectoryName(active)!).Length);
+        running = false;
+        await vm.DeleteAddonCommand.ExecuteAsync(list.Single(i => i.IsEnabled));
+        await import.ExecuteAsync(null);
+        Assert.False(File.Exists(active));
+        Assert.Equal("disabled copy", File.ReadAllText(disabled));
+        await vm.DeleteAddonCommand.ExecuteAsync(list.Single());
+        running = true;
+        await import.ExecuteAsync(null);
+        Assert.False(File.Exists(active));
+        running = false;
+        await import.ExecuteAsync(null);
+        Assert.Equal("new local copy", File.ReadAllText(active));
+        Assert.Single(list);
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(active)!, "*.tmp"));
+    }
+
     private sealed class Dialogs : IDialogService
     {
         public string? File; public bool Accept;
