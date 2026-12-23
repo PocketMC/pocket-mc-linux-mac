@@ -29,6 +29,7 @@ namespace PocketMC.Core.Models
         public string DownloadUrl { get; set; } = "";
         public string? Hash { get; set; }
         public string? HashType { get; set; }
+        public string? Sha1Hash { get; set; }
         public string? ReleaseType { get; set; } = "release";
         public List<string> Warnings { get; set; } = new();
         public List<string> GameVersions { get; set; } = new();
@@ -43,6 +44,7 @@ namespace PocketMC.Core.Models
 
     public class MarketplaceProjectInfo
     {
+        public string? ProjectType { get; set; }
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
         public string Slug { get; set; } = "";

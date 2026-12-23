@@ -154,6 +154,12 @@ namespace PocketMC.App.ViewModels
             VersionUpdates = new SettingsVersionUpdatesVM(_updateService, IsRunningCheck);
             Summaries = new SettingsSummariesVM(string.Empty, _summaryStorageService, _dialogService);
             Advanced = new SettingsAdvancedVM(MarkDirty);
+            Addons.ResourcePackChosen += (url, sha1) =>
+            {
+                Advanced.ResourcePack = url;
+                Advanced.ResourcePackSha1 = sha1;
+                SelectedTabIndex = 7; // show the selection for review before saving
+            };
 
             var resolvedCloudProviders = cloudProviders ?? (App.Services?.GetService(typeof(IEnumerable<ICloudBackupProvider>)) as IEnumerable<ICloudBackupProvider>);
             if (resolvedCloudProviders != null)

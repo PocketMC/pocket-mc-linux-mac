@@ -37,7 +37,7 @@ public sealed class JavaPackMarketplaceTests : IDisposable
         Assert.True(File.Exists(Path.Combine(serverRoot, "world", ".pocketmc-datapack-sources.json")));
     }
 
-    private sealed class ModrinthFixture(bool invalidDependency = false) : HttpMessageHandler
+    private sealed class ModrinthFixture(bool invalidDependency = false, bool resource = false) : HttpMessageHandler
     {
         public List<string> Reads = new();
         private readonly Dictionary<string,byte[]> files = new() { ["root"] = Pack("root", false), ["dependency"] = Pack("dependency", invalidDependency) };
@@ -51,13 +51,13 @@ public sealed class JavaPackMarketplaceTests : IDisposable
             if (parts.Last() == "search")
                 return Json(new { hits = new[] {new { title = "Crops", slug = "root", project_id = "root" }} });
             if (parts.Length == 3 && parts[1] == "project")
-                return Json(new { id = parts[2], slug = parts[2], title = parts[2] });
+                return Json(new { id = parts[2], slug = parts[2], title = parts[2], project_type = resource ? "resourcepack" : "datapack" });
             string project = parts[1] == "version" ? "dependency" : parts[2];
             var version = new { id = project + "-v", project_id = project, name = project, loaders = new[] { "datapack" },
                 game_versions = new[] { "1.21.4" }, version_type = "release",
                 dependencies = project == "root" ? new[] { new { project_id = "dependency", version_id = "dependency-v", dependency_type = "required" }} : [],
                 files = new[] { new { filename = project + ".zip", url = "https://cdn.modrinth.com/files/" + project, primary = true,
-                     hashes = new { sha512 = Convert.ToHexString(SHA512.HashData(files[project])).ToLowerInvariant() } } } };
+                     hashes = new { sha512 = Convert.ToHexString(SHA512.HashData(files[project])).ToLowerInvariant(), sha1 = Convert.ToHexString(SHA1.HashData(files[project])).ToLowerInvariant() } } } };
             return parts[1] == "version" ? Json(version) : Json(new[] { version });
         }
 
@@ -100,6 +100,26 @@ public sealed class JavaPackMarketplaceTests : IDisposable
         int downloads = transport.Reads.Count(p => p.StartsWith("/files/"));
         await vm.InstallAddonCommand.ExecuteAsync(row);
         Assert.Equal(downloads, transport.Reads.Count(p => p.StartsWith("/files/")));
+    }
+
+    [Fact]
+    public async Task ResourceSelectionStagesExactClientUrlAndSha1WithoutWritingWorldFiles()
+    {
+        var transport = new ModrinthFixture(resource: true);
+        using var http = new HttpClient(transport);
+        var provider = new ModrinthService(http);
+        var manifest = new AddonManifestService();
+        var vm = new MarketplaceViewModel(null!, provider, manifest, new DependencyResolverService(manifest), http);
+        var server = new ServerInstance { Path = serverRoot, EngineType = EngineType.VanillaJava, EngineVersion = "1.21.4" };
+        string? url = null, checksum = null;
+        vm.Initialize(server, "Resource packs", (address, sha1) => (url, checksum) = (address, sha1));
+        await vm.SearchCommand.ExecuteAsync(null);
+        var hit = Assert.Single(vm.SearchResults);
+        Assert.True(hit.IsResourcePack);
+        await vm.InstallAddonCommand.ExecuteAsync(hit);
+        Assert.Equal("https://cdn.modrinth.com/files/root", url);
+        Assert.Equal(40, checksum?.Length);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(serverRoot));
     }
 
     [Fact]

@@ -35,14 +35,24 @@ public partial class SettingsAddonsVM
     }
 
     [RelayCommand]
-    private void BrowseJavaDataPacks()
+    private void BrowseJavaDataPacks() => OpenPackCatalog("Data packs");
+
+    public event Action<string,string>? ResourcePackChosen;
+    [RelayCommand]
+    private void BrowseJavaResourcePacks() => OpenPackCatalog("Resource packs");
+
+    private void OpenPackCatalog(string category)
     {
         if (!SupportsJavaDataPacks || _instance == null) return;
         var nav = App.Services?.GetService(typeof(PocketMC.App.Navigation.IAppNavigationService)) as PocketMC.App.Navigation.IAppNavigationService;
         var marketplace = App.Services?.GetService(typeof(MarketplaceViewModel)) as MarketplaceViewModel;
         if (nav == null || marketplace == null) return;
-        marketplace.Initialize(_instance, "Data packs");
-        nav.NavigateToDetailPage(marketplace, $"Data packs: {_instance.Name}", PocketMC.App.Navigation.DetailRouteKind.PluginBrowser,
+        var target = _instance;
+        marketplace.Initialize(target, category, (url, hash) =>
+        {
+            if (ReferenceEquals(target, _instance)) ResourcePackChosen?.Invoke(url, hash);
+        });
+        nav.NavigateToDetailPage(marketplace, $"{category}: {_instance.Name}", PocketMC.App.Navigation.DetailRouteKind.PluginBrowser,
             PocketMC.App.Navigation.DetailBackNavigation.PreviousDetail);
     }
 

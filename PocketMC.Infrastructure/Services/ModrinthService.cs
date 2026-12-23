@@ -95,6 +95,8 @@ namespace PocketMC.Infrastructure.Services
 
     public class ModrinthProject
     {
+        [JsonPropertyName("project_type")]
+        public string? ProjectType { get; set; }
         [JsonPropertyName("id")]
         public string Id { get; set; } = "";
 
@@ -302,6 +304,16 @@ namespace PocketMC.Infrastructure.Services
             return null;
         }
 
+        public async Task<MarketplaceVersion?> FindResourcePackAsync(string projectId, string minecraft)
+        {
+            var project = await GetProjectInfoAsync(projectId);
+            if (project?.ProjectType != "resourcepack") return null;
+            var v = await GetLatestVersionInternalAsync(projectId, minecraft);
+            if (v == null) return null;
+            var file = v.Files.Where(f => f.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).OrderByDescending(f => f.IsPrimary).FirstOrDefault();
+            return file == null ? null : MapToMarketplaceVersion(v, project, file);
+        }
+
         public async Task<MarketplaceVersion?> GetVersionByIdAsync(string versionId)
         {
             try
@@ -330,6 +342,7 @@ namespace PocketMC.Infrastructure.Services
                 return new MarketplaceProjectInfo
                 {
                     Id = project.Id,
+                    ProjectType = project.ProjectType,
                     Title = project.Title,
                     Slug = project.Slug,
                     IconUrl = project.IconUrl,
@@ -353,6 +366,7 @@ namespace PocketMC.Infrastructure.Services
             var result = new MarketplaceVersion
             {
                 Id = v.Id,
+                Sha1Hash = primaryFile.Hashes.GetValueOrDefault("sha1"),
                 GameVersions = v.GameVersions,
                 Loaders = v.Loaders,
                 Name = v.Name,
