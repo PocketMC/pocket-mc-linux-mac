@@ -202,6 +202,8 @@ namespace PocketMC.App.ViewModels
                 Performance.MinRam = value.MinRamMb > 0 ? value.MinRamMb : 1024;
                 Performance.AdvancedJvmArgs = value.JvmArgs;
 
+                Backups.AutomaticBackupPruningEnabled = value.EnableAutomatedBackupRetention;
+                Backups.ExcludeManualBackupsFromKeepLimit = value.ExcludeManualBackupsFromKeepLimit;
                 Backups.MaxBackupsToKeep = value.MaxBackupsToKeep > 0 ? value.MaxBackupsToKeep : 5;
                 Backups.CustomBackupDirectory = value.CustomBackupDirectory;
                 Backups.SetInstance(value);
@@ -445,6 +447,8 @@ namespace PocketMC.App.ViewModels
             SelectedInstance.MinRamMb = (int)Performance.MinRam;
             SelectedInstance.ServerPort = General.ServerPort;
             SelectedInstance.MaxPlayers = World.MaxPlayers;
+            SelectedInstance.EnableAutomatedBackupRetention = Backups.AutomaticBackupPruningEnabled;
+            SelectedInstance.ExcludeManualBackupsFromKeepLimit = Backups.ExcludeManualBackupsFromKeepLimit;
             SelectedInstance.MaxBackupsToKeep = Backups.MaxBackupsToKeep;
             SelectedInstance.CustomBackupDirectory = Backups.CustomBackupDirectory;
             SelectedInstance.EnableAutoRestart = Advanced.EnableAutoRestart;

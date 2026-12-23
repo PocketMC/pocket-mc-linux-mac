@@ -43,6 +43,8 @@ namespace PocketMC.Core.Models
 
         // Backups
         public DateTime? LastBackupTime { get; set; }
+        public bool EnableAutomatedBackupRetention { get; set; } = true;
+        public bool ExcludeManualBackupsFromKeepLimit { get; set; }
         public int MaxBackupsToKeep { get; set; } = 5;
         public string? CustomBackupDirectory { get; set; }
 
