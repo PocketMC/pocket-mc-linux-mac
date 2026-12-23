@@ -83,7 +83,7 @@ public sealed class DiscordRpcService : IDiscordRpcService
         }
     }
 
-    public void SetServerPresence(string serverName, string version, string loader, int playerCount, bool isOnline, DateTime? started = null)
+    public void SetServerPresence(string serverName, string version, string loader, int playerCount, bool isOnline, DateTime? started = null, string? gameAddress = null)
     {
         lock (_lock)
         {
@@ -96,7 +96,7 @@ public sealed class DiscordRpcService : IDiscordRpcService
                 return;
             }
 
-            var presence = BuildServerPresence(serverName, version, loader, playerCount, isOnline, rpcSettings, started);
+            var presence = BuildServerPresence(serverName, version, loader, playerCount, isOnline, rpcSettings, started, gameAddress);
             _client.SetPresence(presence);
         }
     }
@@ -131,7 +131,7 @@ public sealed class DiscordRpcService : IDiscordRpcService
         string loader,
         int playerCount,
         bool isOnline,
-        DiscordRpcSettings rpcSettings, DateTime? started = null)
+        DiscordRpcSettings rpcSettings, DateTime? started = null, string? gameAddress = null)
     {
         string details = rpcSettings.ShowServerName ? serverName : "Minecraft Server";
         string state;
@@ -142,7 +142,7 @@ public sealed class DiscordRpcService : IDiscordRpcService
         }
         else
         {
-            string versionStr = rpcSettings.ShowVersionAndEngine ? $"{loader} {version}" : "Online";
+            string versionStr = rpcSettings.ShowServerAddress && !string.IsNullOrEmpty(gameAddress) ? gameAddress : rpcSettings.ShowVersionAndEngine ? $"{loader} {version}" : "Online";
             string playerStr = rpcSettings.ShowPlayerCount ? $" ({playerCount} online)" : string.Empty;
             state = $"{versionStr}{playerStr}";
         }

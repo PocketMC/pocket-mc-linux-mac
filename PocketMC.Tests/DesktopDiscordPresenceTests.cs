@@ -10,7 +10,7 @@ public sealed class DesktopDiscordPresenceTests
         public List<string> Calls { get; }=[];
         public void Initialize()=>Calls.Add("init");
         public void UpdatePresence()=>Calls.Add("idle");
-        public void SetServerPresence(string name,string version,string loader,int players,bool online,DateTime? started=null)=>Calls.Add($"server:{name}:{players}");
+        public void SetServerPresence(string name,string version,string loader,int players,bool online,DateTime? started=null, string? gameAddress=null)=>Calls.Add($"server:{name}:{players}");
         public void Shutdown()=>Calls.Add("off");
         public void Dispose(){}
     }

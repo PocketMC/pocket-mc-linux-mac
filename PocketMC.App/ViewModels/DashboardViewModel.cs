@@ -41,7 +41,9 @@ namespace PocketMC.App.ViewModels
         private readonly IServerLifecycleService? _lifecycleService;
         private volatile bool _disposed;
 
-        private List<TunnelData> _cachedActiveTunnels = new();
+        private readonly PocketMC.App.Services.RecentGameRoutes _routes;
+        private string? _lastAgent;
+        private int _pollBusy;
         private int _pollCount = 0;
 
         public DashboardInstanceListViewModel ListVm { get; }
@@ -137,8 +139,9 @@ namespace PocketMC.App.ViewModels
             DashboardMetricsViewModel? metricsVm = null,
             DashboardActionsViewModel? actionsVm = null,
             IGeyserDetector? geyserDetector = null,
-            ISimpleVoiceChatDetector? voiceChatDetector = null)
+            ISimpleVoiceChatDetector? voiceChatDetector = null, PocketMC.App.Services.RecentGameRoutes? routes=null)
         {
+            _routes=routes??new();
             _instanceService = instanceService;
             _processRunner = processRunner;
             _playerService = playerService;
@@ -300,21 +303,25 @@ namespace PocketMC.App.ViewModels
 
         private async Task PollDashboardStateAsync()
         {
-            _pollCount++;
+            if(System.Threading.Interlocked.Exchange(ref _pollBusy,1)!=0)return;
+            try { await PollOnceAsync(); }
+            catch(Exception ex){System.Diagnostics.Trace.TraceWarning("Dashboard poll unavailable: {0}",ex.GetType().Name);}
+            finally {System.Threading.Volatile.Write(ref _pollBusy,0);}
+        }
 
-            // Throttled tunnel sync
-            string? playitSecret = _settingsService.Settings.PlayitPartnerConnection?.SecretKey;
-            if (!string.IsNullOrEmpty(playitSecret) && (_cachedActiveTunnels.Count == 0 || _pollCount % 15 == 1))
+        private async Task PollOnceAsync()
+        {
+            _pollCount++;
+            var agent=_playitClient.HasPartnerConnection()?_playitClient.GetAgentId():null;
+            if(agent!=_lastAgent || _pollCount%15==1)
             {
-                try
+                _lastAgent=agent;
+                if(string.IsNullOrEmpty(agent))_routes.Replace(null,[],[]);
+                else
                 {
-                    var response = await _playitClient.GetTunnelsAsync();
-                    if (response?.Success == true && response.Tunnels != null)
-                    {
-                        _cachedActiveTunnels = response.Tunnels.Where(t => t.IsEnabled).ToList();
-                    }
+                    var response=await _playitClient.GetTunnelsAsync();
+                    _routes.Replace(agent,response.Success?response.Tunnels:[],_localNetworkAddressService.GetLocalIPv4Addresses().ToArray());
                 }
-                catch { /* Ignore API errors during background polling */ }
             }
 
             foreach (var card in ListVm.AllInstances)
@@ -346,9 +353,10 @@ namespace PocketMC.App.ViewModels
                         lanAddress = $"{localIp}:{port}";
                     }
 
-                    if (_cachedActiveTunnels.Count > 0)
+                    card.UpdateVoiceChatTunnel(null,null);
+                    if (!string.IsNullOrWhiteSpace(agent))
                     {
-                        var match = _cachedActiveTunnels.FirstOrDefault(t => t.Port == port);
+                        var match = _routes.Find(agent,port,card.Instance.EngineType is EngineType.Bedrock or EngineType.PocketMine?"minecraft-bedrock":"minecraft-java");
                         if (match != null)
                         {
                             javaTunnel = match.PublicAddress;
@@ -358,7 +366,7 @@ namespace PocketMC.App.ViewModels
                         if (card.ShowCrossPlayBadge)
                         {
                             int geyserPort = card.Instance.GeyserBedrockPort ?? 19132;
-                            var bedrockMatch = _cachedActiveTunnels.FirstOrDefault(t => t.Port == geyserPort);
+                            var bedrockMatch = _routes.Find(agent,geyserPort,"minecraft-bedrock");
                             if (bedrockMatch != null)
                             {
                                 bedrockTunnel = bedrockMatch.PublicAddress;
@@ -369,7 +377,7 @@ namespace PocketMC.App.ViewModels
                         var voiceDetect = _voiceChatDetector.Detect(card.Instance.Path);
                         if (voiceDetect.IsDetected && voiceDetect.Port > 0)
                         {
-                            var voiceMatch = _cachedActiveTunnels.FirstOrDefault(t => t.Port == voiceDetect.Port);
+                            var voiceMatch = _routes.Find(agent,voiceDetect.Port,"mc-simple-voice-chat");
                             card.UpdateVoiceChatTunnel(voiceMatch?.PublicAddress, voiceMatch?.NumericAddress);
                         }
                     }

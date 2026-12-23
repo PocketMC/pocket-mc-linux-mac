@@ -5,7 +5,7 @@ namespace PocketMC.App.Services;
 
 /// <summary>Never send account/profile details until the local owner turns broadcasting on.</summary>
 public sealed class DesktopDiscordPresence(ISettingsService settings,IInstanceService instances,IProcessRunner processes,
-    IPlayerService players,IDiscordRpcService discord,ILogger<DesktopDiscordPresence> log) : BackgroundService
+    IPlayerService players,IDiscordRpcService discord,ILogger<DesktopDiscordPresence> log,RecentGameRoutes? routes=null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -32,6 +32,7 @@ public sealed class DesktopDiscordPresence(ISettingsService settings,IInstanceSe
         if (instance == null) { discord.UpdatePresence(); return; }
         int count = options.ShowPlayerCount ? (await players.GetOnlinePlayersAsync(instance).ConfigureAwait(false)).Count : 0;
         discord.SetServerPresence(instance.Name,instance.EngineVersion,instance.EngineType.ToString(),count,true,
-            options.ShowUptimeTimer ? processes.GetSessionStartTime(instance.Slug) : null);
+            options.ShowUptimeTimer ? processes.GetSessionStartTime(instance.Slug) : null,
+            options.ShowServerAddress ? routes?.GameAddress(settings.Settings.PlayitPartnerConnection?.AgentId,instance) : null);
     }
 }

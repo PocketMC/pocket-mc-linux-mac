@@ -151,6 +151,7 @@ namespace PocketMC.App
                     // letting the server supervisor save and stop local instances.
                     services.AddHostedService<DesktopServerLifetime>();
                     services.AddHostedService<ServerAutoStart>();
+                    services.AddSingleton<RecentGameRoutes>();
                     services.AddHostedService<DesktopDiscordPresence>();
                     services.AddHostedService<PocketMC.RemoteControl.Hosting.RemoteDashboardStartup>();
                     services.AddHostedService<PocketMC.RemoteControl.Hosting.PlayitGameAgentStartup>();
@@ -221,7 +222,7 @@ namespace PocketMC.App
                         sp.GetRequiredService<DashboardMetricsViewModel>(),
                         sp.GetRequiredService<DashboardActionsViewModel>(),
                         sp.GetService<IGeyserDetector>(),
-                        sp.GetService<ISimpleVoiceChatDetector>()));
+                        sp.GetService<ISimpleVoiceChatDetector>(), sp.GetRequiredService<RecentGameRoutes>()));
                     services.AddTransient<DashboardView>();
                     services.AddTransient<NewInstanceViewModel>();
                     services.AddTransient<NewInstancePage>();
