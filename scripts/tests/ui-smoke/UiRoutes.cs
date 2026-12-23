@@ -60,6 +60,7 @@ internal static class UiRoutes
 
             void CheckRoute<T>(string route, Action navigate, Func<T, Control> anchor) where T : UserControl
             {
+                Console.WriteLine($"OPEN {appearance} {scale}% {route}");
                 navigate();
                 T? page = null;
                 var deadline=DateTime.UtcNow.AddSeconds(6);
@@ -80,6 +81,7 @@ internal static class UiRoutes
                     using var frame=window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No frame");
                     frame.Save(Path.Combine(dir,$"{route}-{appearance.ToString().ToLowerInvariant()}-{scale}.png"));
                 }
+                Console.WriteLine($"FRAME {appearance} {scale}% {route}");
                 var representative=anchor(page);
                 var point=Reach(window,representative);
                 var all=page.GetVisualDescendants().OfType<Control>().Where(c=>c.IsEffectivelyVisible && c.IsEffectivelyEnabled &&
