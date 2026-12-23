@@ -29,3 +29,13 @@ outside any uploaded traces, test fixtures or logs.
 - Linux packages start with Debian 12/13 and Ubuntu 22.04/24.04 as **test targets**, not proven support. The DEB includes Avalonia's X11/font runtime dependencies, not development packages. Confirm package installation and actual GUI launch on a clean desktop for each claimed release ([Avalonia Linux packaging](https://docs.avaloniaui.net/docs/deployment/linux)).
 - Both the original Windows project and the first cross-platform port target .NET 8. Microsoft's [support table](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) lists 10 November 2026 as end of support. A self-contained binary carries this runtime; replacing a system SDK does not update the installed app. Retarget to a supported runtime, rerun the real package + game matrix, and reissue self-contained bundles before calling this a supported production release.
 - Linux scripted install/upgrade/uninstall fixtures: `bash scripts/tests/install-preserves-data.sh`. This creates only a fake home and synthetic package. A real previous-release upgrade and native OS smoke are separate gates.
+
+### Recheck an actual Linux x64 archive
+
+In a disposable non-root Linux account, get the official previous Linux TAR and
+verify its SHA-256 against the GitHub release asset metadata. Locally build
+the candidate; use `bash scripts/tests/real-linux-upgrade.sh BASELINE.tar.gz CANDIDATE.tar.gz`.
+The test reconstructs the old flat installation under a temporary home, resolves
+the upgraded launcher to the candidate executable, compares settings/world/backup
+bytes, and runs uninstall. This proves **installation/data layout**, not startup,
+a real gameplay session, or the .deb package manager upgrade path.
