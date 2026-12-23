@@ -41,22 +41,42 @@ public class DesktopSignedUpgradeEndToEndTests
             var home=Path.Combine(root,"QA home"); var bin=Path.Combine(home,".local","bin");
             var previous=Path.Combine(home,".local","share","pocketmc","releases","build.original");
             Directory.CreateDirectory(bin);Directory.CreateDirectory(previous);
-            var oldExe=Path.Combine(previous,"PocketMC.App");File.Copy("/bin/true",oldExe);
+            // Optional local rehearsal: exercise the very same verifier and bundled helper
+            // with a candidate release TAR and a previous real PocketMC executable.
+            // Supplying one input requires all three; no downloads or publisher keys.
+            string? candidateTar=Environment.GetEnvironmentVariable("POCKETMC_QA_LINUX_CANDIDATE_TAR");
+            string? candidateExe=Environment.GetEnvironmentVariable("POCKETMC_QA_LINUX_CANDIDATE_EXE");
+            string? previousExe=Environment.GetEnvironmentVariable("POCKETMC_QA_LINUX_PREVIOUS_EXE");
+            bool full=new[]{candidateTar,candidateExe,previousExe}.Any(v=>!string.IsNullOrWhiteSpace(v));
+            if(full) Assert.All(new[]{candidateTar,candidateExe,previousExe},v=>Assert.True(v!=null && Path.IsPathFullyQualified(v) && File.Exists(v),"Provide absolute local paths for the candidate TAR, published executable and previous executable."));
+            static string FileHash(string path) { using var stream=File.OpenRead(path);return Convert.ToHexString(SHA256.HashData(stream)); }
+            string oldSource=full?previousExe!:"/bin/true", newSource=full?candidateExe!:"/bin/echo";
+            var oldExe=Path.Combine(previous,"PocketMC.App");File.Copy(oldSource,oldExe);
             if(OperatingSystem.IsLinux()) File.SetUnixFileMode(oldExe,UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.UserExecute);
             File.WriteAllBytes(Path.Combine(previous,".pocketmc-files"),Encoding.UTF8.GetBytes("./PocketMC.App\0"));
             var launcher=Path.Combine(bin,"pocketmc");File.CreateSymbolicLink(launcher,oldExe);
             var world=Path.Combine(home,".pocketmc","Instances","example","world","level.dat");
             Directory.CreateDirectory(Path.GetDirectoryName(world)!); File.WriteAllText(world,"unchanged world fixture");
 
-            var native=File.ReadAllBytes("/bin/echo");
-            using var packed=new MemoryStream();
-            using(var zip=new GZipStream(packed,CompressionMode.Compress,true))
-            using(var tar=new TarWriter(zip,leaveOpen:true))
-            using(var file=new MemoryStream(native,writable:false))
-                tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile,"PocketMC.App") {
-                    DataStream=file,Mode=UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.UserExecute
-                });
-            var bytes=packed.ToArray();string rid=DesktopUpdatePackage.CurrentRid!,name=$"PocketMC-{rid}.tar.gz";
+            byte[] bytes;
+            if(full)
+            {
+                long length=new FileInfo(candidateTar!).Length;
+                Assert.InRange(length,1,256L*1024*1024); // this in-memory test transport is intentionally bounded
+                bytes=File.ReadAllBytes(candidateTar!);
+            }
+            else
+            {
+                using var packed=new MemoryStream();
+                using(var zip=new GZipStream(packed,CompressionMode.Compress,true))
+                using(var tar=new TarWriter(zip,leaveOpen:true))
+                using(var file=File.OpenRead(newSource))
+                    tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile,"PocketMC.App") {
+                        DataStream=file,Mode=UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.UserExecute
+                    });
+                bytes=packed.ToArray();
+            }
+            string rid=DesktopUpdatePackage.CurrentRid!,name=$"PocketMC-{rid}.tar.gz";
             string sha=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
             var manifest=JsonSerializer.SerializeToUtf8Bytes(new {schema=1,tag="v1.3.0",repository="PocketMC/pocket-mc-linux-mac",assets=new[]{new{rid,name,size=bytes.Length,sha256=sha}}});
             using var signer=ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -80,15 +100,15 @@ public class DesktopSignedUpgradeEndToEndTests
                 psi.ArgumentList.Add(script); foreach(var a in args)psi.ArgumentList.Add(a);
                 using var p=Process.Start(psi)!;
                 var err=p.StandardError.ReadToEndAsync();var output=p.StandardOutput.ReadToEndAsync();
-                await Task.WhenAll(err,output,p.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(20));
+                await Task.WhenAll(err,output,p.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(full?180:20));
                 Assert.True(p.ExitCode==0,await err);
             }
             await RunHelper("apply",verified.Path,verified.Sha256,staged.Tag,oldExe);
             var active=new FileInfo(launcher).LinkTarget;Assert.NotNull(active);Assert.NotEqual(oldExe,active);
-            Assert.Equal(native,File.ReadAllBytes(active!));Assert.Equal("unchanged world fixture",File.ReadAllText(world));
+            Assert.Equal(FileHash(newSource),FileHash(active!));Assert.Equal("unchanged world fixture",File.ReadAllText(world));
             await RunHelper("rollback",active!);
             Assert.Equal(oldExe,new FileInfo(launcher).LinkTarget);
-            Assert.Equal(File.ReadAllBytes("/bin/true"),File.ReadAllBytes(oldExe));
+            Assert.Equal(FileHash(oldSource),FileHash(oldExe));
             Assert.Equal("unchanged world fixture",File.ReadAllText(world));
         }
         finally {Directory.Delete(root,true);}

@@ -56,3 +56,13 @@ do not promise that an older app will automatically migrate itself.
    announce production automatic upgrades.
 
 For local contract and previous-release checks, see [port acceptance](port-acceptance.md).
+
+To rehearse the same verifier and embedded Linux apply/rollback helper against real build bytes,
+set the following **local test file paths** (not secrets) before running the xUnit test:
+`POCKETMC_QA_LINUX_CANDIDATE_TAR` (up to 256 MiB), `POCKETMC_QA_LINUX_CANDIDATE_EXE`
+(the executable from the same publish directory), and `POCKETMC_QA_LINUX_PREVIOUS_EXE`
+(the executable extracted from the chosen older release). Then run
+`dotnet test PocketMC.sln -c Release --filter FullyQualifiedName~DesktopSignedUpgradeEndToEndTests`.
+The fixture creates a disposable publisher key and HOME, uses local HTTP test responses, and
+checks the actual promoted and restored executables against both inputs. It does not test
+a production signing key, upgrade support in a legacy binary, or restart a running game.
