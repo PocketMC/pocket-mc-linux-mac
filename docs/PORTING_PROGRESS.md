@@ -1,5 +1,7 @@
 # PocketMC Linux & macOS Porting Progress
 
+> Historical baseline, not a release sign-off. See the [current Windows-to-Linux/macOS port ledger](windows-port-ledger.md) for what was ported and tested, and the [native acceptance checklist](port-acceptance.md) for what remains.
+
 This log tracks architectural decisions, ported capabilities, and verification states for bringing PocketMC Linux & macOS to full feature and experience parity with PocketMC Windows.
 
 ---

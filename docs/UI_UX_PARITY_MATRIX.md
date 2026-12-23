@@ -1,5 +1,7 @@
 # PocketMC Windows -> Linux & macOS UI/UX Parity Matrix
 
+> Historical baseline, not a release sign-off. See the [current Windows-to-Linux/macOS port ledger](windows-port-ledger.md) for what was ported and tested, and the [native acceptance checklist](port-acceptance.md) for what remains.
+
 **Authoritative Reference:** `pocket-mc-windows` (`docs/assets/screenshots/`)
 **Target Repository:** `pocket-mc-linux-mac` (`main`)
 **Updated After:** Phases 0-H implementation and Release build + automated test gate (`263 passed, 0 failed, 0 skipped`)
