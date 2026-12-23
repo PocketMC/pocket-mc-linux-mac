@@ -39,3 +39,23 @@ The test reconstructs the old flat installation under a temporary home, resolves
 the upgraded launcher to the candidate executable, compares settings/world/backup
 bytes, and runs uninstall. This proves **installation/data layout**, not startup,
 a real gameplay session, or the .deb package manager upgrade path.
+
+### Debian and transactional Linux updater checks
+
+`bash scripts/tests/deb-upgrade-unpack.sh PRIOR.deb NEWER-CANDIDATE.deb` checks the
+actual .deb payload using a temporary tree; it distinguishes archive replacement
+from a package-manager handoff. With fakeroot available it also exercises unpack
+and removal against a private dpkg database. Neither test substitutes for a clean
+APT dependency resolution and desktop smoke.
+
+`bash scripts/tests/apply-desktop-update.sh` tests only the bundled helper for
+managed **per-user Linux TAR installs**, with a disposable HOME. The app must
+authenticate the release manifest with a trusted public key and ensure the release
+is newer before calling the helper; a SHA-256 checksum alone is not authenticity.
+The helper copies the archive to a private staging area, rechecks that checksum,
+checks its paths/size/CPU, durably writes the new payload, and atomically switches
+the existing launcher. It never kills servers or restarts the app. Rollback verifies
+and reselects the exact previous executable. No sudo, network fetches, enabling
+updates on system-wide/DEB installs, or changing a macOS trust setting. Linux needs
+the system Python 3 runtime to use this helper; other installs use their platform
+installer. Test the *whole* signed-update UI through the updater separately.
