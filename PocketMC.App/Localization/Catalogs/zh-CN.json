@@ -2456,6 +2456,7 @@
     "Enable / disable": "启用 / 禁用",
     "Check for update": "检查更新",
     "Resource packs change what players see. Review the URL and checksum in Advanced, then save.": "资源包会改变玩家看到的内容。请在高级设置中核对网址和校验值，然后保存。",
-    "No configured client resource pack": "未配置客户端资源包"
+    "No configured client resource pack": "未配置客户端资源包",
+    "Review dependencies": "查看依赖项"
   }
 }

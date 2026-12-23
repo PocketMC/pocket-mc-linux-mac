@@ -14,12 +14,14 @@
         <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="{Binding Name}"/><TextBlock Text="{Binding State}" Opacity="0.65"/></StackPanel>
       </DataTemplate></ListBox.ItemTemplate>
     </ListBox>
+    <TextBlock Text="{Binding JavaPackDetails}" TextWrapping="Wrap" IsVisible="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}"/>
     <WrapPanel>
       <Button Content="{loc:Tr 'Browse marketplace'}" Command="{Binding BrowseJavaDataPacksCommand}" Margin="0,0,8,0"/>
       <Button Content="{loc:Tr 'Update all tracked'}" Command="{Binding UpdateAllJavaPacksCommand}" Margin="0,0,8,0"/>
       <Button Content="{loc:Tr 'Import ZIPs'}" Classes="primary" Command="{Binding ImportJavaDataPackCommand}" Margin="0,0,8,0"/>
       <Button Content="{Binding SelectedJavaDataPack.ToggleText, TargetNullValue=Enable/disable}" Classes="secondary" Command="{Binding ToggleJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
       <Button Content="{loc:Tr 'Check for updates'}" Classes="secondary" Command="{Binding CheckJavaDataPackUpdateCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
+      <Button Content="{loc:Tr 'Review dependencies'}" Classes="secondary" Command="{Binding ReviewSelectedPackDependenciesCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
       <Button Content="{loc:Tr 'Remove'}" Classes="secondary" Command="{Binding RemoveJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}"/>
     </WrapPanel>
     <Button Content="{loc:Tr 'Choose a client resource pack…'}" Classes="secondary" Command="{Binding BrowseJavaResourcePacksCommand}"/>
