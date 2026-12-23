@@ -39,6 +39,10 @@
             </Grid>
           </Expander.Header>
           <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*, Auto" IsVisible="{Binding CanChangeStartAtLogin}">
+              <TextBlock Text="{loc:Tr 'Open PocketMC when I sign in'}" VerticalAlignment="Center"/>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding StartAtLogin, Mode=TwoWay}" OnContent="" OffContent=""/>
+            </Grid>
             <Grid ColumnDefinitions="*, Auto">
               <StackPanel>
                 <TextBlock Text="{loc:Tr 'Start minimized to tray'}" FontSize="14" FontWeight="Medium"/>

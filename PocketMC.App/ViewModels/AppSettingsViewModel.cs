@@ -37,6 +37,9 @@ public sealed record DependencyHealthRow(string Name, string Status, string Stat
 public partial class AppSettingsViewModel : ObservableObject
 {
     private readonly ISettingsService _settingsService;
+    private readonly PocketMC.Platform.Lifecycle.DesktopLoginItem? _login;
+    [ObservableProperty] private bool _startAtLogin;
+    public bool CanChangeStartAtLogin => _login?.Available == true;
     private readonly AccentColorService _accentColorService;
     private readonly WallpaperBackdropService _wallpaperService;
     private readonly SettingsBackupService _backupService;
@@ -204,10 +207,12 @@ public partial class AppSettingsViewModel : ObservableObject
         IOllamaService? ollamaService = null,
         ThemeManager? themeManager = null,
         IEnumerable<ICloudBackupProvider>? cloudProviders = null,
-        PocketMC.Infrastructure.Power.ServerSleepPreventionCoordinator? sleepCoordinator = null)
+        PocketMC.Infrastructure.Power.ServerSleepPreventionCoordinator? sleepCoordinator = null,
+        PocketMC.Platform.Lifecycle.DesktopLoginItem? login = null)
     {
         _settingsService = settingsService;
         _sleepCoordinator = sleepCoordinator;
+        _login = login;
         _accentColorService = accentColorService;
         _wallpaperService = wallpaperService;
         _backupService = backupService;
@@ -264,6 +269,7 @@ public partial class AppSettingsViewModel : ObservableObject
         WallpaperTintOpacity = s.WallpaperTintOpacity;
         CustomBackgroundImagePath = s.CustomBackgroundImagePath;
 
+        try { StartAtLogin = _login?.IsEnabled() == true; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StartAtLogin = false; }
         StartMinimizedToTray = s.StartMinimizedToTray;
         MinimizeToTrayOnClose = s.MinimizeToTrayOnClose;
         KeepComputerAwakeWhileServersRunning = s.KeepComputerAwakeWhileServersRunning;
@@ -377,6 +383,15 @@ public partial class AppSettingsViewModel : ObservableObject
         mainVm?.RequestBackdropRefresh();
 
         StatusMessage = Localization.L.T("Settings saved successfully.");
+        try
+        {
+            if (_login?.Available == true && _login.IsEnabled() != StartAtLogin) _login.SetEnabled(StartAtLogin);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StartAtLogin = !StartAtLogin;
+            StatusMessage = $"Other settings saved; login setting unchanged: {ex.Message}";
+        }
     }
 
     [RelayCommand]

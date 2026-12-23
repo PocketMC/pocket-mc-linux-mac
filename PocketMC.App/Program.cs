@@ -177,6 +177,7 @@ namespace PocketMC.App
                             () => sp.GetRequiredService<IProcessRunner>().GetRunningSlugs().Count,
                             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ServerSleepPreventionCoordinator>>(),
                             sp.GetService<IProcessRunner>()));
+                    services.AddSingleton(sp => DesktopLoginItem.ForCurrentProcess());
                     services.AddSingleton<ISingleInstanceService, SingleInstanceService>();
                     services.AddSingleton<INotificationService, NativeNotificationService>();
                     services.AddSingleton<IDiscordRpcService, DiscordRpcService>();
