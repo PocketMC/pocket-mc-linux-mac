@@ -65,7 +65,7 @@ try
     Check(menuItems.Count == 8 && menuItems.All(i => i.Command != null && ReferenceEquals(i.CommandParameter, visibleCard)), "all eight popup actions have dashboard commands and the clicked card");
     Click(menuItems.Single(i => i.Header as string == "Pin to Top"));
     PumpUntil(() => visibleCard.IsPinned && !flyout.IsOpen);
-    Check(store.ListInstancesAsync().GetAwaiter().GetResult().Single(x => x.Name == visibleCard.Name).IsPinned, "clicking Pin persists the selected card");
+    Check(store.ListInstancesAsync().GetAwaiter().GetResult().Single(x => x.Name == visibleCard.Name).PinnedAt.HasValue, "clicking Pin persists the selected card");
     options = window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Flyout is MenuFlyout);
     Click(options);
     flyout = (MenuFlyout)options.Flyout!;
