@@ -82,7 +82,14 @@ namespace PocketMC.Infrastructure.Services
                 case EngineType.PocketMine:
                     await DownloadPocketMineAsync(targetVersion, destinationPath, progress, ct);
                     break;
+                case EngineType.Pumpkin:
+                    var provider = new PumpkinProvider(_httpClient, new DownloaderService(_httpClient));
+                    await provider.DownloadSoftwareAsync(targetVersion, destinationPath, null, ct);
+                    if (!OperatingSystem.IsWindows())
+                        File.SetUnixFileMode(destinationPath, File.GetUnixFileMode(destinationPath) | UnixFileMode.UserExecute);
+                    break;
                 case EngineType.Bedrock:
+                    EnginePlatform.RequireBedrockHost();
                     await DownloadBedrockAsync(targetVersion, destinationPath, progress, ct);
                     break;
                 default:

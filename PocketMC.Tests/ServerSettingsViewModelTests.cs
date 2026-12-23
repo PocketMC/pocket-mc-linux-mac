@@ -82,7 +82,9 @@ namespace PocketMC.Tests
                 // 4. Save Edits (should write to disk)
                 vm.Motd = "Saved MOTD";
                 vm.Difficulty = "normal";
-                vm.MaxRamGb = 8;
+                vm.Performance.MaxRam = 2304;
+                vm.Performance.MinRam = 896;
+                vm.Performance.AdvancedJvmArgs = "-XX:+UseG1GC";
                 Assert.True(vm.HasUnsavedChanges);
 
                 await vm.SaveCommand.ExecuteAsync(null);
@@ -91,7 +93,11 @@ namespace PocketMC.Tests
                 var diskContentAfterSave = File.ReadAllText(propPath);
                 Assert.Contains("motd=Saved MOTD", diskContentAfterSave);
                 Assert.Contains("difficulty=normal", diskContentAfterSave);
-                Assert.Contains("-Xmx8G", instance.JvmArgs);
+                Assert.Equal("-Xms896M -Xmx2304M -XX:+UseG1GC", instance.JvmArgs);
+                vm.Initialize(instance);
+                Assert.Equal(2304d, vm.Performance.MaxRam);
+                Assert.Equal(896d, vm.Performance.MinRam);
+                Assert.Equal("-XX:+UseG1GC", vm.Performance.AdvancedJvmArgs);
             }
             finally
             {

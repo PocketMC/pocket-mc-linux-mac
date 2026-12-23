@@ -284,8 +284,9 @@ namespace PocketMC.App.ViewModels
             World.SpawnNpcs = GetPropBool("spawn-npcs", true);
 
             // Performance
-            int parsedRam = ParseMaxRam(_originalJvmArgs);
-            Performance.MaxRam = parsedRam > 0 ? parsedRam * 1024 : 2048;
+            Performance.MaxRam = ReadHeapMb(_originalJvmArgs, "x", SelectedInstance.MaxRamMb > 0 ? SelectedInstance.MaxRamMb : 2048);
+            Performance.MinRam = ReadHeapMb(_originalJvmArgs, "s", SelectedInstance.MinRamMb > 0 ? SelectedInstance.MinRamMb : 1024);
+            Performance.AdvancedJvmArgs = StripHeapOptions(_originalJvmArgs);
 
             // Bedrock
             Bedrock.ServerPortV6 = GetPropValue("server-portv6", "19133");
@@ -349,30 +350,18 @@ namespace PocketMC.App.ViewModels
             return defaultValue;
         }
 
-        private int ParseMaxRam(string jvmArgs)
+        private static int ReadHeapMb(string args, string flag, int fallback)
         {
-            if (string.IsNullOrEmpty(jvmArgs)) return 2;
-            var match = Regex.Match(jvmArgs, @"-Xmx(\d+)([GM])", RegexOptions.IgnoreCase);
-            if (match.Success)
-            {
-                int val = int.Parse(match.Groups[1].Value);
-                string unit = match.Groups[2].Value.ToUpper();
-                if (unit == "M") return val / 1024;
-                return val;
-            }
-            return 2;
+            var match = Regex.Match(args, $@"(?<!\S)-Xm{flag}(\d+)([GM])(?=\s|$)", RegexOptions.IgnoreCase);
+            if (!match.Success || !int.TryParse(match.Groups[1].Value, out int value)) return fallback;
+            long mb = match.Groups[2].Value.Equals("G", StringComparison.OrdinalIgnoreCase) ? (long)value * 1024 : value;
+            return mb is > 0 and <= int.MaxValue ? (int)mb : fallback;
         }
 
-        private string SetMaxRam(string jvmArgs, int ramGb)
-        {
-            var newArg = $"-Xmx{ramGb}G";
-            if (string.IsNullOrEmpty(jvmArgs)) return newArg;
-            if (jvmArgs.Contains("-Xmx"))
-            {
-                return Regex.Replace(jvmArgs, @"-Xmx\d+[GM]", newArg, RegexOptions.IgnoreCase);
-            }
-            return jvmArgs + " " + newArg;
-        }
+        private static string StripHeapOptions(string? args) =>
+            Regex.Replace(args ?? "", @"(?<!\S)-Xm[sx]\d+[GM](?=\s|$)", "", RegexOptions.IgnoreCase).Trim();
+
+        private static string HeapSize(int mb) => mb % 1024 == 0 ? $"{mb / 1024}G" : $"{mb}M";
 
         public async Task SaveSettingsAsync()
         {
@@ -448,14 +437,17 @@ namespace PocketMC.App.ViewModels
             Advanced.RawPropertiesText = string.Join(Environment.NewLine, lines);
 
             // Save RAM changes to JVM args in metadata
-            int ramGb = (int)(Performance.MaxRam / 1024.0);
-            if (ramGb < 1) ramGb = 1;
+            int maxRamMb = Math.Max(1, (int)Performance.MaxRam);
+            int minRamMb = Math.Clamp((int)Performance.MinRam, 1, maxRamMb);
             SelectedInstance.Name = string.IsNullOrWhiteSpace(General.InstanceName) ? SelectedInstance.Name : General.InstanceName.Trim();
             SelectedInstance.Description = General.InstanceDescription ?? string.Empty;
             SelectedInstance.AutoStartOnLaunch = General.AutoStartWithApp;
-            SelectedInstance.JvmArgs = SetMaxRam(_originalJvmArgs, ramGb);
-            SelectedInstance.MaxRamMb = (int)Performance.MaxRam;
-            SelectedInstance.MinRamMb = (int)Performance.MinRam;
+            if (IsJavaSettings)
+            {
+                SelectedInstance.JvmArgs = $"-Xms{HeapSize(minRamMb)} -Xmx{HeapSize(maxRamMb)} {StripHeapOptions(Performance.AdvancedJvmArgs)}".TrimEnd();
+                SelectedInstance.MaxRamMb = maxRamMb;
+                SelectedInstance.MinRamMb = minRamMb;
+            }
             SelectedInstance.ServerPort = General.ServerPort;
             SelectedInstance.MaxPlayers = World.MaxPlayers;
             SelectedInstance.EnableAutomatedBackupRetention = Backups.AutomaticBackupPruningEnabled;

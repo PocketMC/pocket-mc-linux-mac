@@ -88,6 +88,28 @@ namespace PocketMC.Tests
         }
 
         [Fact]
+        public async Task DueRebootStopsThenStartsDespiteItsOwnStoppedEvent()
+        {
+            var runner = new TestRunner();
+            var instances = new FakeInstanceService();
+            var instance = new ServerInstance
+            {
+                Slug = "schedule-smoke", RebootSchedule = new RebootScheduleSettings
+                {
+                    Enabled = true, Mode = "Interval", IntervalHours = 1, WarningEnabled = false
+                }
+            };
+            instances.Instances.Add(instance);
+            using var scheduler = new ServerRebootSchedulerService(instances, runner);
+            await scheduler.EvaluateDueInstancesAsync(DateTime.UtcNow);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (scheduler.IsRebootPending(instance.Slug)) await Task.Delay(10, timeout.Token);
+            Assert.Equal(1, runner.StopCount);
+            Assert.Equal(1, runner.StartCount);
+            Assert.NotNull(instance.LastScheduledRebootTime);
+        }
+
+        [Fact]
         public void IsDue_WhenDisabled_ReturnsFalse()
         {
             var runner = new TestRunner();

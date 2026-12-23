@@ -24,7 +24,11 @@ namespace PocketMC.Infrastructure.Services
             int targetJava = 0;
             string runtimeChangeText = string.Empty;
 
-            if (instance.EngineType == EngineType.PocketMine)
+            if (instance.EngineType == EngineType.Pumpkin)
+            {
+                runtimeChangeText = "Native Pumpkin server binary";
+            }
+            else if (instance.EngineType == EngineType.PocketMine)
             {
                 runtimeChangeText = "PHP 8.2+ managed runtime";
             }
@@ -79,6 +83,7 @@ namespace PocketMC.Infrastructure.Services
         {
             return engineType switch
             {
+                EngineType.Pumpkin => PumpkinProvider.GetExecutableFileName(),
                 EngineType.PocketMine => "PocketMine-MP.phar",
                 EngineType.Bedrock => "bedrock-server.zip",
                 EngineType.Forge => "installer.jar",

@@ -12,6 +12,58 @@ namespace PocketMC.Tests
     public class InstanceUpdateTests
     {
         [Fact]
+        public async Task UpdateRetainsNetworkHeapSchedulesAndWorldAndCanTakeCoordinatedBackup()
+        {
+            var dir = Directory.CreateTempSubdirectory("pocket-update-");
+            try
+            {
+                var settings = new SettingsService(dir.FullName);
+                settings.Load();
+                settings.Settings.CustomDataRoot = dir.FullName;
+                var service = new InstanceService(settings);
+                var instance = await service.CreateInstanceAsync("Parity Test", EngineType.VanillaJava, "1.20.4");
+                instance.ServerPort = 26661; instance.MinRamMb = 768; instance.MaxRamMb = 3072;
+                instance.RebootSchedule = new RebootScheduleSettings { Enabled = true, IntervalHours = 7 };
+                instance.EnableAutoRestart = true;
+                await service.SaveInstanceAsync(instance);
+                File.WriteAllText(Path.Combine(instance.Path, "world-save.txt"), "untouched");
+                var plan = await new InstanceUpdatePlanner().BuildPlanAsync(instance, "1.21");
+                var staging = Directory.CreateDirectory(Path.Combine(instance.Path, ".staged"));
+                string artifact = Path.Combine(staging.FullName, "server.jar");
+                File.WriteAllText(artifact, "new-jar");
+                var coord = new InstanceOperationCoordinator();
+                var backup = new CoordinatedBackup(coord);
+                var result = await new InstanceUpdateApplier(new FakeRunner(), service, coord, backup)
+                    .ApplyAsync(plan, new InstanceUpdateStagedArtifacts { StagingDirectory = staging.FullName, ServerArtifactPath = artifact })
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.True(result.Success, result.ErrorMessage);
+                Assert.True(backup.Called);
+                var saved = (await service.ListInstancesAsync()).Single(x => x.Id == instance.Id);
+                Assert.Equal("1.21", saved.EngineVersion);
+                Assert.Equal(26661, saved.ServerPort);
+                Assert.Equal(768, saved.MinRamMb); Assert.Equal(3072, saved.MaxRamMb);
+                Assert.True(saved.EnableAutoRestart); Assert.Equal(7, saved.RebootSchedule?.IntervalHours);
+                Assert.Equal("untouched", File.ReadAllText(Path.Combine(instance.Path, "world-save.txt")));
+            }
+            finally { dir.Delete(recursive: true); }
+        }
+
+        private sealed class CoordinatedBackup(InstanceOperationCoordinator coordinator) : IBackupService
+        {
+            public bool Called { get; private set; }
+            public async Task<BackupMetadataEntry> CreateBackupAsync(ServerInstance instance, BackupTrigger trigger, string? label = null,
+                string? notes = null, Action<string>? onProgress = null, IProgress<double>? progress = null)
+            {
+                using var lease = await coordinator.AcquireAsync(instance.Path);
+                Called = true;
+                return new BackupMetadataEntry();
+            }
+            public Task RestoreBackupAsync(ServerInstance instance, string backupZipPath, Action<string>? onProgress = null,
+                IProgress<double>? progress = null) => throw new NotSupportedException();
+            public bool? VerifyBackupIntegrity(ServerInstance instance, string fileName, string? zipPath = null) => null;
+        }
+
+        [Fact]
         public async Task InstanceUpdatePlanner_PlansTargetVersionCorrectly()
         {
             var planner = new InstanceUpdatePlanner();

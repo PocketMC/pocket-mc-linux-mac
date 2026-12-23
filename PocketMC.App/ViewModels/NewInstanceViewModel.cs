@@ -1130,7 +1130,8 @@ namespace PocketMC.App.ViewModels
                     try { File.Delete(zipPath); } catch { }
 
                     string execPath = Path.Combine(targetDir, "bedrock_server");
-                    File.SetUnixFileMode(execPath, File.GetUnixFileMode(execPath) | UnixFileMode.UserExecute);
+                    if (OperatingSystem.IsLinux())
+                        File.SetUnixFileMode(execPath, File.GetUnixFileMode(execPath) | UnixFileMode.UserExecute);
                     PocketMC.RemoteControl.Services.ServerPropertiesHelper.UpdateProperty(targetDir, "server-port", (instance.ServerPort ?? 19132).ToString());
                     Progress = 0.9;
                 }
