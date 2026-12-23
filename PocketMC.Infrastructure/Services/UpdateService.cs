@@ -39,6 +39,9 @@ public class UpdateService(string currentVersion, HttpClient httpClient) : IUpda
         };
     }
 
+    public static bool IsNewerRelease(string candidate,string installed) =>
+        ReleaseVersion.Parse(candidate) is { } c && ReleaseVersion.Parse(installed) is { } baseline && c.CompareTo(baseline)>0;
+
     private static bool IsTrue(JsonElement obj, string name) => obj.TryGetProperty(name, out var val) && val.ValueKind == JsonValueKind.True;
 
     private sealed record ReleaseVersion(Version Numbers, string[] Pre) : IComparable<ReleaseVersion>
