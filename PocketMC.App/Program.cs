@@ -87,6 +87,8 @@ namespace PocketMC.App
 
                     // New Phase 4 Infrastructure services (Backups & Marketplace)
                     services.AddSingleton<System.Net.Http.HttpClient>();
+                    services.AddSingleton(sp => new PocketMC.Infrastructure.Services.UpdateService(
+                        PocketMC.Infrastructure.Configuration.AppConfig.AppVersion, sp.GetRequiredService<System.Net.Http.HttpClient>()));
                     services.AddSingleton<DownloaderService>();
                     services.AddSingleton<IGeyserDetector, GeyserDetector>();
                     services.AddSingleton<GeyserProvisioningService>();

@@ -332,11 +332,32 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
         }
     }
 
-    [RelayCommand]
-    public void RestartAndApplyUpdate()
+    public async Task CheckDesktopUpdateAsync()
     {
-        // Dismiss banner and restart application
-        IsUpdateBannerVisible = false;
+        if (!_settingsService.Settings.EnableAutoUpdates || !_settingsService.Settings.HasCompletedInitialSetup) return;
+        if (_serviceProvider.GetService(typeof(PocketMC.Infrastructure.Services.UpdateService)) is not PocketMC.Infrastructure.Services.UpdateService checker) return;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var update = await checker.CheckForUpdatesAsync(!string.Equals(_settingsService.Settings.UpdateChannel, "Stable", StringComparison.OrdinalIgnoreCase),timeout.Token);
+            if (!update.IsUpdateAvailable || string.Equals(update.LatestVersionTag, _settingsService.Settings.SkipUpdateVersion,StringComparison.OrdinalIgnoreCase)) return;
+            UpdateStatusMessage = $"PocketMC {update.LatestVersionTag} is available.";
+            IsUpdateBannerVisible = true;
+        }
+        catch (Exception ex) when(ex is HttpRequestException or System.Text.Json.JsonException or OperationCanceledException or FormatException)
+        {
+            // Offline startup is normal. The explicit Settings check reports errors.
+        }
+    }
+
+    [RelayCommand]
+    public void OpenAvailableRelease()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PocketMC.Infrastructure.Services.UpdateService.ReleasesPage) { UseShellExecute = true });
+        }
+        catch { UpdateStatusMessage = PocketMC.Infrastructure.Services.UpdateService.ReleasesPage; }
     }
 
     [RelayCommand]

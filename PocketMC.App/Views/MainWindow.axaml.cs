@@ -19,6 +19,7 @@ public partial class MainWindow : Window
 
     private Thickness _titleBarContentMargin;
     private MainWindowViewModel? _subscribedVm;
+    private bool _checkedForDesktopUpdate;
 
     public Thickness TitleBarContentMargin
     {
@@ -86,6 +87,11 @@ public partial class MainWindow : Window
             accent?.ObservePlatform(Application.Current?.PlatformSettings);
             accent?.ApplyCurrentAccent();
             ApplyBackdropFromSettings();
+            if (!_checkedForDesktopUpdate && DataContext is MainWindowViewModel vm)
+            {
+                _checkedForDesktopUpdate = true;
+                _ = vm.CheckDesktopUpdateAsync(); // Non-blocking; no package installation.
+            }
         }
         catch
         {
