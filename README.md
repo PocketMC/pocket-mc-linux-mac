@@ -116,7 +116,7 @@ Prebuilt installers and standalone archives are available on [GitHub Releases](h
   - Intel Macs: `PocketMC-osx-x64.zip`
   Newly built ZIPs contain `PocketMC.app`. Older ZIPs including v1.0.4.0 contain a flat publish directory; use the matching DMG for those versions.
 
-See [desktop updates](docs/desktop-updates.md) for how each install type updates and [platform acceptance checks](docs/port-acceptance.md) for what has actually been tested.
+See [desktop updates](docs/desktop-updates.md) for how each install type updates. The [Windows port ledger](docs/windows-port-ledger.md) distinguishes implemented workflows from tests actually run; the [platform acceptance checklist](docs/port-acceptance.md) covers what to verify on your machine.
 
 ---
 
