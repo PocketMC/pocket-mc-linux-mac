@@ -124,6 +124,7 @@ public partial class MarketplaceViewModel : ObservableObject
     private int _currentOffset;
     private int _searchGeneration;
     private Action<string, string>? _onResourcePackSelected;
+    private Action<JavaResourcePackProfile>? _onResourceProfile;
     private bool _suppressAutoSearch;
     private Action<string>? _onMapDownloaded;
     private Action<string>? _onModpackDownloaded;
@@ -283,13 +284,14 @@ public partial class MarketplaceViewModel : ObservableObject
         _instance = new ServerInstance();
     }
 
-    public void Initialize(ServerInstance instance, string? preferredType = null, Action<string, string>? onResourcePackSelected = null)
+    public void Initialize(ServerInstance instance, string? preferredType = null, Action<string, string>? onResourcePackSelected = null, Action<JavaResourcePackProfile>? onResourceProfile = null)
     {
         _suppressAutoSearch = true;
         try
         {
             Instance = instance;
             _onResourcePackSelected = onResourcePackSelected;
+            _onResourceProfile = onResourceProfile;
             IsMapMode = false;
             IsModpackMode = false;
             _onMapDownloaded = null;
@@ -946,6 +948,7 @@ public partial class MarketplaceViewModel : ObservableObject
                     throw new InvalidDataException(error);
                 if (ReferenceEquals(targetInstance, Instance))
                 {
+                    _onResourceProfile?.Invoke(JavaResourcePackProfile.FromVersion(version, provider.Name, targetInstance.EngineVersion));
                     selected(values["resource-pack"], values["resource-pack-sha1"]);
                     StatusText = "Pack selected. Save server settings to apply.";
                     NavigateBack();

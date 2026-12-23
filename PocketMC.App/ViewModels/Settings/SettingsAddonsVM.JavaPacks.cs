@@ -51,18 +51,75 @@ public partial class SettingsAddonsVM
         marketplace.Initialize(target, category, (url, hash) =>
         {
             if (ReferenceEquals(target, _instance)) ResourcePackChosen?.Invoke(url, hash);
-        });
+        }, profile => { if (ReferenceEquals(target,_instance)) ResourceProfile=profile; });
         nav.NavigateToDetailPage(marketplace, $"{category}: {_instance.Name}", PocketMC.App.Navigation.DetailRouteKind.PluginBrowser,
             PocketMC.App.Navigation.DetailBackNavigation.PreviousDetail);
+    }
+
+    [ObservableProperty] private JavaResourcePackProfile? _resourceProfile;
+    public void LoadResourceProfile(string url,string hash)
+    {
+        try { ResourceProfile=_instance==null || !SupportsJavaDataPacks?null:JavaResourcePackProfile.Read(_instance.Path,url,hash);}
+        catch(Exception ex){ ResourceProfile=null; JavaPackMessage=ex.Message; }
+    }
+    private void StageResource(JavaResourcePackProfile? selection)
+    {
+        ResourceProfile=selection;
+        ResourcePackChosen?.Invoke(selection is { IsEnabled:true }?selection.DownloadUrl:"",selection is { IsEnabled:true }?selection.Sha1Hash:"");
+        JavaPackMessage="Review the changes in Advanced, then save.";
+    }
+    [RelayCommand]
+    private void ToggleClientPack()
+    {
+        if(ResourceProfile is {} p) StageResource(p with {IsEnabled=!p.IsEnabled});
+    }
+    [RelayCommand]
+    private void RemoveClientPack() => StageResource(null);
+    [RelayCommand]
+    private async Task IdentifyLocalClientPackAsync()
+    {
+        if (_instance is not {} target) return;
+        string? file=await _dialogService.OpenFileDialogAsync("Identify resource ZIP on Modrinth (checksum only)","Resource pack (*.zip)|*.zip");
+        if(file==null || !ReferenceEquals(_instance,target)) return;
+        try
+        {
+            var mr=App.Services?.GetService(typeof(ModrinthService)) as ModrinthService ?? throw new InvalidOperationException("Modrinth is unavailable.");
+            var profile=await JavaResourcePackProfile.LookupFileAsync(file,target.EngineVersion,mr);
+            if(ReferenceEquals(_instance,target)) StageResource(profile);
+        }
+        catch(Exception ex){ if(ReferenceEquals(_instance,target)) JavaPackMessage=ex.Message;}
+    }
+    [RelayCommand]
+    private async Task CheckClientPackAsync()
+    {
+        if(_instance is not {} target || ResourceProfile is not {} installed) return;
+        try
+        {
+            var type=installed.Provider=="CurseForge"?typeof(CurseForgeService):typeof(ModrinthService);
+            var provider=App.Services?.GetService(type) as IAddonProvider ?? throw new InvalidOperationException("Marketplace is unavailable.");
+            var next=await installed.CheckUpdateAsync(provider,target.EngineVersion);
+            if(!ReferenceEquals(target,_instance)||!ReferenceEquals(installed,ResourceProfile)) return;
+            if(next.VersionId==installed.VersionId){JavaPackMessage="Client resource pack is up to date.";return;}
+            StageResource(next);
+        }
+        catch(Exception ex){if(ReferenceEquals(_instance,target)) JavaPackMessage=ex.Message;}
     }
 
     [RelayCommand]
     private async Task ImportJavaDataPackAsync()
     {
         if (_instance is not { } instance || !CanChangeJavaPacks()) return;
-        string? path = await _dialogService.OpenFileDialogAsync("Select Java data pack", "Data pack (*.zip)|*.zip");
-        if (string.IsNullOrWhiteSpace(path) || !ReferenceEquals(instance, _instance)) return;
-        await ChangeJavaPackAsync(instance, () => JavaDataPackLibrary.ImportAsync(instance, path), "Data pack installed.");
+        var files = await _dialogService.OpenFilesDialogAsync("Select Java data packs", "Data pack (*.zip)|*.zip");
+        if (files.Length == 0 || !ReferenceEquals(instance,_instance)) return;
+        var errors = new System.Collections.Generic.List<string>();
+        int imported=0;
+        foreach(var file in files)
+        {
+            try { await Task.Run(()=>JavaDataPackLibrary.ImportAsync(instance,file)); imported++; }
+            catch(Exception ex){ errors.Add(Path.GetFileName(file)+": "+ex.Message); }
+        }
+        if(ReferenceEquals(instance,_instance)){LoadJavaDataPacks();JavaPackMessage=$"Imported {imported} of {files.Length} pack(s). "+string.Join("; ",errors);}
+
     }
 
     [RelayCommand]
@@ -70,6 +127,47 @@ public partial class SettingsAddonsVM
     {
         if (_instance is not { } instance || SelectedJavaDataPack is not { } item) return;
         await ChangeJavaPackAsync(instance, () => JavaDataPackLibrary.SetEnabledAsync(instance, item, !item.Enabled), item.Enabled ? "Data pack disabled." : "Data pack enabled.");
+    }
+
+    [RelayCommand]
+    private async Task UpdateAllJavaPacksAsync()
+    {
+        if (_instance is not {} target || !CanChangeJavaPacks()) return;
+        var http=App.Services?.GetService(typeof(System.Net.Http.HttpClient)) as System.Net.Http.HttpClient;
+        if(http==null){JavaPackMessage="Marketplace is unavailable.";return;}
+        var worker=new JavaDataPackMarketplace(http);
+        var updates=new System.Collections.Generic.List<(IAddonProvider Provider,ManagedDataPack Local,MarketplaceVersion Latest)>();
+        var errors=new System.Collections.Generic.List<string>();
+        int untracked=0;
+        try
+        {
+            foreach(var entry in JavaDataPackLibrary.List(target))
+            {
+                var tracked=JavaDataPackMarketplace.FindTracked(target,entry);
+                if(tracked==null){untracked++;continue;} // no unidentified local hashes submitted in a batch
+                var type=tracked.Provider=="Modrinth"?typeof(ModrinthService):typeof(CurseForgeService);
+                if(App.Services?.GetService(type) is not IAddonProvider provider) { errors.Add(entry.Name+": provider unavailable.");continue; }
+                try { var(local,latest)=await worker.CheckUpdateAsync(target,entry,provider);
+                    if(local.Version!=latest.Id) updates.Add((provider,local,latest)); }
+                catch(Exception ex){errors.Add(entry.Name+": "+ex.Message);}
+            }
+            if(!ReferenceEquals(target,_instance)) return;
+            if(updates.Count>0)
+            {
+                var decision=await _dialogService.ShowDialogAsync("Apply compatible pack updates?",
+                    string.Join("\n",updates.Select(u=>u.Local.FileName+" → "+u.Latest.FileName))+"\nEach pack is updated separately. Edited files are kept.",DialogType.Question,showCancel:true);
+                if(decision is not (DialogResult.Ok or DialogResult.Yes)) return;
+            }
+            int changed=0;
+            foreach(var update in updates)
+            {
+                if(!ReferenceEquals(target,_instance) || !CanChangeJavaPacks()) break;
+                try { await worker.InstallAsync(target,update.Provider,update.Local.Project,approvedVersion:update.Latest.Id,
+                    approveCompanions:deps=>PackCompanionConfirmation.AskAsync(_dialogService,deps));changed++; }
+                catch(Exception ex){ errors.Add(update.Local.FileName+": "+ex.Message); }
+            }
+            if(ReferenceEquals(target,_instance)){LoadJavaDataPacks();JavaPackMessage=$"Updated {changed} pack(s); {untracked} local pack(s) have no tracked source. "+string.Join("; ",errors);}
+        }catch(Exception ex){if(ReferenceEquals(target,_instance)) JavaPackMessage=ex.Message;}
     }
 
     [RelayCommand]

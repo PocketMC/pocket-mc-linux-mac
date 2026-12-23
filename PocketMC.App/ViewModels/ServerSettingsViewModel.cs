@@ -317,6 +317,7 @@ namespace PocketMC.App.ViewModels
             Advanced.ResourcePack = ServerResourcePackProperties.ReadUrl(GetPropValue("resource-pack", ""));
             Advanced.ResourcePackSha1 = GetPropValue("resource-pack-sha1", "");
             Advanced.RequireResourcePack = GetPropBool("require-resource-pack", false);
+            Addons.LoadResourceProfile(Advanced.ResourcePack,Advanced.ResourcePackSha1);
 
             // Scheduled Maintenance
             var schedule = _rebootScheduleService?.GetSchedule(SelectedInstance.Slug) ?? SelectedInstance.RebootSchedule;
@@ -452,7 +453,10 @@ namespace PocketMC.App.ViewModels
                 lines.Add($"{kvp.Key}={kvp.Value}");
             }
 
-            await File.WriteAllLinesAsync(propPath, lines);
+            if (JavaDataPackLibrary.Supports(SelectedInstance.EngineType))
+                await JavaResourcePackProfile.SaveWithPropertiesAsync(SelectedInstance, lines, Addons.ResourceProfile,
+                    updatedProps.GetValueOrDefault("resource-pack"),updatedProps.GetValueOrDefault("resource-pack-sha1"));
+            else await File.WriteAllLinesAsync(propPath, lines);
             Advanced.RawPropertiesText = string.Join(Environment.NewLine, lines);
 
             // Save RAM changes to JVM args in metadata

@@ -97,7 +97,7 @@ public sealed class JavaDataPackTests : IDisposable
             string? cancelButtonText = null, string? linkText = null, string? linkUrl = null) => Task.FromResult(Accept ? DialogResult.Yes : DialogResult.Cancel);
         public Task<string?> OpenFolderDialogAsync(string t) => throw new NotSupportedException();
         public Task<string?> OpenFileDialogAsync(string t, string filter = "") => Task.FromResult(File);
-        public Task<string[]> OpenFilesDialogAsync(string t, string filter = "") => throw new NotSupportedException();
+        public Task<string[]> OpenFilesDialogAsync(string t, string filter = "") => Task.FromResult<string[]>(File == null ? [] : [File]);
         public Task<(string? Username, string? Password)> PromptCredentialsAsync(string t, string m, bool u, bool p) => throw new NotSupportedException();
         public Task ShowProgressDialogAsync(string t, string m, Func<IProgress<double>, Task> action) => throw new NotSupportedException();
         public Task ShowProgressDialogAsync(string t, string m, Func<IProgress<ProgressDialogUpdate>, Task> action) => throw new NotSupportedException();

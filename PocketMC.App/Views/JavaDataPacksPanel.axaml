@@ -15,12 +15,18 @@
     </ListBox>
     <WrapPanel>
       <Button Content="Browse marketplace" Command="{Binding BrowseJavaDataPacksCommand}" Margin="0,0,8,0"/>
-      <Button Content="Import ZIP" Classes="primary" Command="{Binding ImportJavaDataPackCommand}" Margin="0,0,8,0"/>
+      <Button Content="Update all tracked" Command="{Binding UpdateAllJavaPacksCommand}" Margin="0,0,8,0"/>
+      <Button Content="Import ZIPs" Classes="primary" Command="{Binding ImportJavaDataPackCommand}" Margin="0,0,8,0"/>
       <Button Content="{Binding SelectedJavaDataPack.ToggleText, TargetNullValue=Enable/disable}" Classes="secondary" Command="{Binding ToggleJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
       <Button Content="Check for updates" Classes="secondary" Command="{Binding CheckJavaDataPackUpdateCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
       <Button Content="Remove" Classes="secondary" Command="{Binding RemoveJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}"/>
     </WrapPanel>
     <Button Content="Choose a client resource pack…" Classes="secondary" Command="{Binding BrowseJavaResourcePacksCommand}"/>
+    <TextBlock Text="{Binding ResourceProfile.DisplayName, TargetNullValue='No configured client resource pack'}"/>
+    <WrapPanel><Button Content="Identify local ZIP" Command="{Binding IdentifyLocalClientPackCommand}" Margin="0,0,8,0"/>
+      <Button Content="Enable / disable" Command="{Binding ToggleClientPackCommand}" IsEnabled="{Binding ResourceProfile, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
+      <Button Content="Check for update" Command="{Binding CheckClientPackCommand}" IsEnabled="{Binding ResourceProfile, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
+      <Button Content="Clear" Command="{Binding RemoveClientPackCommand}" IsEnabled="{Binding ResourceProfile, Converter={x:Static ObjectConverters.IsNotNull}}"/></WrapPanel>
     <TextBlock Text="Resource packs change what players see. Review the URL and checksum in Advanced, then save." TextWrapping="Wrap"/>
     <TextBlock Text="{Binding JavaPackMessage}" TextWrapping="Wrap"/>
   </StackPanel>
