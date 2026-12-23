@@ -43,6 +43,7 @@ public partial class AppSettingsViewModel : ObservableObject
     private readonly IDialogService? _dialogService;
     private readonly IOllamaService? _ollamaService;
     private readonly ThemeManager? _themeManager;
+    private readonly PocketMC.Infrastructure.Power.ServerSleepPreventionCoordinator? _sleepCoordinator;
 
     // 1. App Behavior
     [ObservableProperty] private bool _startMinimizedToTray;
@@ -199,9 +200,11 @@ public partial class AppSettingsViewModel : ObservableObject
         IDialogService? dialogService = null,
         IOllamaService? ollamaService = null,
         ThemeManager? themeManager = null,
-        IEnumerable<ICloudBackupProvider>? cloudProviders = null)
+        IEnumerable<ICloudBackupProvider>? cloudProviders = null,
+        PocketMC.Infrastructure.Power.ServerSleepPreventionCoordinator? sleepCoordinator = null)
     {
         _settingsService = settingsService;
+        _sleepCoordinator = sleepCoordinator;
         _accentColorService = accentColorService;
         _wallpaperService = wallpaperService;
         _backupService = backupService;
@@ -332,6 +335,7 @@ public partial class AppSettingsViewModel : ObservableObject
         s.EnableAutoUpdates = EnableAutoUpdates;
 
         _settingsService.Save();
+        _sleepCoordinator?.Refresh();
 
         if (_themeManager != null && Enum.TryParse<ThemeMode>(SelectedTheme, ignoreCase: true, out var themeMode))
         {

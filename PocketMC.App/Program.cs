@@ -23,7 +23,7 @@ namespace PocketMC.App
     public class Program
     {
         [STAThread]
-        public static void Main(string[] args)
+        public static int Main(string[] args)
         {
             // 1. Initialize and configure the Generic Host
             using var host = CreateHostBuilder(args).Build();
@@ -37,28 +37,14 @@ namespace PocketMC.App
             try
             {
                 // 4. Run the Avalonia Application Lifecycle
-                BuildAvaloniaApp()
+                return BuildAvaloniaApp()
                     .StartWithClassicDesktopLifetime(args);
             }
             finally
             {
-                // 5. Gracefully stop and clean up Generic Host services
-                try
-                {
-                    var stopTask = Task.Run(async () =>
-                    {
-                        using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2)))
-                        {
-                            await host.StopAsync(cts.Token);
-                        }
-                    });
-                    
-                    stopTask.Wait(TimeSpan.FromSeconds(3));
-                }
-                catch {}
-
-                // Force terminate the process to release all sockets and stdout handles
-                Environment.Exit(0);
+                // The UI dispatcher has stopped. Await shutdown off its synchronization
+                // context so servers can save worlds before their owner is disposed.
+                Task.Run(() => host.StopAsync()).GetAwaiter().GetResult();
             }
         }
 
@@ -142,6 +128,9 @@ namespace PocketMC.App
                     services.AddSingleton<PocketMC.RemoteControl.Services.RemotePlayerActionService>();
                     services.AddSingleton<PocketMC.RemoteControl.Hosting.RemoteConsoleWebSocketHandler>();
                     services.AddSingleton<PocketMC.RemoteControl.Hosting.RemoteDashboardHost>();
+                    // Host stops in reverse order: close remote entry points before
+                    // letting the server supervisor save and stop local instances.
+                    services.AddHostedService<DesktopServerLifetime>();
                     services.AddHostedService<PocketMC.RemoteControl.Hosting.RemoteDashboardHost>(sp => sp.GetRequiredService<PocketMC.RemoteControl.Hosting.RemoteDashboardHost>());
                     services.AddSingleton<PocketMC.RemoteControl.Services.LocalNetworkAddressService>();
                     

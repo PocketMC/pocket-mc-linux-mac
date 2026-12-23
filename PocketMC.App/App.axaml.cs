@@ -93,9 +93,6 @@ namespace PocketMC.App
 
                 try
                 {
-                    var rebootScheduler = Services.GetService<PocketMC.Infrastructure.Services.ServerRebootSchedulerService>();
-                    rebootScheduler?.Start();
-
                     var playitClient = Services.GetRequiredService<PocketMC.RemoteControl.Tunnels.PlayitApiClient>();
                     var tunnelManager = Services.GetRequiredService<PocketMC.RemoteControl.Tunnels.RemoteTunnelManager>();
                     if (playitClient.HasPartnerConnection())
@@ -105,27 +102,6 @@ namespace PocketMC.App
                 }
                 catch { }
 
-                desktop.Exit += async (sender, args) =>
-                {
-                    try
-                    {
-                        var rebootScheduler = Services.GetService<PocketMC.Infrastructure.Services.ServerRebootSchedulerService>();
-                        rebootScheduler?.Stop();
-
-                        var procRunner = Services.GetService<PocketMC.Core.Services.IProcessRunner>();
-                        if (procRunner != null)
-                        {
-                            await procRunner.StopAllAsync();
-                        }
-
-                        var tunnelManager = Services.GetService<PocketMC.RemoteControl.Tunnels.RemoteTunnelManager>();
-                        if (tunnelManager != null)
-                        {
-                            await tunnelManager.StopAllTunnelsAsync();
-                        }
-                    }
-                    catch { }
-                };
             }
 
             base.OnFrameworkInitializationCompleted();
