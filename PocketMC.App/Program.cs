@@ -150,6 +150,7 @@ namespace PocketMC.App
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.IRemoteTunnelProvider, PocketMC.RemoteControl.Tunnels.CloudflaredQuickTunnelProvider>();
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.IRemoteTunnelProvider, PocketMC.RemoteControl.Tunnels.PlayitHttpsTunnelProvider>();
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.PlayitApiClient>();
+                    services.AddSingleton<PocketMC.RemoteControl.Tunnels.PlayitDashboardLink>();
                     services.AddSingleton<PlayitStatusService>();
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.RemoteTunnelManager>();
                     services.AddSingleton<PocketMC.RemoteControl.Services.RemoteControlCoordinator>();

@@ -19,6 +19,8 @@ public class RemoteControlSettings
     public string? PasswordHash { get; set; }
     public bool RequireAuthentication { get; set; } = true;
     public string? SecurityStamp { get; set; }
+    // Persist before enabling a provider mapping so a crash cannot reopen anonymous LAN on restart.
+    public bool PlayitDashboardMayBeActive { get; set; }
     public string? PlayitTunnelId { get; set; }
     public string? TunnelProviderId { get; set; }
     public List<RemoteControlUser> Users { get; set; } = new();

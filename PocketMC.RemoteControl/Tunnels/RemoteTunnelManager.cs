@@ -12,9 +12,11 @@ public class RemoteTunnelManager
 {
     private readonly IEnumerable<IRemoteTunnelProvider> _providers;
     private readonly ISettingsService? _settingsService;
+    private readonly PlayitDashboardLink? _dashboard;
 
-    public RemoteTunnelManager(IEnumerable<IRemoteTunnelProvider> providers, ISettingsService? settingsService = null)
+    public RemoteTunnelManager(IEnumerable<IRemoteTunnelProvider> providers, ISettingsService? settingsService = null, PlayitDashboardLink? dashboard = null)
     {
+        _dashboard = dashboard;
         _providers = providers;
         _settingsService = settingsService;
     }
@@ -31,6 +33,7 @@ public class RemoteTunnelManager
             };
         }
 
+        if (_dashboard != null && (_dashboard.Status.IsRunning || _dashboard.Status.ErrorMessage != null)) return _dashboard.Status;
         return new RemoteTunnelStatus
         {
             IsRunning = false
@@ -48,11 +51,16 @@ public class RemoteTunnelManager
         if (!settings.RequireAuthentication || string.IsNullOrWhiteSpace(settings.PasswordHash))
             return RemoteTunnelStartResult.Failed("Set an owner password and enable authentication before sharing a public dashboard.");
 
+        if (settings.AccessMode == RemoteAccessMode.PlayitHttpsTunnel)
+        {
+            if (_dashboard == null || await GetTunnelStatusAsync(PlayitHttpsTunnelProvider.GameAgentId) != "Running")
+                return RemoteTunnelStartResult.Failed("Connect your Playit game agent in Internet Tunnels first.");
+            return await _dashboard.StartAsync(cancellationToken);
+        }
         // A stale provider ID must never override the user's current access mode.
         var providerId = settings.AccessMode switch
         {
             RemoteAccessMode.CloudflaredQuickTunnel => "cloudflared-quick",
-            RemoteAccessMode.PlayitHttpsTunnel => "playit-https",
             _ => null
         };
         if (providerId == null)
@@ -76,12 +84,18 @@ public class RemoteTunnelManager
 
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
+        if (_dashboard != null) await _dashboard.StopAsync(cancellationToken);
         foreach (var provider in _providers.Where(p => p.ProviderId != PlayitHttpsTunnelProvider.GameAgentId))
             await provider.StopAsync();
     }
 
     public async Task StartTunnelAsync(string providerId, CancellationToken cancellationToken = default)
     {
+        if (providerId == PlayitHttpsTunnelProvider.GameAgentId && _dashboard is { NeedsCleanup: true } && !_dashboard.Status.IsRunning)
+        {
+            await _dashboard.StopAsync(cancellationToken);
+            if (_dashboard.NeedsCleanup) return;
+        }
         if (providerId == "cloudflared-quick")
         {
             if (_settingsService?.Settings.RemoteControl.AccessMode == RemoteAccessMode.CloudflaredQuickTunnel)
@@ -106,6 +120,7 @@ public class RemoteTunnelManager
 
     public async Task StopAllTunnelsAsync()
     {
+        if (_dashboard != null) await _dashboard.StopAsync(CancellationToken.None);
         foreach (var provider in _providers)
         {
             await provider.StopAsync();

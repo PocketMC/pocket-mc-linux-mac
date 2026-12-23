@@ -19,6 +19,15 @@ public sealed class RemoteDashboardStartup(ISettingsService settings, RemoteDash
         await Task.Yield(); // A slow provider must not delay startup of the desktop.
         try
         {
+            if (settings.Settings.RemoteControl.PlayitDashboardMayBeActive)
+            {
+                await coordinator.StopTunnelAsync(stoppingToken);
+                if (settings.Settings.RemoteControl.PlayitDashboardMayBeActive)
+                {
+                    log.LogWarning("Cannot confirm the previous Playit dashboard route is disabled. The web dashboard was not restarted.");
+                    return;
+                }
+            }
             if (!settings.Settings.RemoteControl.Enabled) return;
             await host.StartAsync(stoppingToken);
             if (ShouldRestorePublicLink(settings.Settings.RemoteControl))

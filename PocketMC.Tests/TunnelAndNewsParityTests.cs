@@ -324,7 +324,7 @@ public class TunnelAndNewsParityTests
         }
     }
 
-    private sealed class TempSettingsService : ISettingsService
+    internal sealed class TempSettingsService : ISettingsService
     {
         private readonly string _root;
         public TempSettingsService(string root) => _root = root;

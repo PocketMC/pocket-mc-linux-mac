@@ -216,10 +216,10 @@ public class PlayitApiClient
     private readonly HttpClient _httpClient;
     private readonly ISettingsService _settingsService;
 
-    public PlayitApiClient(ISettingsService settingsService)
+    public PlayitApiClient(ISettingsService settingsService, HttpClient? httpClient = null)
     {
         _settingsService = settingsService;
-        _httpClient = new HttpClient();
+        _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         _httpClient.DefaultRequestHeaders.Add("User-Agent", "PocketMC-Desktop-LinuxMac");
         _httpClient.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
     }
@@ -244,7 +244,7 @@ public class PlayitApiClient
         return GetPartnerConnection()?.SecretKey;
     }
 
-    public async Task<TunnelListResult> GetTunnelsAsync()
+    public async Task<TunnelListResult> GetTunnelsAsync(CancellationToken cancellationToken = default)
     {
         string? secretKey = GetSecretKey();
         if (string.IsNullOrWhiteSpace(secretKey))
@@ -260,7 +260,7 @@ public class PlayitApiClient
         try
         {
             using HttpRequestMessage request = BuildAuthorizedRequest(HttpMethod.Post, "/v1/tunnels/list", secretKey, new { });
-            using HttpResponseMessage response = await _httpClient.SendAsync(request);
+            using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken);
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 return new TunnelListResult
@@ -282,8 +282,10 @@ public class PlayitApiClient
 
             response.EnsureSuccessStatusCode();
             PlayitApiEnvelope<PlayitApiTunnelListV1>? apiResponse =
-                JsonSerializer.Deserialize<PlayitApiEnvelope<PlayitApiTunnelListV1>>(await response.Content.ReadAsStringAsync());
+                JsonSerializer.Deserialize<PlayitApiEnvelope<PlayitApiTunnelListV1>>(await response.Content.ReadAsStringAsync(cancellationToken));
 
+            if (apiResponse?.Status != "success" || apiResponse.Data == null)
+                return new TunnelListResult { ErrorMessage = "Playit could not list tunnels." };
             List<TunnelData> normalizedTunnels = apiResponse?.Data?.Tunnels?
                 .Select(NormalizeTunnel)
                 .Where(tunnel => tunnel != null)
@@ -291,29 +293,20 @@ public class PlayitApiClient
                 .ToList()
                 ?? new List<TunnelData>();
 
-            if (string.IsNullOrWhiteSpace(GetAgentId()))
-            {
-                string? foundAgentId = normalizedTunnels
-                    .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.AgentId))?.AgentId;
-                if (!string.IsNullOrWhiteSpace(foundAgentId))
-                {
-                    SaveAgentId(foundAgentId);
-                }
-            }
-
             return new TunnelListResult
             {
                 Success = true,
                 Tunnels = normalizedTunnels
             };
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             return new TunnelListResult { Success = false, ErrorMessage = ex.Message };
         }
     }
 
-    public async Task<TunnelCreateResult> CreateTunnelAsync(string tunnelName, string tunnelType, int localPort)
+    public async Task<TunnelCreateResult> CreateTunnelAsync(string tunnelName, string tunnelType, int localPort, bool enabled = true, CancellationToken cancellationToken = default)
     {
         string? secretKey = GetSecretKey();
         if (string.IsNullOrWhiteSpace(secretKey))
@@ -326,7 +319,7 @@ public class PlayitApiClient
             };
         }
 
-        await EnsureAgentIdAsync();
+        await EnsureAgentIdAsync(cancellationToken);
 
         var payload = new
         {
@@ -334,13 +327,13 @@ public class PlayitApiClient
             protocol = new { type = "tunnel-type", details = tunnelType },
             origin = BuildAgentOrigin(localPort, tunnelType),
             endpoint = new { type = "region", details = new { region = "global", port = (int?)null } },
-            enabled = true
+            enabled
         };
 
         try
         {
             using HttpRequestMessage request = BuildAuthorizedRequest(HttpMethod.Post, "/v1/tunnels/create", secretKey, payload);
-            using HttpResponseMessage response = await _httpClient.SendAsync(request);
+            using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken);
 
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
@@ -352,7 +345,7 @@ public class PlayitApiClient
                 };
             }
 
-            string body = await response.Content.ReadAsStringAsync();
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -387,8 +380,9 @@ public class PlayitApiClient
                 };
             }
 
-            return new TunnelCreateResult { Success = false, ErrorMessage = $"Unexpected API response: {body}" };
+            return new TunnelCreateResult { Success = false, ErrorMessage = "Unexpected Playit response." };
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             return new TunnelCreateResult { Success = false, ErrorMessage = ex.Message };
@@ -443,7 +437,7 @@ public class PlayitApiClient
         return request;
     }
 
-    private async Task<TunnelActionResult> PostActionAsync(string path, object payload)
+    private async Task<TunnelActionResult> PostActionAsync(string path, object payload, CancellationToken cancellationToken = default)
     {
         string? secretKey = GetSecretKey();
         if (string.IsNullOrWhiteSpace(secretKey))
@@ -454,7 +448,7 @@ public class PlayitApiClient
         try
         {
             using HttpRequestMessage request = BuildAuthorizedRequest(HttpMethod.Post, path, secretKey, payload);
-            using HttpResponseMessage response = await _httpClient.SendAsync(request);
+            using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken);
 
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
@@ -466,7 +460,7 @@ public class PlayitApiClient
                 return TunnelActionResult.Fail("Playit API rate limit reached (HTTP 429). Please wait a few seconds before retrying.");
             }
 
-            string body = await response.Content.ReadAsStringAsync();
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -491,15 +485,16 @@ public class PlayitApiClient
                 return TunnelActionResult.Fail(failMessage);
             }
 
-            return TunnelActionResult.Fail($"Unexpected API response: {body}");
+            return TunnelActionResult.Fail("Unexpected Playit response.");
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             return TunnelActionResult.Fail(ex.Message);
         }
     }
 
-    public async Task<string?> EnsureAgentIdAsync()
+    public async Task<string?> EnsureAgentIdAsync(CancellationToken cancellationToken = default)
     {
         string? existing = GetAgentId();
         if (!string.IsNullOrWhiteSpace(existing)) return existing;
@@ -509,22 +504,11 @@ public class PlayitApiClient
 
         try
         {
-            var listRes = await GetTunnelsAsync();
-            if (listRes.Success && listRes.Tunnels.Any(t => !string.IsNullOrWhiteSpace(t.AgentId)))
-            {
-                var id = listRes.Tunnels.First(t => !string.IsNullOrWhiteSpace(t.AgentId)).AgentId;
-                if (!string.IsNullOrWhiteSpace(id))
-                {
-                    SaveAgentId(id);
-                    return id;
-                }
-            }
-
             using HttpRequestMessage request = BuildAuthorizedRequest(HttpMethod.Post, "/v1/agents/routing", secretKey, new { });
-            using HttpResponseMessage response = await _httpClient.SendAsync(request);
+            using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken);
             if (response.IsSuccessStatusCode)
             {
-                string body = await response.Content.ReadAsStringAsync();
+                string body = await response.Content.ReadAsStringAsync(cancellationToken);
                 using JsonDocument doc = JsonDocument.Parse(body);
                 if (doc.RootElement.TryGetProperty("data", out var dataEl) && dataEl.TryGetProperty("agent_id", out var idEl))
                 {
@@ -537,6 +521,7 @@ public class PlayitApiClient
                 }
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch { }
 
         return GetAgentId();
@@ -548,11 +533,11 @@ public class PlayitApiClient
     public Task<TunnelActionResult> DeleteTunnelAsync(string tunnelId)
         => PostActionAsync("/tunnels/delete", new { tunnel_id = tunnelId });
 
-    public Task<TunnelActionResult> EnableTunnelAsync(string tunnelId, bool enabled)
-        => PostActionAsync("/tunnels/enable", new { tunnel_id = tunnelId, enabled });
+    public Task<TunnelActionResult> EnableTunnelAsync(string tunnelId, bool enabled, CancellationToken cancellationToken = default)
+        => PostActionAsync("/tunnels/enable", new { tunnel_id = tunnelId, enabled }, cancellationToken);
 
-    public Task<TunnelActionResult> UpdateTunnelAsync(string tunnelId, string localIp, int? localPort, string? agentId, bool enabled)
-        => PostActionAsync("/tunnels/update", new { tunnel_id = tunnelId, local_ip = localIp, local_port = localPort, agent_id = agentId, enabled });
+    public Task<TunnelActionResult> UpdateTunnelAsync(string tunnelId, string localIp, int? localPort, string? agentId, bool enabled, CancellationToken cancellationToken = default)
+        => PostActionAsync("/tunnels/update", new { tunnel_id = tunnelId, local_ip = localIp, local_port = localPort, agent_id = agentId, enabled }, cancellationToken);
 
     private static TunnelData? NormalizeTunnel(PlayitAccountTunnelV1 tunnel)
     {

@@ -961,7 +961,7 @@ public sealed class RemoteDashboardHost : IHostedService
         return all.FirstOrDefault(i => string.Equals(i.Slug, instanceIdOrSlug, StringComparison.OrdinalIgnoreCase));
     }
 
-    private bool NeedsAuthentication() => _publicBound ||
+    private bool NeedsAuthentication() => _publicBound || _settingsService.Settings.RemoteControl.PlayitDashboardMayBeActive ||
         _settingsService.Settings.RemoteControl.AccessMode != RemoteAccessMode.LanOnly ||
         _settingsService.Settings.RemoteControl.RequireAuthentication;
 
