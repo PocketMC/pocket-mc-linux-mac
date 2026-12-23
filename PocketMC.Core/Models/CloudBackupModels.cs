@@ -40,6 +40,8 @@ namespace PocketMC.Core.Models
         public string? Scope { get; set; }
         public string? TokenType { get; set; }
         public string? AccountId { get; set; }
+        // Local, non-secret linkage epoch. Reset on every explicit reconnection.
+        public Guid? ConnectionId { get; set; }
     }
 
     public class CloudBackupAccount

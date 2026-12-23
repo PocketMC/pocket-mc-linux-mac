@@ -15,6 +15,7 @@ namespace PocketMC.Infrastructure.Services
         public string? LocalBackupSha256 { get; set; }
         public CloudBackupProviderType Provider { get; set; }
         public string? ProviderFileId { get; set; }
+        public Guid? ConnectionId { get; set; }
         public string? RemotePath { get; set; }
         public DateTimeOffset UploadedAtUtc { get; set; }
         public long SizeBytes { get; set; }
@@ -81,9 +82,12 @@ namespace PocketMC.Infrastructure.Services
 
         public void AddRecord(UploadHistoryRecord record)
         {
-            var records = Load();
-            records.Add(record);
-            Save(records);
+            lock (_lock)
+            {
+                var records = Load();
+                records.Add(record);
+                Save(records);
+            }
         }
     }
 }

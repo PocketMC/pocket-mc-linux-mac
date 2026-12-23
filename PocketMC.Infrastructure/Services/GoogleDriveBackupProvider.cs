@@ -182,6 +182,7 @@ namespace PocketMC.Infrastructure.Services
             var settings = _settingsService.Settings;
             settings.CloudTokens["GoogleDrive"] = new CloudOAuthTokenSet
             {
+                ConnectionId = Guid.NewGuid(),
                 Provider = ProviderType,
                 AccessToken = accessToken,
                 RefreshToken = refreshToken,
