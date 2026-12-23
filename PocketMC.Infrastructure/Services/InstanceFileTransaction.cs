@@ -132,16 +132,12 @@ namespace PocketMC.Infrastructure.Services
             string journalPath = Path.Combine(serverDir, JournalName);
             if (!File.Exists(journalPath)) return;
 
-            try
-            {
-                var content = File.ReadAllText(journalPath);
-                var journal = JsonSerializer.Deserialize<Journal>(content);
-                if (journal != null)
-                {
-                    FileUtils.AtomicWriteAllText(journalPath, JsonSerializer.Serialize(journal with { Committed = true }, new JsonSerializerOptions { WriteIndented = true }));
-                }
-            }
-            catch { }
+            // A failed durable COMMIT is not a successful restore. Keep the
+            // rollback journal available; never quietly roll back and report success.
+            var content = File.ReadAllText(journalPath);
+            var journal = JsonSerializer.Deserialize<Journal>(content)
+                ?? throw new InvalidDataException("Invalid transaction journal.");
+            FileUtils.AtomicWriteAllText(journalPath, JsonSerializer.Serialize(journal with { Committed = true }, new JsonSerializerOptions { WriteIndented = true }));
 
             // Cleans up committed journal and rollback backups
             Recover(serverDir);
@@ -155,7 +151,12 @@ namespace PocketMC.Infrastructure.Services
         public static void Commit(string serverDir, IReadOnlyList<Replacement> replacements, CancellationToken cancellationToken = default)
         {
             PrepareAndApply(serverDir, replacements, cancellationToken);
-            Complete(serverDir);
+            try { Complete(serverDir); }
+            catch
+            {
+                Recover(serverDir);
+                throw;
+            }
         }
 
         private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);

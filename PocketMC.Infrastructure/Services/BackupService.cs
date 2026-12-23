@@ -28,11 +28,6 @@ namespace PocketMC.Infrastructure.Services
         private readonly ILogger<BackupService> _logger;
         private readonly InstanceOperationCoordinator _coordinator;
 
-        private static readonly HashSet<string> SkipFiles = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "session.lock"
-        };
-
         public BackupService(
             IProcessRunner processRunner,
             ISettingsService settingsService,
@@ -225,9 +220,18 @@ namespace PocketMC.Infrastructure.Services
             }
 
             var backupDir = GetBackupDirectory(instance);
-            var rel = Path.GetRelativePath(worldDir, Path.GetFullPath(backupDir));
-            if (!Path.IsPathRooted(rel) && rel != ".." && !rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-                return new LocalBackupResult { Error = new InvalidOperationException("Choose a backup directory outside the world directory.") };
+            IReadOnlyList<LocalWorldArchive.Root> roots;
+            try
+            {
+                roots = LocalWorldArchive.Inventory(instance, worldDir);
+                foreach (var root in roots)
+                {
+                    var rel = Path.GetRelativePath(root.Path, Path.GetFullPath(backupDir));
+                    if (!Path.IsPathRooted(rel) && rel != ".." && !rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Choose a backup directory outside all worlds.");
+                }
+            }
+            catch (Exception ex) { return new LocalBackupResult { Error = ex }; }
             Directory.CreateDirectory(backupDir);
 
             var name = $"world-{instance.Id:N}-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}";
@@ -236,8 +240,6 @@ namespace PocketMC.Infrastructure.Services
             bool isRunning = _processRunner.TryGetRunningInfo(instance.Slug, out _, out var state);
             if (state is "Starting" or "Stopping" || (isRunning && state != "Running"))
                 return new LocalBackupResult { Error = new InvalidOperationException("Wait for the server to finish starting or stopping before backing up.") };
-            var skippedFiles = new List<string>();
-            string sourceDirToCompress = worldDir;
             string? snapshotStageDir = null;
 
             try
@@ -248,12 +250,13 @@ namespace PocketMC.Infrastructure.Services
                     {
                         snapshotStageDir = Path.Combine(instance.Path, ".backup-stage-" + Guid.NewGuid().ToString("N"));
                         onProgress?.Invoke("Waiting for a confirmed Bedrock snapshot...");
-                        sourceDirToCompress = await BedrockSnapshotService.StageAsync(
+                        var snapshot = await BedrockSnapshotService.StageAsync(
                             _processRunner,
                             _logService,
                             instance,
                             worldDir,
                             snapshotStageDir);
+                        roots = new[] { new LocalWorldArchive.Root(snapshot, roots[0].Relative) };
                     }
                     else if (instance.EngineType is EngineType.PocketMine or EngineType.Pumpkin)
                     {
@@ -264,7 +267,7 @@ namespace PocketMC.Infrastructure.Services
                 async Task Compress()
                 {
                     onProgress?.Invoke("Compressing world...");
-                    await Task.Run(() => CreateZipWithLockedFileSkip(sourceDirToCompress, temporaryZip, skippedFiles, progress));
+                    await Task.Run(() => LocalWorldArchive.Write(roots, temporaryZip, progress));
                 }
 
                 if (isRunning && instance.EngineType != EngineType.Bedrock)
@@ -275,27 +278,13 @@ namespace PocketMC.Infrastructure.Services
                 }
                 else await Compress();
 
+                if (new FileInfo(temporaryZip).Length == 0) throw new IOException("Backup produced an empty ZIP.");
+                onProgress?.Invoke("Finalizing backup...");
                 File.Move(temporaryZip, zipPath);
-                var zipInfo = new FileInfo(zipPath);
-                if (!zipInfo.Exists || zipInfo.Length == 0)
-                {
-                    if (File.Exists(zipPath)) File.Delete(zipPath);
-                    return new LocalBackupResult { Success = false, Error = new IOException("Backup produced an empty ZIP file.") };
-                }
-
-                if (skippedFiles.Count > 0)
-                    onProgress?.Invoke($"Backup complete! ({skippedFiles.Count} locked file(s) skipped)");
-                else
-                    onProgress?.Invoke("Backup complete!");
-
                 return new LocalBackupResult { Success = true, ZipPath = zipPath };
             }
             catch (Exception ex)
             {
-                if (File.Exists(zipPath))
-                {
-                    TryDeleteFile(zipPath, "partial backup ZIP");
-                }
                 _logger.LogError(ex, "Backup failed for server {ServerName}.", instance.Name);
                 return new LocalBackupResult { Success = false, Error = ex };
             }
@@ -429,39 +418,6 @@ namespace PocketMC.Infrastructure.Services
             }
         }
 
-        private void CreateZipWithLockedFileSkip(string sourceDir, string zipPath, List<string> skippedFiles, IProgress<double>? progress)
-        {
-            var pending = new Stack<string>();
-            pending.Push(sourceDir);
-            var files = new List<FileInfo>();
-            while (pending.TryPop(out string? dir))
-            {
-                if (PathSafety.HasReparsePoint(dir)) throw new IOException("World contains a linked directory. No backup was created.");
-                foreach (var path in Directory.EnumerateFileSystemEntries(dir))
-                {
-                    var attributes = File.GetAttributes(path);
-                    if ((attributes & FileAttributes.ReparsePoint) != 0)
-                        throw new IOException($"World contains a linked entry: {Path.GetRelativePath(sourceDir, path)}.");
-                    if ((attributes & FileAttributes.Directory) != 0) pending.Push(path);
-                    else if (SkipFiles.Contains(Path.GetFileName(path))) skippedFiles.Add(Path.GetRelativePath(sourceDir, path));
-                    else files.Add(new FileInfo(path));
-                }
-            }
-
-            if (files.Count == 0) throw new IOException("The world contains no files to back up.");
-            long totalBytes = files.Sum(f => f.Length);
-            long copiedBytes = 0;
-            using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
-            foreach (var file in files)
-            {
-                using var input = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read);
-                using var entry = archive.CreateEntry(Path.GetRelativePath(sourceDir, file.FullName), CompressionLevel.Fastest).Open();
-                input.CopyTo(entry);
-                copiedBytes += input.Length;
-                if (totalBytes > 0) progress?.Report(copiedBytes * 100.0 / totalBytes);
-            }
-        }
-
         public async Task RestoreBackupAsync(
             ServerInstance instance,
             string backupZipPath,
@@ -469,6 +425,8 @@ namespace PocketMC.Infrastructure.Services
             IProgress<double>? progress = null)
         {
             using var operation = await _coordinator.AcquireAsync(instance.Path, requiresStopped: true);
+            if (_processRunner.TryGetRunningInfo(instance.Slug, out _, out var state) || state is "Starting" or "Stopping")
+                throw new InvalidOperationException("Stop the server before restoring worlds.");
             string worldDir = ResolveWorldDirectory(instance);
 
             if (string.IsNullOrWhiteSpace(backupZipPath) || !File.Exists(backupZipPath))
@@ -480,7 +438,7 @@ namespace PocketMC.Infrastructure.Services
             try
             {
                 using var archive = ZipFile.OpenRead(backupZipPath);
-                _ = archive.Entries.Count;
+                LocalWorldArchive.CheckZip(archive);
             }
             catch (Exception ex)
             {
@@ -518,89 +476,15 @@ namespace PocketMC.Infrastructure.Services
                 throw new InvalidDataException($"Failed to extract backup ZIP: {ex.Message}", ex);
             }
 
-            onProgress?.Invoke("Validating world structure...");
-            if (!HasLevelDat(stageDir) && instance.EngineType != EngineType.PocketMine)
-            {
-                await TryCleanDirectoryAsync(stageDir, "restore staging directory");
-                throw new InvalidDataException("Could not find level.dat in the backup. This doesn't appear to be a valid Minecraft world backup.");
-            }
-
-            var backupWorldDir = Path.Combine(instance.Path, $".restore-backup-{DateTime.Now:yyyyMMddHHmmss}");
-            if (Directory.Exists(backupWorldDir))
-            {
-                await TryCleanDirectoryAsync(backupWorldDir, "pre-existing restore backup directory");
-            }
-
-            bool oldWorldExisted = Directory.Exists(worldDir);
-            if (oldWorldExisted)
-            {
-                onProgress?.Invoke("Backing up current world...");
-                try
-                {
-                    Directory.Move(worldDir, backupWorldDir);
-                }
-                catch (Exception ex)
-                {
-                    await TryCleanDirectoryAsync(stageDir, "restore staging directory");
-                    throw new IOException($"Failed to backup current world: {ex.Message}", ex);
-                }
-            }
-
-            onProgress?.Invoke("Applying restored world...");
             try
             {
-                Directory.Move(stageDir, worldDir);
+                onProgress?.Invoke("Validating world structure...");
+                var replacements = LocalWorldArchive.Replacements(instance, worldDir, stageDir);
+                onProgress?.Invoke("Applying restored worlds...");
+                InstanceFileTransaction.Commit(instance.Path, replacements);
             }
-            catch (Exception ex)
-            {
-                onProgress?.Invoke("Restore failed, rolling back to original world...");
-                if (oldWorldExisted && Directory.Exists(backupWorldDir))
-                {
-                    try
-                    {
-                        if (Directory.Exists(worldDir))
-                        {
-                            await TryCleanDirectoryAsync(worldDir, "failed restore world directory");
-                        }
-                        Directory.Move(backupWorldDir, worldDir);
-                    }
-                    catch (Exception rollbackEx)
-                    {
-                        _logger.LogCritical(rollbackEx, "CRITICAL: Failed to roll back original world after restore failure.");
-                    }
-                }
-                await TryCleanDirectoryAsync(stageDir, "restore staging directory");
-                throw new IOException($"Failed to move restored world into place: {ex.Message}", ex);
-            }
-
-            if (oldWorldExisted && Directory.Exists(backupWorldDir))
-            {
-                onProgress?.Invoke("Cleaning up backup...");
-                try
-                {
-                    await FileUtils.CleanDirectoryAsync(backupWorldDir);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to clean up backup world directory at {BackupWorldDir}", backupWorldDir);
-                }
-            }
-
-            onProgress?.Invoke("World restored successfully!");
-        }
-
-        private bool HasLevelDat(string dir)
-        {
-            if (File.Exists(Path.Combine(dir, "level.dat")) || File.Exists(Path.Combine(dir, "level.dat_old")))
-                return true;
-
-            foreach (var subDir in Directory.GetDirectories(dir))
-            {
-                if (HasLevelDat(subDir))
-                    return true;
-            }
-
-            return false;
+            finally { await TryCleanDirectoryAsync(stageDir, "restore staging directory"); }
+            onProgress?.Invoke("Worlds restored successfully!");
         }
 
         private void PruneOldBackups(string backupDirectory, ServerInstance instance)

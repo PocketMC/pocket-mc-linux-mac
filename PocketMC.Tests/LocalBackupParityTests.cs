@@ -38,8 +38,8 @@ public sealed class LocalBackupParityTests : IDisposable
         var path = Path.Combine(BackupDir, saved.FileName);
         using (var zip = ZipFile.OpenRead(path))
         {
-            Assert.NotNull(zip.GetEntry("level.dat"));
-            Assert.Null(zip.GetEntry("session.lock"));
+            Assert.NotNull(zip.GetEntry("demo/level.dat"));
+            Assert.Null(zip.GetEntry("demo/session.lock"));
         }
         _runner.State = "Stopped";
         File.WriteAllText(Path.Combine(_root, "demo", "level.dat"), "changed");
@@ -110,6 +110,63 @@ public sealed class LocalBackupParityTests : IDisposable
         Assert.Equal(3, Directory.EnumerateFiles(BackupDir, "*.zip").Count());
         Assert.True(File.Exists(Path.Combine(BackupDir, manual.FileName)));
         Assert.Equal("other instance", File.ReadAllText(unowned));
+    }
+
+    [Fact]
+    public async Task RestoresAllJavaWorldsButPreservesUnrelatedFiles()
+    {
+        _runner.State = "Stopped";
+        foreach (string relative in new[] { "demo_nether/DIM-1/region", "demo_the_end/DIM1/region", "arena/level.dat", "config/settings.yml" })
+        {
+            string file = Path.Combine(_root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, relative);
+        }
+        var saved = await _service.CreateBackupAsync(_instance, BackupTrigger.Manual);
+        var zipPath = Path.Combine(BackupDir, saved.FileName);
+        using (var zip = ZipFile.OpenRead(zipPath))
+        {
+            Assert.NotNull(zip.GetEntry(".pocketmc-worlds.json"));
+            Assert.NotNull(zip.GetEntry("demo_nether/DIM-1/region"));
+            Assert.NotNull(zip.GetEntry("arena/level.dat"));
+            Assert.Null(zip.GetEntry("config/settings.yml"));
+        }
+        Directory.Delete(Path.Combine(_root, "demo_nether"), true);
+        File.WriteAllText(Path.Combine(_root, "arena", "level.dat"), "changed");
+        await _service.RestoreBackupAsync(_instance, zipPath);
+        Assert.Equal("demo_nether/DIM-1/region", File.ReadAllText(Path.Combine(_root, "demo_nether", "DIM-1", "region")));
+        Assert.Equal("arena/level.dat", File.ReadAllText(Path.Combine(_root, "arena", "level.dat")));
+        Assert.Equal("config/settings.yml", File.ReadAllText(Path.Combine(_root, "config", "settings.yml")));
+    }
+
+    [Theory]
+    [InlineData("level.dat")]
+    [InlineData("Old World/level.dat")]
+    public async Task LegacyBackupsRestoreToCurrentConfiguredWorld(string entry)
+    {
+        _runner.State = "Stopped";
+        var path = Path.Combine(_root, "legacy.zip");
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        using (var output = new StreamWriter(archive.CreateEntry(entry).Open())) output.Write("legacy");
+        await _service.RestoreBackupAsync(_instance, path);
+        Assert.Equal("legacy", File.ReadAllText(Path.Combine(_root, "demo", "level.dat")));
+    }
+
+    [Fact]
+    public async Task InvalidMultiworldManifestNeverPromotesValidFirstWorld()
+    {
+        _runner.State = "Stopped";
+        string path = Path.Combine(_root, "incomplete.zip");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            using (var manifest = new StreamWriter(zip.CreateEntry(".pocketmc-worlds.json").Open()))
+                manifest.Write("[\"demo\",\"missingworld\"]");
+            using var file = new StreamWriter(zip.CreateEntry("demo/level.dat").Open());
+            file.Write("replacement");
+        }
+        await Assert.ThrowsAsync<InvalidDataException>(() => _service.RestoreBackupAsync(_instance, path));
+        Assert.Equal("original", File.ReadAllText(Path.Combine(_root, "demo", "level.dat")));
+        Assert.Empty(Directory.GetDirectories(_root, ".restore-stage-*"));
     }
 
     private sealed class Runner(FakeConsoleLogService logs) : IProcessRunner
