@@ -119,6 +119,35 @@ try
     PumpUntil(() => window.GetVisualDescendants().OfType<DashboardView>().Any() && VisibleText(LocalizationService.T("Instances")));
     Check(VisibleText(LocalizationService.T("Stopped")), "status display translated without changing the server state");
     SaveFrame("dashboard-zh-CN.png");
+    // Do not read any real user's desktop picture during this renderer test.
+    var wallpaper = Path.Combine(temporary.FullName, "fixture-wallpaper.png");
+    void WriteWallpaper(SkiaSharp.SKColor color)
+    {
+        using var bitmap = new SkiaSharp.SKBitmap(80, 60);
+        bitmap.Erase(color);
+        using var image = SkiaSharp.SKImage.FromBitmap(bitmap);
+        using var png = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        using var output = File.Create(wallpaper);
+        png.SaveTo(output);
+    }
+    var layer = window.FindControl<Image>("WallpaperBlurLayer")!;
+    WriteWallpaper(SkiaSharp.SKColors.Firebrick);
+    settings.Settings.CustomBackgroundImagePath = wallpaper;
+    settings.Settings.WindowBackdrop = "Blurred Wallpaper";
+    shell.RequestBackdropRefresh();
+    PumpUntil(() => shell.IsWallpaperActive && layer.IsVisible && layer.Source != null);
+    var firstImage = layer.Source;
+    WriteWallpaper(SkiaSharp.SKColors.Navy);
+    File.SetLastWriteTimeUtc(wallpaper, DateTime.UtcNow.AddMinutes(-3));
+    shell.RequestBackdropRefresh();
+    PumpUntil(() => layer.Source != null && !ReferenceEquals(firstImage, layer.Source));
+    SaveFrame("wallpaper-local-fixture.png");
+    // Even a refresh raced by disabling the backdrop must leave no old image attached.
+    shell.RequestBackdropRefresh();
+    settings.Settings.WindowBackdrop = "None";
+    shell.RequestBackdropRefresh();
+    PumpUntil(() => !shell.IsWallpaperActive && !layer.IsVisible && layer.Source == null);
+    Check(true, "real window reloads a replaced local wallpaper and detaches it when disabled");
     if (matrix) UiRoutes.Run(window, dashboard, shell, settings, themes, screenshotDir, host.Services);
     var viewport = window.ClientSize;
     window.Close();
