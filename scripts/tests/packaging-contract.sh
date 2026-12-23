@@ -29,6 +29,21 @@ if command -v dpkg-deb >/dev/null; then
     [[ $target == /usr/lib/pocketmc/PocketMC.App ]]
     [[ $("$dest$target") == POCKETMC_FIXTURE ]]
   done
+  # Synthetic packages validate inventory and archive layout, not actual macOS binaries.
+  if command -v zip >/dev/null && command -v unzip >/dev/null; then
+    mkdir -p PocketMC.app/Contents/MacOS
+    cp "$pub/PocketMC.App" PocketMC.app/Contents/MacOS/PocketMC.App
+    for cpu in x64 arm64; do
+      tar -czf "PocketMC-linux-$cpu.tar.gz" -C "$pub" .
+      zip -q -r "PocketMC-osx-$cpu.zip" PocketMC.app
+      printf '%s\n' 'DMG layout placeholder; verified natively in build-dmg.sh' > "PocketMC-osx-$cpu.dmg"
+    done
+    bash scripts/check-release-artifacts.sh 1.0.0 "$tmp"
+    mv pocketmc_1.0.0_arm64.deb arm64.saved
+    if bash scripts/check-release-artifacts.sh 1.0.0 "$tmp"; then echo 'accepted missing arm64 Debian artifact' >&2; exit 1; fi
+    cp pocketmc_1.0.0_amd64.deb pocketmc_1.0.0_arm64.deb
+    if bash scripts/check-release-artifacts.sh 1.0.0 "$tmp"; then echo 'accepted mislabeled arm64 Debian artifact' >&2; exit 1; fi
+  fi
   if bash scripts/build-deb.sh linux-other 1.0.0 "$pub"; then echo 'invalid RID accepted' >&2; exit 1; fi
 else
   echo 'SKIP: Debian package layout requires dpkg-deb.'

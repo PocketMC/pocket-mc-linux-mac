@@ -96,13 +96,14 @@ Or from a local clone:
 Prebuilt installers and standalone archives are available on [GitHub Releases](https://github.com/PocketMC/pocket-mc-linux-mac/releases):
 
 - **macOS Disk Image (`.dmg` Drag-and-Drop)**:
-  - Apple Silicon (M1-M4): `PocketMC-osx-arm64.dmg`
+  - Apple Silicon (arm64): `PocketMC-osx-arm64.dmg`
   - Intel Macs: `PocketMC-osx-x64.dmg`
   Open the downloaded `.dmg` and drag `PocketMC.app` into your `Applications` folder.
 
   The development bundle is ad-hoc signed, not Developer ID notarized. Keep your Mac's security checks enabled. If your policy requires notarized software, use a trusted source build or wait for a notarized release.
 
-- **Linux Archive (`.tar.gz`)**:
+- **Linux (Debian or Ubuntu):** Check your architecture with `dpkg --print-architecture`, then download that release's `pocketmc_<version>_amd64.deb` or `pocketmc_<version>_arm64.deb`. From the download directory, run `sudo apt install ./<downloaded-file>.deb` using the actual filename, then open PocketMC from your apps menu.
+- **Linux Archive (`.tar.gz`)**: Use `PocketMC-linux-x64.tar.gz` for `uname -m` = `x86_64`, or `PocketMC-linux-arm64.tar.gz` for `aarch64`. For example, on x64:
   ```bash
   mkdir -p PocketMC-linux
   tar -xzf PocketMC-linux-x64.tar.gz -C PocketMC-linux
@@ -111,9 +112,11 @@ Prebuilt installers and standalone archives are available on [GitHub Releases](h
   ```
 
 - **macOS Archive (`.zip`)**:
-  - Apple Silicon (M1-M4): `PocketMC-osx-arm64.zip`
+  - Apple Silicon (arm64): `PocketMC-osx-arm64.zip`
   - Intel Macs: `PocketMC-osx-x64.zip`
   Newly built ZIPs contain `PocketMC.app`. Older ZIPs including v1.0.4.0 contain a flat publish directory; use the matching DMG for those versions.
+
+See [desktop updates](docs/desktop-updates.md) for how each install type updates and [platform acceptance checks](docs/port-acceptance.md) for what has actually been tested.
 
 ---
 
