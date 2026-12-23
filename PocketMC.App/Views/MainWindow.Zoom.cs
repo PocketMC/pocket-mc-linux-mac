@@ -29,9 +29,10 @@ public partial class MainWindow
     private void UpdateClientViewport(Size actual)
     {
         if (ZoomBody == null || actual.Width <= 0 || actual.Height <= 0) return;
-        // Retain a navigable panel and one usable server card at large zoom. An outer
+        // Keep the same minimum logical canvas as the unzoomed desktop, so nested
+        // configuration columns do not collapse into each other at large zoom. An outer
         // scroll bar exposes the remaining area; page-level scrolling still works.
-        ZoomBody.Width = Math.Max(760, Math.Floor(actual.Width / _clientZoom));
-        ZoomBody.Height = Math.Max(510, Math.Floor(actual.Height / _clientZoom));
+        ZoomBody.Width = Math.Max(1024, Math.Floor(actual.Width / _clientZoom));
+        ZoomBody.Height = Math.Max(680, Math.Floor(actual.Height / _clientZoom));
     }
 }

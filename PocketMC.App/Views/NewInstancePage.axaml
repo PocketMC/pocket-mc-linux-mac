@@ -8,42 +8,44 @@
 
   <Grid RowDefinitions="Auto, *, Auto">
 
-    <!-- Top Header & 1-Click Presets Bar -->
-    <Border Grid.Row="0" Padding="28,20,28,14" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-        <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <Button Command="{Binding CancelCommand}" Classes="secondary" Padding="10,7" ToolTip.Tip="{loc:Tr 'Back (Esc)'}">
-            <lucide:LucideIcon Kind="ArrowLeft" Size="16"/>
-          </Button>
-          <StackPanel>
-            <TextBlock Text="{loc:Tr 'Create a New Instance'}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-            <TextBlock Text="{loc:Tr 'Choose a 1-click template preset or configure server software, ports, and world settings.'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-          </StackPanel>
+    <!-- Keep a readable heading; the shortcuts and presets scroll with the form on narrow displays. -->
+    <Border Grid.Row="0" Padding="28,14" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*">
+        <Button Command="{Binding CancelCommand}" Classes="secondary" Padding="10,7" Margin="0,0,12,0"
+                AutomationProperties.Name="{loc:Tr 'Back'}" ToolTip.Tip="{loc:Tr 'Back (Esc)'}">
+          <lucide:LucideIcon Kind="ArrowLeft" Size="16"/>
+        </Button>
+        <StackPanel Grid.Column="1">
+          <TextBlock Text="{loc:Tr 'Create a New Instance'}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+          <TextBlock Text="{loc:Tr 'Choose a 1-click template preset or configure server software, ports, and world settings.'}"
+                     TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
         </StackPanel>
-
-        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Command="{Binding BrowseModpacksCommand}" Classes="secondary" Padding="12,7">
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="28,14,28,20" Spacing="12">
+        <WrapPanel>
+          <Button Command="{Binding BrowseModpacksCommand}" Classes="secondary" Padding="12,7" Margin="0,0,8,6">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <lucide:LucideIcon Kind="Globe" Size="14"/>
               <TextBlock Text="{loc:Tr 'Browse Modpacks'}"/>
             </StackPanel>
           </Button>
-          <Button Command="{Binding ImportModpackCommand}" Classes="secondary" Padding="12,7">
+          <Button Command="{Binding ImportModpackCommand}" Classes="secondary" Padding="12,7" Margin="0,0,8,6">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <lucide:LucideIcon Kind="PackagePlus" Size="14"/>
               <TextBlock Text="{loc:Tr 'Import Modpack (.mrpack / .zip)'}"/>
             </StackPanel>
           </Button>
-          <Button Command="{Binding ImportInstanceCommand}" Classes="secondary" Padding="12,7">
+          <Button Command="{Binding ImportInstanceCommand}" Classes="secondary" Padding="12,7" Margin="0,0,8,6">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <lucide:LucideIcon Kind="ArchiveRestore" Size="14"/>
               <TextBlock Text="{loc:Tr 'Import Archive'}"/>
             </StackPanel>
           </Button>
-        </StackPanel>
-
+        </WrapPanel>
         <!-- Presets Wrap Bar -->
-        <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
+        <WrapPanel Margin="0">
           <TextBlock Text="{loc:Tr '1-Click Presets:'}" FontSize="12" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,6"/>
           <Button Command="{Binding ApplyPresetVanillaJavaCommand}" Content="{loc:Tr 'Vanilla Java'}" Classes="secondary" Padding="10,5" Margin="0,0,6,6"/>
@@ -52,12 +54,6 @@
           <Button Command="{Binding ApplyPresetPumpkinCommand}" Content="{loc:Tr 'Pumpkin (Fast Native)'}" Classes="secondary" Padding="10,5" Margin="0,0,6,6"/>
           <Button Command="{Binding ApplyPresetPocketMineCommand}" Content="PocketMine PHP" Classes="secondary" Padding="10,5" Margin="0,0,6,6"/>
         </WrapPanel>
-      </Grid>
-    </Border>
-
-    <!-- Scrollable Form Columns -->
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-      <StackPanel Margin="28,20,28,20" Spacing="16">
 
         <TextBlock IsVisible="{Binding !IsOfficialBedrockSupported}"
                    Text="{loc:Tr 'Official Bedrock Dedicated Server runs on Linux x64 only. Use PocketMine or Pumpkin on this host.'}"
@@ -227,23 +223,17 @@
             Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
             BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="*, Auto">
-        <StackPanel Grid.Column="0" Spacing="6" VerticalAlignment="Center" Margin="0,0,20,0">
-          <CheckBox IsChecked="{Binding AcceptEula, Mode=TwoWay}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="{loc:Tr 'I accept the Minecraft End User License Agreement (EULA)'}" FontSize="13" FontWeight="SemiBold"
-                         Foreground="{DynamicResource TextPrimaryBrush}"/>
-              <Button Command="{Binding OpenEulaLinkCommand}" Classes="subtle" Padding="4,0" Content="{loc:Tr 'View EULA'}" FontSize="12"/>
-            </StackPanel>
-          </CheckBox>
-
-          <StackPanel Spacing="4" IsVisible="{Binding IsCreating}">
-            <TextBlock Text="{Binding ProgressText}" FontSize="11" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
-            <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="5" CornerRadius="3"/>
-          </StackPanel>
+      <StackPanel Spacing="6">
+        <WrapPanel>
+          <CheckBox IsChecked="{Binding AcceptEula, Mode=TwoWay}" Margin="0,0,8,0"
+                    Content="{loc:Tr 'I accept the Minecraft End User License Agreement (EULA)'}"/>
+          <Button Command="{Binding OpenEulaLinkCommand}" Classes="subtle" Padding="6,3" Content="{loc:Tr 'View EULA'}" FontSize="12"/>
+        </WrapPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding IsCreating}">
+          <TextBlock Text="{Binding ProgressText}" FontSize="11" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+          <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="5" CornerRadius="3"/>
         </StackPanel>
-
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <WrapPanel HorizontalAlignment="Right">
           <Button Command="{Binding CancelCommand}" Content="{loc:Tr 'Cancel'}" Classes="secondary" Padding="16,8"/>
           <Button Command="{Binding CreateInstanceCommand}" Classes="primary" Padding="18,8">
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -251,8 +241,8 @@
               <TextBlock Text="{loc:Tr 'Create and Download'}"/>
             </StackPanel>
           </Button>
-        </StackPanel>
-      </Grid>
+        </WrapPanel>
+      </StackPanel>
     </Border>
   </Grid>
 </UserControl>
