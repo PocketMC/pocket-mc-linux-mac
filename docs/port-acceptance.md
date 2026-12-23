@@ -67,3 +67,14 @@ plist. That number only describes what the build linked against; it is not a
 claim that the app was tested there or that its .NET runtime is still serviced.
 Record tested hardware and OS versions separately. See the
 [.NET 8 supported OS history](https://github.com/dotnet/core/blob/main/release-notes/8.0/supported-os.md).
+
+
+macOS version metadata: the displayed bundle version uses three numeric parts;
+the full PocketMC tag (including the fourth maintenance component, if present)
+is retained as `PocketMCReleaseVersion`. The distinct Apple build number comes
+from the release workflow run number. For an offline release set
+`POCKETMC_MACOS_BUILD_NUMBER` to the same increasing positive sequence on Intel
+and Apple Silicon and compare against the last shipped bundle before signing.
+If moving workflows/signing systems, preserve the sequence, not merely the tag.
+See Apple's [marketing version](https://developer.apple.com/help/glossary/version-number/)
+and [build version](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion).

@@ -20,6 +20,11 @@ lipo -verify_arch "$cpu" "$PUBLISH_DIR/PocketMC.App"
 # does not make older macOS versions maintained or tested.
 min_macos=$(python3 "$(dirname "$0")/macos-minimum-version.py" "$cpu" "$PUBLISH_DIR")
 echo "Native Mach-O deployment floor ($cpu): macOS $min_macos"
+# Apple ignores a fourth CFBundleVersion field; do not collapse .0/.1/.2 revisions.
+# CI supplies one monotonic run number shared by Intel and arm64. An offline
+# release build must be given an explicit sequence; never guess from its clock.
+bundle_meta=$(bash "$(dirname "$0")/macos-bundle-version.sh" "$VERSION" "${POCKETMC_MACOS_BUILD_NUMBER:-${GITHUB_RUN_NUMBER:-}}")
+bundle_short=${bundle_meta%$'\n'*}; bundle_version=${bundle_meta##*$'\n'}
 
 TMP_BUILD_DIR=$(mktemp -d /tmp/pocketmc-dmg.XXXXXX)
 trap 'rm -rf "${TMP_BUILD_DIR}"' EXIT
@@ -55,8 +60,10 @@ cat <<EOF > "${APP_DIR}/Contents/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>${VERSION}</string>
+    <string>${bundle_short}</string>
     <key>CFBundleVersion</key>
+    <string>${bundle_version}</string>
+    <key>PocketMCReleaseVersion</key>
     <string>${VERSION}</string>
     <key>LSMinimumSystemVersion</key>
     <string>${min_macos}</string>

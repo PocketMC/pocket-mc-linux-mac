@@ -12,6 +12,10 @@ mkdir "$pub"
 printf '%s\n' '#!/bin/sh' 'echo POCKETMC_FIXTURE' > "$pub/PocketMC.App"
 chmod +x "$pub/PocketMC.App"
 for script in scripts/build-dmg.sh scripts/build-deb.sh "$repo/install.sh" "$repo/uninstall.sh"; do bash -n "$script"; done
+# Offline platform-independent Apple metadata contract. Native signing is tested separately.
+[[ $(bash scripts/macos-bundle-version.sh 1.0.4.0 123) == $'1.0.4\n2.1.23' ]]
+[[ $(bash scripts/macos-bundle-version.sh 1.0.4.1 124) == $'1.0.4\n2.1.24' ]]
+if bash scripts/macos-bundle-version.sh 1.0.4.0 missing >/dev/null 2>&1; then echo 'invalid build sequence accepted' >&2; exit 1; fi
 # Debian menu command must actually exist in the payload. No root install.
 if command -v dpkg-deb >/dev/null; then
   for spec in linux-x64:amd64 linux-arm64:arm64; do
@@ -51,9 +55,13 @@ fi
 # No shell-script fixture can establish Gatekeeper or native CPU compatibility.
 if [[ $(uname -s) == Darwin && -n "${MAC_PUBLISH_DIR:-}" ]]; then
   cpu=$(uname -m); rid=osx-arm64; [[ $cpu != x86_64 ]] || rid=osx-x64
-  bash scripts/build-dmg.sh "$rid" 1.0.0 "$MAC_PUBLISH_DIR"
+  POCKETMC_MACOS_BUILD_NUMBER=123 bash scripts/build-dmg.sh "$rid" 1.0.0.4 "$MAC_PUBLISH_DIR"
   ditto -x -k "PocketMC-$rid.zip" extracted
   unzip -Z1 "PocketMC-$rid.zip" | grep '^PocketMC.app/Contents/MacOS/PocketMC.App$' >/dev/null
+  plist=extracted/PocketMC.app/Contents/Info.plist
+  [[ $(plutil -extract CFBundleShortVersionString raw -o - "$plist") == 1.0.0 ]]
+  [[ $(plutil -extract CFBundleVersion raw -o - "$plist") == 2.1.23 ]]
+  [[ $(plutil -extract PocketMCReleaseVersion raw -o - "$plist") == 1.0.0.4 ]]
   codesign --verify --deep --strict extracted/PocketMC.app
 else
   echo 'SKIP: Native macOS bundle needs macOS + real MAC_PUBLISH_DIR.'
