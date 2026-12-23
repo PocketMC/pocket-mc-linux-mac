@@ -22,6 +22,9 @@ internal static class UiRoutes
     public static void Run(MainWindow window, DashboardViewModel dash, MainWindowViewModel shell, ISettingsService settings,
         ThemeManager theme, string? dir, IServiceProvider services)
     {
+        var only=Environment.GetEnvironmentVariable("POCKETMC_UI_CASE");
+        if(only!=null && !new[]{"Light-100","Light-150","Light-200","Dark-100","Dark-150","Dark-200"}.Contains(only))
+            throw new ArgumentException("Unknown POCKETMC_UI_CASE (example: Light-150).");
         if (dir != null) { dir = Path.Combine(dir, "matrix"); Directory.CreateDirectory(dir); }
         var results = new List<Observation>();
         var card = dash.ListVm.Instances.First(c => c.Name == "SMP with friends");
@@ -33,6 +36,7 @@ internal static class UiRoutes
         foreach (var appearance in new[] { ThemeMode.Light, ThemeMode.Dark })
         foreach (var scale in new[] { 100, 150, 200 })
         {
+            if (only != null && only != $"{appearance}-{scale}") continue;
             theme.ApplyTheme(appearance);
             settings.Settings.UiScaling = scale; shell.RefreshUiScaling();
             CheckRoute<DashboardView>("dashboard", () => shell.NavigateDashboardCommand.Execute(null),
@@ -92,7 +96,7 @@ internal static class UiRoutes
                 Console.WriteLine($"UI {appearance} {scale}% {route}: anchor={(point!=null?"yes":"NO")}; {all.Count} realized, unreached: {string.Join(", ",missed)}");
             }
         }
-        if(dir!=null) File.WriteAllText(Path.Combine(dir,"reachability.json"),JsonSerializer.Serialize(results,new JsonSerializerOptions{WriteIndented=true}));
+        if(dir!=null) File.WriteAllText(Path.Combine(dir,only==null?"reachability.json":$"reachability-{only}.json"),JsonSerializer.Serialize(results,new JsonSerializerOptions{WriteIndented=true}));
         if(results.Any(r=>!r.Hit))throw new InvalidOperationException("One or more route anchors could not be reached. See matrix report.");
         Console.WriteLine($"PASS {results.Count} route/theme/zoom cases: primary controls reachable by pointer after scrolling. Other controls are reported separately.");
     }
