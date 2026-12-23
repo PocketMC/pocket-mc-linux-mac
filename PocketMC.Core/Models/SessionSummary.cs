@@ -11,6 +11,8 @@ namespace PocketMC.Core.Models
         public TimeSpan Duration { get; set; }
         public string Content { get; set; } = string.Empty;
         public string AiProvider { get; set; } = string.Empty;
+        // Absent on older profiles: still viewable; not mistaken for the current log.
+        public string? InputFingerprint { get; set; }
         public DateTime GeneratedAt { get; set; } = DateTime.UtcNow;
     }
 }
