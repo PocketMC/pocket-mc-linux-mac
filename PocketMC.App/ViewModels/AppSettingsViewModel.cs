@@ -496,35 +496,22 @@ public partial class AppSettingsViewModel : ObservableObject
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd($"PocketMC.App/{AppConfig.AppVersion}");
-            string apiUrl = "https://api.github.com/repos/PocketMC/pocket-mc-linux-mac/releases";
-            string json = await http.GetStringAsync(apiUrl);
-            using var doc = JsonDocument.Parse(json);
-
-            foreach (var rel in doc.RootElement.EnumerateArray())
-            {
-                bool isPrerelease = rel.TryGetProperty("prerelease", out var pre) && pre.GetBoolean();
-                if (string.Equals(UpdateChannel, "Stable", StringComparison.OrdinalIgnoreCase) && isPrerelease)
-                {
-                    continue;
-                }
-
-                string? tag = rel.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() : null;
-                if (!string.IsNullOrWhiteSpace(tag))
-                {
-                    UpdateCheckStatus = string.Equals(tag.TrimStart('v'), AppConfig.AppVersion.TrimStart('v'), StringComparison.OrdinalIgnoreCase)
-                        ? $"You are up to date ({AppConfig.AppVersion})."
-                        : $"Update available: {tag} (Visit Releases to upgrade)";
-                    return;
-                }
-            }
-
-            UpdateCheckStatus = $"No newer releases on {UpdateChannel} channel.";
+            var checker = new PocketMC.Infrastructure.Services.UpdateService(AppConfig.AppVersion, http);
+            var result = await checker.CheckForUpdatesAsync(!string.Equals(UpdateChannel, "Stable", StringComparison.OrdinalIgnoreCase));
+            UpdateCheckStatus = result.IsUpdateAvailable ? $"Update available: {result.LatestVersionTag}. Open Releases to download."
+                : $"No newer release on the {UpdateChannel} channel ({AppConfig.AppVersion}).";
         }
         catch (Exception ex)
         {
             UpdateCheckStatus = $"Update check failed: {ex.Message}";
         }
+    }
+
+    [RelayCommand]
+    private void OpenDesktopReleases()
+    {
+        try { Process.Start(new ProcessStartInfo(PocketMC.Infrastructure.Services.UpdateService.ReleasesPage) { UseShellExecute = true }); }
+        catch { UpdateCheckStatus = "Open https://github.com/PocketMC/pocket-mc-linux-mac/releases in your browser."; }
     }
 
     [RelayCommand]

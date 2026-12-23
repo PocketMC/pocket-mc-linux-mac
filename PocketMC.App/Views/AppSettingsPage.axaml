@@ -438,6 +438,7 @@
             </Grid>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <Button Content="Check for Updates" Classes="secondary" Command="{Binding CheckForUpdatesCommand}"/>
+              <Button Content="Open Releases" Classes="secondary" Command="{Binding OpenDesktopReleasesCommand}"/>
               <TextBlock Text="{Binding UpdateCheckStatus}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
             </StackPanel>
           </StackPanel>
