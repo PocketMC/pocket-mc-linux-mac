@@ -1,33 +1,34 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels.Settings"
              xmlns:svc="using:PocketMC.Infrastructure.Services"
              x:Class="PocketMC.App.Views.JavaDataPacksPanel"
              x:DataType="vm:SettingsAddonsVM">
   <StackPanel Spacing="8" IsVisible="{Binding SupportsJavaDataPacks}">
-    <TextBlock Text="Java data packs" FontWeight="SemiBold" FontSize="16"/>
-    <TextBlock Text="Install a ZIP into this world or enable and disable existing packs. Stop the server before changing packs." TextWrapping="Wrap"/>
-    <TextBox Watermark="Find a data pack" Text="{Binding JavaPackFilter}"/>
+    <TextBlock Text="{loc:Tr 'Java data packs'}" FontWeight="SemiBold" FontSize="16"/>
+    <TextBlock Text="{loc:Tr 'Install a ZIP into this world or enable and disable existing packs. Stop the server before changing packs.'}" TextWrapping="Wrap"/>
+    <TextBox Watermark="{loc:Tr 'Find a data pack'}" Text="{Binding JavaPackFilter}"/>
     <ListBox ItemsSource="{Binding JavaDataPacks}" SelectedItem="{Binding SelectedJavaDataPack}" MaxHeight="240">
       <ListBox.ItemTemplate><DataTemplate x:DataType="svc:JavaDataPack">
         <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="{Binding Name}"/><TextBlock Text="{Binding State}" Opacity="0.65"/></StackPanel>
       </DataTemplate></ListBox.ItemTemplate>
     </ListBox>
     <WrapPanel>
-      <Button Content="Browse marketplace" Command="{Binding BrowseJavaDataPacksCommand}" Margin="0,0,8,0"/>
-      <Button Content="Update all tracked" Command="{Binding UpdateAllJavaPacksCommand}" Margin="0,0,8,0"/>
-      <Button Content="Import ZIPs" Classes="primary" Command="{Binding ImportJavaDataPackCommand}" Margin="0,0,8,0"/>
+      <Button Content="{loc:Tr 'Browse marketplace'}" Command="{Binding BrowseJavaDataPacksCommand}" Margin="0,0,8,0"/>
+      <Button Content="{loc:Tr 'Update all tracked'}" Command="{Binding UpdateAllJavaPacksCommand}" Margin="0,0,8,0"/>
+      <Button Content="{loc:Tr 'Import ZIPs'}" Classes="primary" Command="{Binding ImportJavaDataPackCommand}" Margin="0,0,8,0"/>
       <Button Content="{Binding SelectedJavaDataPack.ToggleText, TargetNullValue=Enable/disable}" Classes="secondary" Command="{Binding ToggleJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
-      <Button Content="Check for updates" Classes="secondary" Command="{Binding CheckJavaDataPackUpdateCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
-      <Button Content="Remove" Classes="secondary" Command="{Binding RemoveJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+      <Button Content="{loc:Tr 'Check for updates'}" Classes="secondary" Command="{Binding CheckJavaDataPackUpdateCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
+      <Button Content="{loc:Tr 'Remove'}" Classes="secondary" Command="{Binding RemoveJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}"/>
     </WrapPanel>
-    <Button Content="Choose a client resource pack…" Classes="secondary" Command="{Binding BrowseJavaResourcePacksCommand}"/>
+    <Button Content="{loc:Tr 'Choose a client resource pack…'}" Classes="secondary" Command="{Binding BrowseJavaResourcePacksCommand}"/>
     <TextBlock Text="{Binding ResourceProfile.DisplayName, TargetNullValue='No configured client resource pack'}"/>
-    <WrapPanel><Button Content="Identify local ZIP" Command="{Binding IdentifyLocalClientPackCommand}" Margin="0,0,8,0"/>
-      <Button Content="Enable / disable" Command="{Binding ToggleClientPackCommand}" IsEnabled="{Binding ResourceProfile, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
-      <Button Content="Check for update" Command="{Binding CheckClientPackCommand}" IsEnabled="{Binding ResourceProfile, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
-      <Button Content="Clear" Command="{Binding RemoveClientPackCommand}" IsEnabled="{Binding ResourceProfile, Converter={x:Static ObjectConverters.IsNotNull}}"/></WrapPanel>
-    <TextBlock Text="Resource packs change what players see. Review the URL and checksum in Advanced, then save." TextWrapping="Wrap"/>
+    <WrapPanel><Button Content="{loc:Tr 'Identify local ZIP'}" Command="{Binding IdentifyLocalClientPackCommand}" Margin="0,0,8,0"/>
+      <Button Content="{loc:Tr 'Enable / disable'}" Command="{Binding ToggleClientPackCommand}" IsEnabled="{Binding ResourceProfile, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
+      <Button Content="{loc:Tr 'Check for update'}" Command="{Binding CheckClientPackCommand}" IsEnabled="{Binding ResourceProfile, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
+      <Button Content="{loc:Tr 'Clear'}" Command="{Binding RemoveClientPackCommand}" IsEnabled="{Binding ResourceProfile, Converter={x:Static ObjectConverters.IsNotNull}}"/></WrapPanel>
+    <TextBlock Text="{loc:Tr 'Resource packs change what players see. Review the URL and checksum in Advanced, then save.'}" TextWrapping="Wrap"/>
     <TextBlock Text="{Binding JavaPackMessage}" TextWrapping="Wrap"/>
   </StackPanel>
 </UserControl>

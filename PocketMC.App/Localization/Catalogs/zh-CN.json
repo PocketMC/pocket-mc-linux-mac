@@ -2443,6 +2443,19 @@
     "Delete tunnel": "删除隧道",
     "What's New in PocketMC": "PocketMC 更新内容",
     "Highlights, features, and platform enhancements.": "新功能、亮点与平台改进。",
-    "System wallpaper (PocketMC image if unavailable)": "系统壁纸（不可用时使用 PocketMC 默认图片）"
+    "System wallpaper (PocketMC image if unavailable)": "系统壁纸（不可用时使用 PocketMC 默认图片）",
+    "Java data packs": "Java 版数据包",
+    "Install a ZIP into this world or enable and disable existing packs. Stop the server before changing packs.": "将 ZIP 包安装到此世界，或启用、禁用已有数据包。更改前请先停止服务器。",
+    "Find a data pack": "查找数据包",
+    "Browse marketplace": "浏览市场",
+    "Update all tracked": "更新所有已跟踪的数据包",
+    "Import ZIPs": "导入 ZIP 文件",
+    "Check for updates": "检查更新",
+    "Choose a client resource pack…": "选择客户端资源包…",
+    "Identify local ZIP": "识别本地 ZIP 文件",
+    "Enable / disable": "启用 / 禁用",
+    "Check for update": "检查更新",
+    "Resource packs change what players see. Review the URL and checksum in Advanced, then save.": "资源包会改变玩家看到的内容。请在高级设置中核对网址和校验值，然后保存。",
+    "No configured client resource pack": "未配置客户端资源包"
   }
 }
