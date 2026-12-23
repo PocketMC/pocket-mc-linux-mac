@@ -47,6 +47,29 @@ public sealed class LocalBackupParityTests : IDisposable
         Assert.Equal("original", File.ReadAllText(Path.Combine(_root, "demo", "level.dat")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BedrockPublicBackupCopiesInlineAndSplitFileListUsingConfirmedLengthsOrRefusesFailedResume(bool fail)
+    {
+        _instance.EngineType=EngineType.Bedrock;
+        string bd=Path.Combine(_root,"worlds","demo");Directory.CreateDirectory(Path.Combine(bd,"db"));
+        File.WriteAllText(Path.Combine(bd,"level.dat"),"level-tail");File.WriteAllText(Path.Combine(bd,"db","CURRENT"),"current-more");
+        if(fail) _runner.FailOn="save resume";
+        if (fail)
+        {
+            var failure=await Assert.ThrowsAsync<InvalidOperationException>(()=>_service.CreateBackupAsync(_instance,BackupTrigger.Manual));
+            Assert.Contains("resume",failure.Message);Assert.Empty(Directory.GetFiles(BackupDir,"*.zip"));
+            Assert.Empty(Directory.GetDirectories(_root,".backup-stage-*"));
+        } else {
+            var result=await _service.CreateBackupAsync(_instance,BackupTrigger.Manual);
+            var path=Path.Combine(BackupDir,result.FileName);
+            using(var zip=ZipFile.OpenRead(path)){Assert.Equal(5,zip.GetEntry("worlds/demo/level.dat")!.Length);Assert.Equal(7,zip.GetEntry("worlds/demo/db/CURRENT")!.Length);}
+            _runner.State="Stopped";await _service.RestoreBackupAsync(_instance,path);
+            Assert.Equal("current",File.ReadAllText(Path.Combine(bd,"db","CURRENT")));
+        }
+        Assert.Equal(new[]{"save hold","save query","save resume"},_runner.Commands);
+    }
     [Fact]
     public async Task FailedFlushResumesAndLeavesNoBackup()
     {
@@ -188,6 +211,10 @@ public sealed class LocalBackupParityTests : IDisposable
         {
             Commands.Add(command);
             if (FailOn == command) throw new IOException("command transport failed");
+            if(command=="save hold") return Task.CompletedTask;
+            if(command=="save query"){logs.WriteLog(instance.Slug,"[2026-12-23 INFO] [Server] Data saved. Files are now ready to be copied. worlds/demo/level.dat:5");
+                logs.WriteLog(instance.Slug,"[Server] db/CURRENT:7");return Task.CompletedTask;}
+            if(command=="save resume"){logs.WriteLog(instance.Slug,"[Server] Changes to the world are resumed.");return Task.CompletedTask;}
             var reply = command switch
             {
                 "save-off" when AlreadyOff => "Saving is already turned off",
