@@ -194,5 +194,3 @@ public sealed class ConsoleLogHistoryServiceTests
         }
     }
 }
-
-
