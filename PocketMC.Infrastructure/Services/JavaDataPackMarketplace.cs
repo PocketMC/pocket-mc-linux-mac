@@ -11,12 +11,10 @@ public sealed record ManagedDataPack(string Provider, string Project, string Ver
 // Do not silently install server plugins or external resource packs as data packs.
 public sealed class JavaDataPackMarketplace(HttpClient http)
 {
-    private const string Provenance = ".pocketmc-datapack-sources.json";
     public async Task<int> InstallAsync(ServerInstance instance, IAddonProvider provider, string projectId, CancellationToken ct = default,
         string? approvedVersion = null, Func<IReadOnlyList<PackCompanion>,Task<bool>>? approveCompanions = null)
     {
         string world = JavaDataPackLibrary.World(instance);
-        string worldRelative = Path.GetRelativePath(instance.Path, world);
         var graph = new Dictionary<string, MarketplaceVersion>(StringComparer.OrdinalIgnoreCase);
         var kinds = new Dictionary<string, PackComponent>(StringComparer.OrdinalIgnoreCase);
         var engine = new EngineCompatibility(instance.EngineType.ToString());
@@ -85,11 +83,8 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
         if (companions.Length>0 && (approveCompanions==null || !await approveCompanions(companions)))
             throw new OperationCanceledException("Companion components were not approved. Nothing changed.");
         using var operation = await new InstanceOperationCoordinator().AcquireAsync(instance.Path, true, ct);
-        string provenancePath = Path.Combine(world, Provenance);
-        if (new FileInfo(provenancePath).LinkTarget != null) throw new InvalidDataException("Linked pack registry.");
-        List<ManagedDataPack> known = File.Exists(provenancePath)
-            ? JsonSerializer.Deserialize<List<ManagedDataPack>>(await File.ReadAllTextAsync(provenancePath, ct)) ?? throw new InvalidDataException("Invalid data pack registry.")
-            : new();
+        var known=PackProvenance.Read(instance,world);
+        var changedRecords=new List<ManagedDataPack>();
         if (incompatible.Overlaps(graph.Keys) || known.Any(p => p.Provider == provider.Name && incompatible.Contains(p.Project)))
             throw new InvalidDataException("A requested data pack declares an incompatible installed dependency.");
         string staging = Path.Combine(instance.Path, ".pocketmc-pack-install-" + Guid.NewGuid().ToString("N"));
@@ -143,14 +138,13 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
                 if (oldPath != null && oldPath != target) transfers.Add(new(null, Path.GetRelativePath(instance.Path, oldPath)));
                 transfers.Add(new(temp, Path.GetRelativePath(instance.Path, target)));
                 known.RemoveAll(p => p.Provider == provider.Name && p.Project == pair.Key);
-                known.Add(new(provider.Name, pair.Key, v.Id, v.FileName, v.Hash!, v.HashType!));
+                var updateRecord=new ManagedDataPack(provider.Name,pair.Key,v.Id,v.FileName,v.Hash!,v.HashType!);
+                known.Add(updateRecord);changedRecords.Add(updateRecord);
             }
             if (transfers.Count == 0) return 0;
             int count = transfers.Count(t => t.StagedPath != null);
             if (plan != null) await plan.FinishAsync(transfers,ct);
-            string registry = Path.Combine(staging, Provenance);
-            await File.WriteAllTextAsync(registry, JsonSerializer.Serialize(known), ct);
-            transfers.Add(new(registry, Path.Combine(worldRelative, Provenance)));
+            if(changedRecords.Count>0) await PackProvenance.StageAsync(instance,world,staging,known,changedRecords,Array.Empty<ManagedDataPack>(),transfers,ct);
             InstanceFileTransaction.Commit(instance.Path, transfers, ct);
             return count;
         }
@@ -158,10 +152,8 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
     }
     public static ManagedDataPack? FindTracked(ServerInstance instance, JavaDataPack pack)
     {
-        string path = Path.Combine(JavaDataPackLibrary.World(instance), Provenance);
-        if (new FileInfo(path).LinkTarget != null) throw new InvalidDataException("Linked pack registry.");
-        if (!File.Exists(path)) return null;
-        return JsonSerializer.Deserialize<List<ManagedDataPack>>(File.ReadAllText(path))?.SingleOrDefault(s => s.FileName == pack.Name);
+        return PackProvenance.Read(instance,JavaDataPackLibrary.World(instance)).SingleOrDefault(p=>p.FileName==pack.Name);
+
     }
 
     public async Task<(ManagedDataPack Local, MarketplaceVersion Latest)> CheckUpdateAsync(ServerInstance instance, JavaDataPack pack,
@@ -171,6 +163,8 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
         if (known == null && provider is ModrinthService modrinth && !pack.IsDirectory)
             known = await IdentifyByHashAsync(instance, pack, modrinth, ct);
         if (known == null || known.Provider != provider.Name) throw new InvalidOperationException("No verified provider source for this pack.");
+        string packPath=JavaDataPackLibrary.Target(JavaDataPackLibrary.World(instance),pack.Enabled?"datapacks":"datapacks.disabled",pack.Name);
+        if(!await MatchesAsync(packPath,known.Hash,known.HashType,ct)) throw new IOException("The installed file no longer matches its tracked version. Keep a backup before updating.");
         var version = await provider.GetLatestVersionAsync(known.Project, instance.EngineVersion, new[] { "datapack" });
         if (version == null || version.ProjectId != known.Project || version.ReleaseType != "release" ||
             (instance.EngineVersion != "*" && !string.IsNullOrWhiteSpace(instance.EngineVersion) && !version.GameVersions.Contains(instance.EngineVersion)))
@@ -189,15 +183,17 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
         var record = new ManagedDataPack("Modrinth", match.ProjectId, match.Id, pack.Name, sha1, "sha1");
         using var gate = await new InstanceOperationCoordinator().AcquireAsync(instance.Path, true, ct);
         if (!await MatchesAsync(path, sha1, "sha1", ct)) throw new IOException("Pack changed during identification.");
-        string registry = Path.Combine(world,Provenance);
-        if (new FileInfo(registry).LinkTarget != null) throw new IOException("Linked pack registry.");
-        var known = File.Exists(registry) ? JsonSerializer.Deserialize<List<ManagedDataPack>>(await File.ReadAllTextAsync(registry,ct))
-            ?? throw new InvalidDataException("Invalid pack registry.") : new();
+        var known = PackProvenance.Read(instance,world);
         if (known.Any(r => r.Project == match.ProjectId && r.Provider == "Modrinth" && r.FileName != pack.Name))
             throw new IOException("This Modrinth project is already registered to another file.");
-        known.RemoveAll(r => r.FileName == pack.Name);
-        known.Add(record);
-        await FileUtils.AtomicWriteAllTextAsync(registry,JsonSerializer.Serialize(known));
+        known.RemoveAll(r => r.FileName == pack.Name);known.Add(record);
+        string staging=Path.Combine(instance.Path,".pack-identify-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(staging);
+        try
+        {
+            var plan=new List<InstanceFileTransaction.Replacement>();
+            await PackProvenance.StageAsync(instance,world,staging,known,new[]{record},Array.Empty<ManagedDataPack>(),plan,ct);
+            InstanceFileTransaction.Commit(instance.Path,plan,ct);
+        }finally{Directory.Delete(staging,true);}
         return record;
     }
 

@@ -108,7 +108,7 @@ public static class JavaDataPackLibrary
         using var gate = await new InstanceOperationCoordinator().AcquireAsync(instance.Path, requiresStopped: true);
         // Remove only the explicitly selected active/inactive copy.
         string from = Target(World(instance), entry.Enabled ? Active : Disabled, entry.Name);
-        if (Directory.Exists(from)) Directory.Delete(from, true); else File.Delete(from);
+        await PackProvenance.RemoveAsync(instance,World(instance),entry.Name,from,default);
     }
 
     private static bool Exists(string p) => Directory.Exists(p) || File.Exists(p);

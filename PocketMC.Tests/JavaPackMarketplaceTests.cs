@@ -149,6 +149,32 @@ public sealed class JavaPackMarketplaceTests : IDisposable
     }
 
     [Fact]
+    public async Task WindowsInstanceManifestCanIdentifyUpdateAndRemovePacksWithoutTouchingUnrelatedEntries()
+    {
+        var transport = new ModrinthFixture();using var http=new HttpClient(transport);
+        var server=new ServerInstance{Path=serverRoot,EngineType=EngineType.Paper,EngineVersion="1.21.4"};
+        var api=new ModrinthService(http);var market=new JavaDataPackMarketplace(http);
+        await market.InstallAsync(server,api,"root");
+        // Import only the Windows-format manifest + actual world from another machine.
+        var local=Path.Combine(serverRoot,"world",".pocketmc-datapack-sources.json");
+        File.Delete(local);
+        var manifest=Path.Combine(serverRoot,"datapack_manifest.json");
+        var json=System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(manifest))!;
+        json["Entries"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject{["Provider"]="Other",["ProjectId"]="untouched",["FutureField"]="preserve"});
+        await File.WriteAllTextAsync(manifest,json.ToJsonString());
+        var existing=JavaDataPackLibrary.List(server).Single(p=>p.Name=="root.zip");
+        Assert.Equal("root-v",JavaDataPackMarketplace.FindTracked(server,existing)?.Version);
+        transport.Updated=true;
+        var (_,latest)=await market.CheckUpdateAsync(server,existing,api);
+        await market.InstallAsync(server,api,"root",approvedVersion:latest.Id);
+        var updated=JavaDataPackLibrary.List(server).Single(p=>p.Name=="root-2.zip");
+        await JavaDataPackLibrary.RemoveAsync(server,updated);
+        var text=await File.ReadAllTextAsync(manifest);
+        Assert.DoesNotContain("root-2.zip",text);Assert.Contains("dependency.zip",text);Assert.Contains("FutureField",text);
+        Assert.Null(JavaDataPackMarketplace.FindTracked(server,updated));
+    }
+
+    [Fact]
     public async Task DifferentFilenameCannotDuplicateInstalledPackIdentity()
     {
         var transport = new ModrinthFixture();
