@@ -51,6 +51,31 @@ namespace PocketMC.Tests
         }
 
         [Fact]
+        public async Task ATemporarilyUnavailableWorldIsNotForgottenOrReplaced()
+        {
+            var first = await _instanceService.CreateInstanceAsync("Travel", EngineType.Paper, "1.21");
+            var disconnected = Path.Combine(_testTempDir, "disconnected");
+            Directory.Move(first.Path, disconnected);
+            Assert.Empty(await _instanceService.ListInstancesAsync());
+            var reopened = new InstanceService(_settingsService);
+            var other = await reopened.CreateInstanceAsync("Travel", EngineType.Paper, "1.21");
+            Assert.NotEqual(first.Slug, other.Slug);
+            Directory.Move(disconnected, first.Path);
+            Assert.Contains(await reopened.ListInstancesAsync(), i => i.Id == first.Id);
+        }
+
+        [Fact]
+        public async Task ReplacedWorldIsNotDeletedOrRenamedUsingAStaleRegistry()
+        {
+            var a = await _instanceService.CreateInstanceAsync("Old", EngineType.Paper, "1.21");
+            var b = await _instanceService.CreateInstanceAsync("Other", EngineType.Paper, "1.21");
+            File.Copy(Path.Combine(b.Path, "instance.json"), Path.Combine(a.Path, "instance.json"), true);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _instanceService.DeleteInstanceAsync(a.Slug));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _instanceService.RenameInstanceAsync(a.Slug, "New"));
+            Assert.True(File.Exists(Path.Combine(a.Path, "instance.json")));
+        }
+
+        [Fact]
         public async Task ExportWorldAndSharingChoicesChangeTheActualArchive()
         {
             var instance = await _instanceService.CreateInstanceAsync("Portable", EngineType.Paper, "1.21");

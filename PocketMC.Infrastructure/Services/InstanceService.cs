@@ -92,6 +92,8 @@ namespace PocketMC.Infrastructure.Services
                         var instance = JsonSerializer.Deserialize<ServerInstance>(json);
                         if (instance != null)
                         {
+                            instance.Path = Path.GetFullPath(dir);
+                            instance.Slug = Path.GetFileName(dir);
                             _cache.Add(instance);
                         }
                     }
@@ -108,30 +110,9 @@ namespace PocketMC.Infrastructure.Services
         {
             lock (_cache)
             {
-                // Ensure synchronization with disk state in case folders were manually removed
-                var validInstances = new List<ServerInstance>();
-                bool dirty = false;
-
-                foreach (var inst in _cache)
-                {
-                    if (Directory.Exists(inst.Path))
-                    {
-                        validInstances.Add(inst);
-                    }
-                    else
-                    {
-                        dirty = true;
-                    }
-                }
-
-                if (dirty)
-                {
-                    _cache.Clear();
-                    _cache.AddRange(validInstances);
-                    SaveRegistry();
-                }
-
-                return Task.FromResult(_cache.ToList());
+                // Custom data roots may be removable/network mounts. Absence during a
+                // dashboard refresh isn't consent to forget or replace a persisted server.
+                return Task.FromResult(_cache.Where(i => Directory.Exists(i.Path)).ToList());
             }
         }
 
@@ -178,10 +159,8 @@ namespace PocketMC.Infrastructure.Services
                 var instance = _cache.FirstOrDefault(i => i.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase));
                 if (instance != null)
                 {
-                    if (Directory.Exists(instance.Path))
-                    {
-                        Directory.Delete(instance.Path, true);
-                    }
+                    ValidateInstanceDirectory(instance);
+                    Directory.Delete(instance.Path, true);
                     _cache.Remove(instance);
                     SaveRegistry();
                     _usage?.Record(created: false);
@@ -204,14 +183,8 @@ namespace PocketMC.Infrastructure.Services
                 var instancesRoot = _settingsService.GetInstancesDirectory();
                 var newSlug = ResolveSlugAndDirectory(baseSlug, instancesRoot, out var newDir);
 
-                if (Directory.Exists(instance.Path))
-                {
-                    Directory.Move(instance.Path, newDir);
-                }
-                else
-                {
-                    Directory.CreateDirectory(newDir);
-                }
+                ValidateInstanceDirectory(instance);
+                Directory.Move(instance.Path, newDir);
 
                 instance.Name = newName;
                 instance.Slug = newSlug;
@@ -240,14 +213,8 @@ namespace PocketMC.Infrastructure.Services
             var instancesRoot = _settingsService.GetInstancesDirectory();
             var newSlug = ResolveSlugAndDirectory(baseSlug, instancesRoot, out var newDir);
 
-            if (Directory.Exists(original.Path))
-            {
-                CopyDirectory(original.Path, newDir);
-            }
-            else
-            {
-                Directory.CreateDirectory(newDir);
-            }
+            ValidateInstanceDirectory(original);
+            CopyDirectory(original.Path, newDir);
 
             var clone = new ServerInstance
             {
@@ -483,12 +450,30 @@ namespace PocketMC.Infrastructure.Services
             return spacesToHyphens.Trim('-');
         }
 
+        private void ValidateInstanceDirectory(ServerInstance instance)
+        {
+            string root = Path.GetFullPath(_settingsService.GetInstancesDirectory());
+            string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(instance.Path));
+            if (!Path.IsPathFullyQualified(instance.Path) || instance.Slug != Path.GetFileName(path) ||
+                path != Path.GetFullPath(Path.Combine(root, Path.GetFileName(path))) ||
+                File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                throw new InvalidOperationException("This is not the registered, local server directory. No files were changed.");
+            if (!Directory.Exists(path)) throw new DirectoryNotFoundException("Server storage is unavailable.");
+            var metadata = Path.Combine(path, "instance.json");
+            if (!File.Exists(metadata) || File.GetAttributes(metadata).HasFlag(FileAttributes.ReparsePoint) ||
+                JsonSerializer.Deserialize<ServerInstance>(File.ReadAllText(metadata))?.Id != instance.Id)
+                throw new InvalidOperationException("Server identity changed on disk. No files were changed.");
+        }
+
         private string ResolveSlugAndDirectory(string baseSlug, string instancesRoot, out string targetDir)
         {
+            if (string.IsNullOrWhiteSpace(baseSlug)) baseSlug = "server";
             var slug = baseSlug;
             targetDir = Path.Combine(instancesRoot, slug);
             int suffix = 1;
-            while (Directory.Exists(targetDir))
+            HashSet<string> reserved;
+            lock (_cache) reserved = _cache.Select(i => i.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            while (Directory.Exists(targetDir) || File.Exists(targetDir) || reserved.Contains(slug))
             {
                 slug = $"{baseSlug}-{suffix}";
                 targetDir = Path.Combine(instancesRoot, slug);
