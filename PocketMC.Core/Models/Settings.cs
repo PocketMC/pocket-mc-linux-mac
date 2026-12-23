@@ -9,6 +9,8 @@ namespace PocketMC.Core.Models
         public bool HasCompletedInitialSetup { get; set; } = false;
         public string? CustomDataRoot { get; set; }
         public Dictionary<string, Dictionary<string, string>> DownloadedRuntimes { get; set; } = new Dictionary<string, Dictionary<string, string>>();
+        // Host-local executable choices never travel inside imported/exported instances.
+        public Dictionary<Guid, string> InstanceJavaOverrides { get; set; } = new();
         public string? LastSelectedInstanceSlug { get; set; }
         public string Language { get; set; } = "system";
         public string Theme { get; set; } = "System";

@@ -14,6 +14,7 @@ namespace PocketMC.Infrastructure.Services
     public class ProcessRunner : IProcessRunner
     {
         private readonly IJavaService _javaService;
+        private readonly ISettingsService? _localSettings;
         private readonly IPHPService _phpService;
         private readonly IConsoleLogService _logService;
         private readonly InstanceOperationCoordinator _coordinator;
@@ -29,10 +30,11 @@ namespace PocketMC.Infrastructure.Services
             IJavaService javaService,
             IPHPService phpService,
             IConsoleLogService logService,
-            InstanceOperationCoordinator? coordinator = null, InstanceArtifactStager? stager = null)
+            InstanceOperationCoordinator? coordinator = null, InstanceArtifactStager? stager = null, ISettingsService? localSettings = null)
         {
             _javaService = javaService;
             _phpService = phpService;
+            _localSettings = localSettings;
             _logService = logService;
             _coordinator = coordinator ?? new InstanceOperationCoordinator();
             _stager = stager ?? new InstanceArtifactStager();
@@ -86,8 +88,7 @@ namespace PocketMC.Infrastructure.Services
                 }
                 else if (instance.EngineType == EngineType.Forge || instance.EngineType == EngineType.NeoForge)
                 {
-                    string javaVersion = InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(instance.EngineVersion).ToString();
-                    execPath = await _javaService.GetJavaExecutablePathAsync(javaVersion);
+                    execPath = await ResolveJavaAsync(instance);
 
                     // Check for modern Forge/NeoForge unix launch args file
                     var lib = Path.Combine(instance.Path, "libraries");
@@ -113,8 +114,7 @@ namespace PocketMC.Infrastructure.Services
                 }
                 else
                 {
-                    string javaVersion = InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(instance.EngineVersion).ToString();
-                    execPath = await _javaService.GetJavaExecutablePathAsync(javaVersion);
+                    execPath = await ResolveJavaAsync(instance);
                     arguments = $"{instance.JvmArgs} -jar server.jar nogui";
                 }
 
@@ -189,6 +189,20 @@ namespace PocketMC.Infrastructure.Services
 
         // Windows portable exports intentionally omit host-specific engine binaries. Restore
         // the selected host payload on first launch without overwriting imported worlds/config.
+        private async Task<string> ResolveJavaAsync(ServerInstance instance)
+        {
+            string version = InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(instance.EngineVersion).ToString();
+            if (_localSettings?.Settings.InstanceJavaOverrides.TryGetValue(instance.Id, out var custom) == true &&
+                !string.IsNullOrWhiteSpace(custom))
+            {
+                if (!Path.IsPathFullyQualified(custom) || !File.Exists(custom) ||
+                    !await _javaService.ValidateJavaRuntimeAsync(custom, version))
+                    throw new InvalidOperationException($"This server needs Java {version}. Its custom executable is missing or incompatible; choose a valid Java executable in Server Settings or clear the override.");
+                return custom;
+            }
+            return await _javaService.GetJavaExecutablePathAsync(version);
+        }
+
         private async Task EnsureEnginePayloadAsync(ServerInstance instance)
         {
             string root = instance.Path;
@@ -232,7 +246,7 @@ namespace PocketMC.Infrastructure.Services
                 }
                 else
                 {
-                    var java = await _javaService.GetJavaExecutablePathAsync(InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(instance.EngineVersion).ToString());
+                    var java = await ResolveJavaAsync(instance);
                     var start = new ProcessStartInfo(java) { WorkingDirectory = installed, UseShellExecute = false };
                     start.ArgumentList.Add("-Djava.awt.headless=true"); start.ArgumentList.Add("-jar");
                     start.ArgumentList.Add(artifact); start.ArgumentList.Add("--installServer");

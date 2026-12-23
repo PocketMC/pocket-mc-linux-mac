@@ -85,6 +85,53 @@ namespace PocketMC.Tests
             }
         }
 
+        [Fact]
+        public async Task SavedJavaOverrideSurvivesAppRestartIsHostLocalAndControlsLaunch()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            _settingsService.Save();
+            var registry = new InstanceService(_settingsService);
+            var instance = await registry.CreateInstanceAsync("Custom runtime", EngineType.Paper, "1.21.1");
+            string java = Path.Combine(_testTempDir, "custom-java");
+            File.WriteAllText(java, "#!/bin/sh\nif [ \"$1\" = -version ]; then echo 'openjdk version \"21.0.3\"' >&2; exit 0; fi\necho started > custom.marker\n");
+            File.SetUnixFileMode(java, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+            File.WriteAllText(Path.Combine(instance.Path, "server.jar"), "fixture");
+            var settings = new PocketMC.App.ViewModels.ServerSettingsViewModel(registry, _settingsService);
+            settings.Initialize(instance);
+            settings.Performance.JavaPath = java;
+            settings.Performance.MinRam = 775;
+            await settings.SaveSettingsAsync();
+            // Neither exported server metadata nor the portable instance registry contains host executable paths.
+            Assert.DoesNotContain(java, File.ReadAllText(Path.Combine(instance.Path, "instance.json")));
+            Assert.DoesNotContain(java, File.ReadAllText(Path.Combine(_testTempDir, "instances.json")));
+            var reloaded = new SettingsService(_testTempDir);
+            reloaded.Load();
+            var reopenedRegistry = new InstanceService(reloaded);
+            var reopenedInstance = Assert.Single(await reopenedRegistry.ListInstancesAsync());
+            var reopenedUi = new PocketMC.App.ViewModels.ServerSettingsViewModel(reopenedRegistry, reloaded);
+            reopenedUi.Initialize(reopenedInstance);
+            Assert.Equal(java, reopenedUi.Performance.JavaPath);
+            Assert.Equal(775, reopenedInstance.MinRamMb);
+
+            var runner = new ProcessRunner(new JavaService(reloaded), _phpService, _logService, localSettings: reloaded);
+            var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            runner.StateChanged += (_, state) => { if (state is "Stopped" or "Crashed") ended.TrySetResult(); };
+            try
+            {
+                await runner.StartAsync(reopenedInstance);
+                await ended.Task.WaitAsync(TimeSpan.FromSeconds(8));
+                Assert.True(File.Exists(Path.Combine(instance.Path, "custom.marker")));
+                File.WriteAllText(java, "#!/bin/sh\necho 'openjdk version \"17.0.2\"' >&2\n");
+                var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.StartAsync(reopenedInstance));
+                Assert.Contains("Java 21", ex.Message);
+                reopenedUi.Performance.JavaPath = "";
+                await reopenedUi.SaveSettingsAsync();
+                reloaded.Load();
+                Assert.False(reloaded.Settings.InstanceJavaOverrides.ContainsKey(reopenedInstance.Id));
+            }
+            finally { await runner.StopAllAsync(); }
+        }
+
         [LiveVanillaFact]
         [Trait("Category", "LiveEngine")]
         public async Task LiveVanillaReachesEulaGateWithoutAcceptingOnBehalfOfTheUser()

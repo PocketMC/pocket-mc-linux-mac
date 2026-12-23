@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -293,6 +292,7 @@ namespace PocketMC.App.ViewModels
             Performance.MaxRam = ReadHeapMb(_originalJvmArgs, "x", SelectedInstance.MaxRamMb > 0 ? SelectedInstance.MaxRamMb : 2048);
             Performance.MinRam = ReadHeapMb(_originalJvmArgs, "s", SelectedInstance.MinRamMb > 0 ? SelectedInstance.MinRamMb : 1024);
             Performance.AdvancedJvmArgs = StripHeapOptions(_originalJvmArgs);
+            Performance.JavaPath = _settingsService.Settings.InstanceJavaOverrides.GetValueOrDefault(SelectedInstance.Id);
 
             // Bedrock
             Bedrock.ServerPortV6 = GetPropValue("server-portv6", "19133");
@@ -372,6 +372,16 @@ namespace PocketMC.App.ViewModels
         public async Task SaveSettingsAsync()
         {
             if (SelectedInstance == null) return;
+
+            var javaOverride = Performance.JavaPath?.Trim();
+            bool usesJava = IsJavaSettings && SelectedInstance.EngineType != EngineType.Pumpkin;
+            if (usesJava && !string.IsNullOrEmpty(javaOverride) &&
+                (!Path.IsPathFullyQualified(javaOverride) || !File.Exists(javaOverride)))
+            {
+                await _dialogService.ShowDialogAsync("Java executable not found",
+                    "Choose an existing executable using its full path, or clear the field to use automatic Java selection.", DialogType.Warning);
+                return;
+            }
 
             string propPath = Path.Combine(SelectedInstance.Path, "server.properties");
             var updatedProps = new Dictionary<string, string>(_originalProps);
@@ -485,10 +495,21 @@ namespace PocketMC.App.ViewModels
             }
             SelectedInstance.RebootSchedule = schedule;
 
-            // Write local instance.json metadata file
-            var metaPath = Path.Combine(SelectedInstance.Path, "instance.json");
-            var json = JsonSerializer.Serialize(SelectedInstance, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(metaPath, json);
+            // Persist both the instance metadata AND the registry read on the next launch.
+            await _instanceService.SaveInstanceAsync(SelectedInstance);
+            if (usesJava)
+            {
+                var localOverrides = _settingsService.Settings.InstanceJavaOverrides;
+                if (string.IsNullOrEmpty(javaOverride))
+                {
+                    if (localOverrides.Remove(SelectedInstance.Id)) _settingsService.Save();
+                }
+                else if (!localOverrides.TryGetValue(SelectedInstance.Id, out var existing) || existing != javaOverride)
+                {
+                    localOverrides[SelectedInstance.Id] = javaOverride;
+                    _settingsService.Save();
+                }
+            }
 
             // Refresh original copies
             _originalProps = updatedProps;
