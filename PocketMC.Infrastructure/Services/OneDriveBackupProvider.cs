@@ -72,17 +72,31 @@ namespace PocketMC.Infrastructure.Services
             return _pca;
         }
 
+        // Never use cache enumeration order for uploads: more than one Microsoft
+        // account may be present after switching accounts or merging a profile.
+        public static IAccount? SelectConnectedAccount(IEnumerable<IAccount> accounts, string? selectedId)
+        {
+            if (string.IsNullOrWhiteSpace(selectedId)) return null;
+            var matches = accounts.Where(account => string.Equals(account.HomeAccountId?.Identifier,
+                selectedId, StringComparison.Ordinal)).Take(2).ToArray();
+            return matches.Length == 1 ? matches[0] : null;
+        }
+
+        private IAccount? GetSelectedAccount(IEnumerable<IAccount> accounts) =>
+            _settingsService.Settings.CloudTokens.TryGetValue("OneDrive", out var tokens)
+                ? SelectConnectedAccount(accounts, tokens.AccountId) : null;
+
         private async Task<string?> GetValidAccessTokenAsync(CancellationToken ct)
         {
             var pca = GetPca();
             var accounts = await pca.GetAccountsAsync();
-            var firstAccount = accounts.FirstOrDefault();
+            var selectedAccount = GetSelectedAccount(accounts);
 
-            if (firstAccount != null)
+            if (selectedAccount != null)
             {
                 try
                 {
-                    var result = await pca.AcquireTokenSilent(Scopes, firstAccount).ExecuteAsync(ct);
+                    var result = await pca.AcquireTokenSilent(Scopes, selectedAccount).ExecuteAsync(ct);
                     return result.AccessToken;
                 }
                 catch (MsalUiRequiredException)
@@ -106,7 +120,7 @@ namespace PocketMC.Infrastructure.Services
         {
             var pca = GetPca();
             var accounts = await pca.GetAccountsAsync();
-            var acc = accounts.FirstOrDefault();
+            var acc = GetSelectedAccount(accounts);
             if (acc == null) return null;
 
             var status = await GetStatusAsync(ct);
@@ -123,6 +137,7 @@ namespace PocketMC.Infrastructure.Services
         {
             var pca = GetPca();
             var result = await pca.AcquireTokenInteractive(Scopes)
+                .WithPrompt(Prompt.SelectAccount)
                 .WithUseEmbeddedWebView(false)
                 .ExecuteAsync(ct);
 
