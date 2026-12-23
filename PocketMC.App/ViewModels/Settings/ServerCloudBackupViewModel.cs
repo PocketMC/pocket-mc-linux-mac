@@ -80,6 +80,9 @@ namespace PocketMC.App.ViewModels.Settings
         public long SizeBytes { get; set; }
         public DateTimeOffset CreatedUtc { get; set; }
         public string ProviderFileId { get; set; } = string.Empty;
+        internal Guid InstanceId { get; set; }
+        internal Guid ConnectionId { get; set; }
+        internal int Generation { get; set; }
 
         public string SizeText => SizeBytes >= 1024 * 1024
             ? $"{SizeBytes / (1024.0 * 1024.0):F1} MB"
@@ -92,7 +95,8 @@ namespace PocketMC.App.ViewModels.Settings
         private readonly ISettingsService _settingsService;
         private readonly IReadOnlyList<ICloudBackupProvider> _providers;
         private readonly IDialogService _dialogService;
-        private readonly BackupService? _backupService;
+        private readonly IBackupService? _backupService;
+        private int _generation;
         private ServerInstance? _instance;
         private Func<bool>? _isRunningCheck;
 
@@ -121,7 +125,7 @@ namespace PocketMC.App.ViewModels.Settings
             ISettingsService settingsService,
             IEnumerable<ICloudBackupProvider> providers,
             IDialogService dialogService,
-            BackupService? backupService = null,
+            IBackupService? backupService = null,
             Func<bool>? isRunningCheck = null)
         {
             _settingsService = settingsService;
@@ -147,151 +151,132 @@ namespace PocketMC.App.ViewModels.Settings
 
         public async Task RefreshAsync()
         {
-            _settingsService.Load();
+            var generation = Interlocked.Increment(ref _generation);
+            var instance = _instance;
             var settings = _settingsService.Settings;
             IsCloudBackupsEnabled = settings.CloudBackups.EnableCloudBackups;
+            IsRefreshingProviders = false;
+            IsLoading = false;
             Targets.Clear();
             RemoteBackups.Clear();
             HasConnectedProviders = false;
-
-            if (!IsCloudBackupsEnabled)
+            if (!IsCloudBackupsEnabled || instance == null)
             {
-                ProviderStatusMessage = "Cloud backups are disabled in App Settings.";
+                ProviderStatusMessage = !IsCloudBackupsEnabled ? "Cloud backups are disabled in App Settings." : "Select a server to view remote backups.";
                 return;
             }
 
-            IsRefreshingProviders = true;
+            IsRefreshingProviders = IsLoading = true;
             try
             {
-                foreach (ICloudBackupProvider provider in _providers)
+                foreach (var provider in _providers)
                 {
+                    if (generation != _generation) return;
+                    var key = provider.ProviderType.ToString();
+                    if (!settings.CloudTokens.TryGetValue(key, out var grant)) continue;
+                    if (!grant.ConnectionId.HasValue)
+                    {
+                        grant.ConnectionId = Guid.NewGuid();
+                        _settingsService.Save();
+                    }
+                    var link = grant.ConnectionId.Value;
+                    bool Current() => generation == _generation && ActiveAccount(provider.ProviderType) == link;
                     try
                     {
                         var status = await provider.GetStatusAsync(CancellationToken.None);
-                        if (status == CloudBackupConnectionStatus.Connected)
+                        if (!Current() || status != CloudBackupConnectionStatus.Connected) continue;
+                        var target = settings.CloudBackups.Targets.FirstOrDefault(t => t.Provider == provider.ProviderType);
+                        if (target == null)
                         {
-                            var target = settings.CloudBackups.Targets.FirstOrDefault(t => t.Provider == provider.ProviderType);
-                            if (target == null)
-                            {
-                                target = new CloudBackupTarget { Provider = provider.ProviderType, Enabled = false };
-                                settings.CloudBackups.Targets.Add(target);
-                            }
-
-                            Targets.Add(new ServerCloudBackupTargetViewModel(target, () => _settingsService.Save()));
+                            target = new CloudBackupTarget { Provider = provider.ProviderType, Enabled = false };
+                            settings.CloudBackups.Targets.Add(target);
+                        }
+                        Targets.Add(new ServerCloudBackupTargetViewModel(target, () => { if (Current()) _settingsService.Save(); }));
+                        HasConnectedProviders = true;
+                        var items = await provider.ListBackupsAsync(instance.Id, instance.Name, CancellationToken.None);
+                        if (!Current()) continue;
+                        foreach (var entry in items)
+                        {
+                            RemoteBackups.Add(new RemoteBackupItemViewModel { Provider = provider.ProviderType, FileName = entry.FileName,
+                                SizeBytes = entry.SizeBytes, CreatedUtc = entry.CreatedUtc, ProviderFileId = entry.ProviderFileId,
+                                InstanceId = instance.Id, ConnectionId = link, Generation = generation });
                         }
                     }
-                    catch
+                    catch (Exception) when (Current())
                     {
+                        ProviderStatusMessage = $"Could not load {provider.ProviderType} backups. Check the connection and refresh.";
                     }
+                    catch (Exception) when (!Current()) { /* switched account or server */ }
                 }
-
-                HasConnectedProviders = Targets.Count > 0;
-                if (!HasConnectedProviders)
-                {
+                if (generation == _generation && !HasConnectedProviders)
                     ProviderStatusMessage = "No connected cloud providers. Connect Google Drive, Dropbox, or OneDrive in App Settings.";
-                    return;
-                }
-
-                await LoadRemoteBackupsAsync();
             }
             finally
             {
-                IsRefreshingProviders = false;
+                if (generation == _generation) IsRefreshingProviders = IsLoading = false;
             }
         }
 
-        private async Task LoadRemoteBackupsAsync()
-        {
-            if (_instance == null) return;
+        private Guid? ActiveAccount(CloudBackupProviderType provider) =>
+            _settingsService.Settings.CloudBackups.EnableCloudBackups && _settingsService.Settings.CloudTokens.TryGetValue(provider.ToString(), out var grant)
+                ? grant.ConnectionId : null;
 
-            IsLoading = true;
-            RemoteBackups.Clear();
-            try
-            {
-                foreach (ServerCloudBackupTargetViewModel target in Targets)
-                {
-                    ICloudBackupProvider? provider = _providers.FirstOrDefault(p => p.ProviderType == target.ProviderType);
-                    if (provider == null) continue;
-
-                    try
-                    {
-                        var items = await provider.ListBackupsAsync(_instance.Id, _instance.Name, CancellationToken.None);
-                        foreach (CloudRemoteBackupItem item in items)
-                        {
-                            RemoteBackups.Add(new RemoteBackupItemViewModel
-                            {
-                                Provider = item.Provider,
-                                FileName = item.FileName,
-                                SizeBytes = item.SizeBytes,
-                                CreatedUtc = item.CreatedUtc,
-                                ProviderFileId = item.ProviderFileId
-                            });
-                        }
-                    }
-                    catch
-                    {
-                    }
-                }
-            }
-            finally
-            {
-                IsLoading = false;
-            }
-        }
+        private bool CurrentItem(RemoteBackupItemViewModel item) =>
+            item.Generation == Volatile.Read(ref _generation) && item.InstanceId == _instance?.Id &&
+            ActiveAccount(item.Provider) == item.ConnectionId;
 
         private async Task DeleteRemoteBackupAsync(RemoteBackupItemViewModel? item)
         {
-            if (item == null) return;
-            ICloudBackupProvider? provider = _providers.FirstOrDefault(p => p.ProviderType == item.Provider);
+            if (item == null || !CurrentItem(item)) return;
+            var provider = _providers.FirstOrDefault(p => p.ProviderType == item.Provider);
             if (provider == null) return;
-
-            var confirm = await _dialogService.ShowDialogAsync(
-                "Delete Cloud Backup",
-                $"Delete remote archive '{item.FileName}' from {item.Provider}?",
-                DialogType.Question,
-                showCancel: true);
-
-            if (confirm != DialogResult.Ok && confirm != DialogResult.Yes) return;
-
-            await provider.DeleteBackupAsync(item.ProviderFileId, CancellationToken.None);
-            RemoteBackups.Remove(item);
+            var confirm = await _dialogService.ShowDialogAsync("Delete Cloud Backup", $"Delete remote archive '{item.FileName}' from {item.Provider}?",
+                DialogType.Question, showCancel: true);
+            if (confirm is not (DialogResult.Ok or DialogResult.Yes) || !CurrentItem(item)) return;
+            try
+            {
+                await provider.DeleteBackupAsync(item.ProviderFileId, CancellationToken.None);
+                if (CurrentItem(item)) RemoteBackups.Remove(item);
+            }
+            catch (Exception) { _dialogService.ShowMessage("Delete Failed", "The provider did not confirm deletion. Refresh to check the backup.", DialogType.Error); }
         }
 
         private async Task RestoreRemoteBackupAsync(RemoteBackupItemViewModel? item)
         {
-            if (item == null || _instance == null || _backupService == null) return;
-
+            var instance = _instance;
+            if (item == null || instance == null || _backupService == null || !CurrentItem(item)) return;
             if (_isRunningCheck?.Invoke() == true)
             {
                 _dialogService.ShowMessage("Cannot Restore", "Stop the server before restoring a remote cloud backup.", DialogType.Warning);
                 return;
             }
-
-            ICloudBackupProvider? provider = _providers.FirstOrDefault(p => p.ProviderType == item.Provider);
+            var provider = _providers.FirstOrDefault(p => p.ProviderType == item.Provider);
             if (provider == null) return;
-
-            string tempZip = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"pocketmc-restore-{Guid.NewGuid():N}.zip");
+            var confirm = await _dialogService.ShowDialogAsync("Restore Cloud Backup",
+                $"Replace the world on '{instance.Name}' with '{item.FileName}' from {item.Provider}?",
+                DialogType.Question, showCancel: true);
+            if (confirm is not (DialogResult.Ok or DialogResult.Yes) || !CurrentItem(item)) return;
+            System.IO.DirectoryInfo? staging = null;
             try
             {
-                await _dialogService.ShowProgressDialogAsync("Restoring Cloud Backup", $"Downloading {item.FileName}...", async progress =>
+                staging = System.IO.Directory.CreateTempSubdirectory("pocketmc-cloud-restore-");
+                var tempZip = System.IO.Path.Combine(staging.FullName, "archive.zip");
+                await _dialogService.ShowProgressDialogAsync("Restoring Cloud Backup", $"Downloading {item.FileName}...", async (IProgress<double> progress) =>
                 {
-                    await provider.DownloadBackupAsync(item.ProviderFileId, tempZip, CancellationToken.None, new Progress<double>(p => progress.Report(p)));
-                    await _backupService.RestoreBackupAsync(_instance, tempZip);
+                    await provider.DownloadBackupAsync(item.ProviderFileId, tempZip, CancellationToken.None, progress);
+                    if (!CurrentItem(item) || _isRunningCheck?.Invoke() == true)
+                        throw new InvalidOperationException("The selected server or linked account changed, or the server started. Restore was cancelled.");
+                    var received = new System.IO.FileInfo(tempZip);
+                    if (!received.Exists || received.Length == 0 || (item.SizeBytes > 0 && received.Length != item.SizeBytes))
+                        throw new System.IO.IOException("The downloaded archive is incomplete. The original server was not changed.");
+                    await _backupService.RestoreBackupAsync(instance, tempZip);
                 });
-
-                _dialogService.ShowMessage("Restore Completed", "Remote cloud backup restored successfully.", DialogType.Information);
+                _dialogService.ShowMessage("Restore Completed", $"Restored the cloud backup to '{instance.Name}'.", DialogType.Information);
             }
-            catch (Exception ex)
-            {
-                _dialogService.ShowMessage("Restore Failed", ex.Message, DialogType.Error);
-            }
+            catch (Exception ex) { _dialogService.ShowMessage("Restore Failed", ex.Message, DialogType.Error); }
             finally
             {
-                if (System.IO.File.Exists(tempZip))
-                {
-                    try { System.IO.File.Delete(tempZip); }
-                    catch { }
-                }
+                if (staging != null) try { staging.Delete(recursive: true); } catch (System.IO.IOException) { } catch (UnauthorizedAccessException) { }
             }
         }
     }
