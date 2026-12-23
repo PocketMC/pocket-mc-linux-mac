@@ -208,6 +208,7 @@ namespace PocketMC.App.ViewModels.Settings
 
         private void RaiseCapabilityProperties()
         {
+            OnPropertyChanged(nameof(SupportsJavaDataPacks));
             OnPropertyChanged(nameof(SupportsPlugins));
             OnPropertyChanged(nameof(SupportsMods));
             OnPropertyChanged(nameof(SupportsBedrockAddons));
@@ -218,6 +219,7 @@ namespace PocketMC.App.ViewModels.Settings
 
         public void LoadAddons()
         {
+            LoadJavaDataPacks();
             _allPlugins.Clear();
             _allMods.Clear();
             _allBehaviorPacks.Clear();

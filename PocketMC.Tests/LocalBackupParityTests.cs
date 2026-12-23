@@ -169,6 +169,15 @@ public sealed class LocalBackupParityTests : IDisposable
         Assert.Empty(Directory.GetDirectories(_root, ".restore-stage-*"));
     }
 
+    [Fact]
+    public void UnreadableTransactionJournalCannotReportSuccessfulCommit()
+    {
+        var journal = Path.Combine(_root, ".pocketmc-file-transaction.json");
+        File.WriteAllText(journal, "{incomplete");
+        Assert.Throws<System.Text.Json.JsonException>(() => InstanceFileTransaction.Complete(_root));
+        Assert.True(File.Exists(journal));
+    }
+
     private sealed class Runner(FakeConsoleLogService logs) : IProcessRunner
     {
         public List<string> Commands { get; } = new();

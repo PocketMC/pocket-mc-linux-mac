@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PocketMC.App.ViewModels.Settings"
+             xmlns:svc="using:PocketMC.Infrastructure.Services"
+             x:Class="PocketMC.App.Views.JavaDataPacksPanel"
+             x:DataType="vm:SettingsAddonsVM">
+  <StackPanel Spacing="8" IsVisible="{Binding SupportsJavaDataPacks}">
+    <TextBlock Text="Java data packs" FontWeight="SemiBold" FontSize="16"/>
+    <TextBlock Text="Install a ZIP into this world or enable and disable existing packs. Stop the server before changing packs." TextWrapping="Wrap"/>
+    <TextBox Watermark="Find a data pack" Text="{Binding JavaPackFilter}"/>
+    <ListBox ItemsSource="{Binding JavaDataPacks}" SelectedItem="{Binding SelectedJavaDataPack}" MaxHeight="240">
+      <ListBox.ItemTemplate><DataTemplate x:DataType="svc:JavaDataPack">
+        <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="{Binding Name}"/><TextBlock Text="{Binding State}" Opacity="0.65"/></StackPanel>
+      </DataTemplate></ListBox.ItemTemplate>
+    </ListBox>
+    <WrapPanel>
+      <Button Content="Import ZIP" Classes="primary" Command="{Binding ImportJavaDataPackCommand}" Margin="0,0,8,0"/>
+      <Button Content="{Binding SelectedJavaDataPack.ToggleText, TargetNullValue=Enable/disable}" Classes="secondary" Command="{Binding ToggleJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,8,0"/>
+      <Button Content="Remove" Classes="secondary" Command="{Binding RemoveJavaDataPackCommand}" IsEnabled="{Binding SelectedJavaDataPack, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+    </WrapPanel>
+    <TextBlock Text="{Binding JavaPackMessage}" TextWrapping="Wrap"/>
+  </StackPanel>
+</UserControl>

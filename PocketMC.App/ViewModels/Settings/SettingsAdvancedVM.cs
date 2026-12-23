@@ -38,6 +38,9 @@ namespace PocketMC.App.ViewModels.Settings
         [ObservableProperty] private int _rconPort = 25575;
         [ObservableProperty] private string _resourcePack = string.Empty;
 
+        [ObservableProperty] private string _resourcePackSha1 = string.Empty;
+        [ObservableProperty] private bool _requireResourcePack;
+
         // Raw Properties
         [ObservableProperty] private string _rawPropertiesText = string.Empty;
 
@@ -88,6 +91,8 @@ namespace PocketMC.App.ViewModels.Settings
         partial void OnRconPasswordChanged(string value) => _markDirty();
         partial void OnRconPortChanged(int value) => _markDirty();
         partial void OnResourcePackChanged(string value) => _markDirty();
+        partial void OnResourcePackSha1Changed(string value) => _markDirty();
+        partial void OnRequireResourcePackChanged(bool value) => _markDirty();
         partial void OnRawPropertiesTextChanged(string value) => _markDirty();
     }
 }

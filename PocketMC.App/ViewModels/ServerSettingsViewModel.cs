@@ -304,7 +304,9 @@ namespace PocketMC.App.ViewModels
             Advanced.EnableRcon = GetPropBool("enable-rcon", false);
             Advanced.RconPassword = GetPropValue("rcon.password", "");
             Advanced.RconPort = GetPropInt("rcon.port", 25575);
-            Advanced.ResourcePack = GetPropValue("resource-pack", "");
+            Advanced.ResourcePack = ServerResourcePackProperties.ReadUrl(GetPropValue("resource-pack", ""));
+            Advanced.ResourcePackSha1 = GetPropValue("resource-pack-sha1", "");
+            Advanced.RequireResourcePack = GetPropBool("require-resource-pack", false);
 
             // Scheduled Maintenance
             var schedule = _rebootScheduleService?.GetSchedule(SelectedInstance.Slug) ?? SelectedInstance.RebootSchedule;
@@ -420,7 +422,16 @@ namespace PocketMC.App.ViewModels
             updatedProps["enable-rcon"] = Advanced.EnableRcon.ToString().ToLowerInvariant();
             if (!string.IsNullOrEmpty(Advanced.RconPassword)) updatedProps["rcon.password"] = Advanced.RconPassword;
             updatedProps["rcon.port"] = Advanced.RconPort.ToString();
-            if (!string.IsNullOrWhiteSpace(Advanced.ResourcePack)) updatedProps["resource-pack"] = Advanced.ResourcePack;
+            if (JavaDataPackLibrary.Supports(SelectedInstance.EngineType) &&
+                (Advanced.ResourcePack != ServerResourcePackProperties.ReadUrl(GetPropValue("resource-pack", "")) ||
+                 Advanced.ResourcePackSha1 != GetPropValue("resource-pack-sha1", "") ||
+                 Advanced.RequireResourcePack != GetPropBool("require-resource-pack", false)) &&
+                !ServerResourcePackProperties.TryApply(updatedProps, Advanced.ResourcePack, Advanced.ResourcePackSha1,
+                    Advanced.RequireResourcePack, out string resourceError))
+            {
+                _dialogService.ShowMessage("Resource pack not saved", resourceError, DialogType.Warning);
+                return;
+            }
 
             // Write back to server.properties
             var lines = new List<string>
