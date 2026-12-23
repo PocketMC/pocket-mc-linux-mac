@@ -382,7 +382,7 @@ namespace PocketMC.App.ViewModels
                         }
                     }
 
-                    card.IsTunnelResolving = !string.IsNullOrEmpty(playitSecret) && string.IsNullOrEmpty(javaTunnel);
+                    card.IsTunnelResolving = !string.IsNullOrEmpty(agent) && string.IsNullOrEmpty(javaTunnel);
                     card.UpdateTunnels(javaTunnel, numericTunnel, bedrockTunnel, bedrockNumericTunnel, lanAddress);
                 }
                 else
