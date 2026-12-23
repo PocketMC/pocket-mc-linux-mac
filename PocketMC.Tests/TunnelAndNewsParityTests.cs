@@ -93,6 +93,22 @@ public class TunnelAndNewsParityTests
     }
 
     [Fact]
+    public void PlayitAssets_ArePinnedDaemonBuildsForAllSupportedPlatforms()
+    {
+        var mac = PlayitHttpsTunnelProvider.ResolveDownloadSpec(OSPlatform.OSX, Architecture.Arm64)!;
+        Assert.True(mac.Archived);
+        Assert.Equal(mac, PlayitHttpsTunnelProvider.ResolveDownloadSpec(OSPlatform.OSX, Architecture.X64));
+        Assert.EndsWith("/v2.1.0/playit-macos-universal.tar.gz", mac.Url);
+        Assert.NotEqual(mac.DownloadHash, mac.BinaryHash);
+        var linux = PlayitHttpsTunnelProvider.ResolveDownloadSpec(OSPlatform.Linux, Architecture.X64)!;
+        Assert.EndsWith("/v2.1.0/playit-linux-amd64", linux.Url);
+        Assert.False(linux.Archived);
+        Assert.Equal(linux.DownloadHash, linux.BinaryHash);
+        Assert.EndsWith("/v2.1.0/playit-linux-aarch64", PlayitHttpsTunnelProvider.ResolveDownloadSpec(OSPlatform.Linux, Architecture.Arm64)!.Url);
+        Assert.Null(PlayitHttpsTunnelProvider.ResolveDownloadSpec(OSPlatform.Linux, Architecture.X86));
+    }
+
+    [Fact]
     public void CloudflaredQuickTunnelProvider_ResolveDownloadSpec_ReturnsTgzOnMacOsAndBinaryOnLinux()
     {
         var macArm = CloudflaredQuickTunnelProvider.ResolveDownloadSpec(OSPlatform.OSX, Architecture.Arm64);
