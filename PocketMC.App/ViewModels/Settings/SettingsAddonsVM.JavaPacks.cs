@@ -95,7 +95,8 @@ public partial class SettingsAddonsVM
             var answer = await _dialogService.ShowDialogAsync("Update data pack?",
                 $"Replace “{item.Name}” with “{latest.FileName}” from {provider.Name}? Its enabled/disabled state will be kept.", DialogType.Question, showCancel:true);
             if (answer is not (DialogResult.Yes or DialogResult.Ok)) return;
-            await ChangeJavaPackAsync(instance, () => market.InstallAsync(instance,provider,installed.Project,approvedVersion:latest.Id), "Data pack updated.");
+            await ChangeJavaPackAsync(instance, () => market.InstallAsync(instance,provider,installed.Project,approvedVersion:latest.Id,
+                approveCompanions:deps => PackCompanionConfirmation.AskAsync(_dialogService,deps)), "Data pack updated.");
         }
         catch (Exception ex) { if (ReferenceEquals(instance,_instance)) JavaPackMessage=ex.Message; }
     }

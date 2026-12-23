@@ -960,13 +960,14 @@ public partial class MarketplaceViewModel : ObservableObject
                 if (_dialogService != null)
                 {
                     var response = await _dialogService.ShowDialogAsync("Install data pack?",
-                        $"Install {itemVM.Hit.Title} and its required Java data packs into {targetInstance.Name}? Existing files will not be replaced.",
+                        $"Install {itemVM.Hit.Title} and its required Java data packs into {targetInstance.Name}? Additional companion types will be listed for your approval.",
                         DialogType.Question, showCancel: true);
                     if (response != DialogResult.Yes && response != DialogResult.Ok) { StatusText = "Installation cancelled."; return; }
                 }
-                int count = await new JavaDataPackMarketplace(_httpClient).InstallAsync(targetInstance, provider, id);
+                int count = await new JavaDataPackMarketplace(_httpClient).InstallAsync(targetInstance, provider, id,
+                    approveCompanions: deps => PackCompanionConfirmation.AskAsync(_dialogService, deps));
                 itemVM.IsInstalled = true;
-                StatusText = count == 0 ? "These data packs are already installed." : $"Installed {count} data pack(s) into {targetInstance.Name}.";
+                StatusText = count == 0 ? "These data packs are already installed." : $"Installed {count} pack component(s) into {targetInstance.Name}.";
                 return;
             }
 

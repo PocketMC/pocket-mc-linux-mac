@@ -372,7 +372,7 @@ namespace PocketMC.Infrastructure.Services
                 {
                     Id = data["id"]?.ToString() ?? "",
                     Title = data["name"]?.ToString() ?? "",
-                    ProjectType = data["classId"]?.ToString() switch { "12" => "resourcepack", "6945" => "datapack", _ => null },
+                    ProjectType = data["classId"]?.ToString() switch { "12" => "resourcepack", "6945" => "datapack", "6" => "mod", "5" => "plugin", _ => null },
                     Slug = data["slug"]?.ToString() ?? "",
                     IconUrl = data["logo"]?["thumbnailUrl"]?.ToString()
                 };

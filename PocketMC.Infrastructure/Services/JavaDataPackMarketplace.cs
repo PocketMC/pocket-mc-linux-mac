@@ -13,11 +13,13 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
 {
     private const string Provenance = ".pocketmc-datapack-sources.json";
     public async Task<int> InstallAsync(ServerInstance instance, IAddonProvider provider, string projectId, CancellationToken ct = default,
-        string? approvedVersion = null)
+        string? approvedVersion = null, Func<IReadOnlyList<PackCompanion>,Task<bool>>? approveCompanions = null)
     {
         string world = JavaDataPackLibrary.World(instance);
         string worldRelative = Path.GetRelativePath(instance.Path, world);
         var graph = new Dictionary<string, MarketplaceVersion>(StringComparer.OrdinalIgnoreCase);
+        var kinds = new Dictionary<string, PackComponent>(StringComparer.OrdinalIgnoreCase);
+        var engine = new EngineCompatibility(instance.EngineType.ToString());
         var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var incompatible = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var requirements = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -39,19 +41,36 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
                 return;
             }
             if (!visiting.Add(project)) throw new InvalidDataException("Data pack dependency cycle detected.");
-            MarketplaceVersion? v = version == null
-                ? await provider.GetLatestVersionAsync(project, instance.EngineVersion, new[] { "datapack" })
-                : await provider.GetVersionByIdAsync(provider.Name == "CurseForge" ? project + ":" + version : version);
+            var info = await provider.GetProjectInfoAsync(project);
+            var kind = info?.ProjectType switch { "resourcepack" => PackComponent.ResourcePack, "plugin" => PackComponent.Plugin, _ => PackComponent.DataPack };
+            MarketplaceVersion? v = version == null ? null : await provider.GetVersionByIdAsync(provider.Name == "CurseForge" ? project + ":" + version : version);
+            if (kind == PackComponent.DataPack && (info?.ProjectType == "mod" || info?.ProjectType == "modpack"))
+            {
+                // Modrinth lists some dual-loader data packs as "mod"; prefer a true data pack release.
+                v ??= version == null && provider.Name == "Modrinth" ? await provider.GetLatestVersionAsync(project,instance.EngineVersion,new[] { "datapack" }) : null;
+                if (v?.Loaders.Contains("datapack",StringComparer.OrdinalIgnoreCase)!=true)
+                { kind=engine.SupportsPlugins ? PackComponent.Plugin : PackComponent.Mod; if (version == null) v=null; }
+            }
+            if (depth==0 && kind!=PackComponent.DataPack) throw new InvalidDataException("The selected project is not a data pack.");
+            if ((kind==PackComponent.Plugin && !engine.SupportsPlugins) || (kind==PackComponent.Mod && !engine.SupportsMods))
+                throw new InvalidDataException($"Required companion {project} is incompatible with this server engine.");
+            if (v == null && version == null)
+                v = kind == PackComponent.ResourcePack && provider is ModrinthService mr ? await mr.FindResourcePackAsync(project,instance.EngineVersion)
+                    : await provider.GetLatestVersionAsync(project, instance.EngineVersion, kind switch { PackComponent.DataPack => new[]{"datapack"}, PackComponent.ResourcePack => new[]{""}, _ => engine.CompatibleLoaderNames });
             if (v == null || !string.Equals(v.ProjectId, project, StringComparison.OrdinalIgnoreCase) ||
                 (version != null && v.Id != version) || string.IsNullOrWhiteSpace(v.Id) ||
                 (!string.IsNullOrWhiteSpace(instance.EngineVersion) && instance.EngineVersion != "*" &&
                  !v.GameVersions.Contains(instance.EngineVersion, StringComparer.OrdinalIgnoreCase)) ||
-                (provider.Name == "Modrinth" && !v.Loaders.Contains("datapack", StringComparer.OrdinalIgnoreCase)))
-                throw new InvalidDataException($"Could not confirm a data-pack release of {project} for this Minecraft version. No files changed.");
-            if (!v.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || v.FileName != MarketplaceFileNameSanitizer.RequireSafeFileName(v.FileName) ||
-                !Uri.TryCreate(v.DownloadUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
-                string.IsNullOrWhiteSpace(v.Hash) || string.IsNullOrWhiteSpace(v.HashType) || !string.Equals(v.ReleaseType, "release", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"No stable, verified data pack ZIP for {project}. Check its project page for companion resource packs or mods.");
+                (provider.Name == "Modrinth" && kind==PackComponent.DataPack && !v.Loaders.Contains("datapack", StringComparer.OrdinalIgnoreCase)) ||
+                ((kind is PackComponent.Mod or PackComponent.Plugin) && (v.ServerSide=="unsupported" ||
+                 !engine.CompatibleLoaderNames.Intersect(v.Loaders.Append(v.SelectedLoader ?? ""),StringComparer.OrdinalIgnoreCase).Any())))
+                throw new InvalidDataException($"Could not confirm a compatible {kind} release of {project}. No files changed.");
+            string ext = kind is PackComponent.Mod or PackComponent.Plugin ? ".jar" : ".zip";
+            if (!v.FileName.EndsWith(ext, StringComparison.OrdinalIgnoreCase) || v.FileName != MarketplaceFileNameSanitizer.RequireSafeFileName(v.FileName) ||
+                !Uri.TryCreate(v.DownloadUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length!=0 ||
+                string.IsNullOrWhiteSpace(v.Hash) || string.IsNullOrWhiteSpace(v.HashType) || !string.Equals(v.ReleaseType,"release",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"No stable, verified file for {project}.");
+            kinds[project] = kind;
             foreach (var dep in v.Dependencies)
                 if (dep.Type == DependencyType.Required) await Visit(dep.ProjectId, dep.VersionId, depth + 1);
                 else if (dep.Type == DependencyType.Incompatible) incompatible.Add(dep.ProjectId);
@@ -62,6 +81,9 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
         await Visit(projectId, null, 0);
         if (approvedVersion != null && graph[projectId].Id != approvedVersion)
             throw new InvalidOperationException("The available version changed. Check for updates again.");
+        var companions = graph.Where(g=>kinds[g.Key]!=PackComponent.DataPack).Select(g=>new PackCompanion(kinds[g.Key],g.Value.ProjectTitle,g.Value.FileName)).ToArray();
+        if (companions.Length>0 && (approveCompanions==null || !await approveCompanions(companions)))
+            throw new OperationCanceledException("Companion components were not approved. Nothing changed.");
         using var operation = await new InstanceOperationCoordinator().AcquireAsync(instance.Path, true, ct);
         string provenancePath = Path.Combine(world, Provenance);
         if (new FileInfo(provenancePath).LinkTarget != null) throw new InvalidDataException("Linked pack registry.");
@@ -71,15 +93,26 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
         if (incompatible.Overlaps(graph.Keys) || known.Any(p => p.Provider == provider.Name && incompatible.Contains(p.Project)))
             throw new InvalidDataException("A requested data pack declares an incompatible installed dependency.");
         string staging = Path.Combine(instance.Path, ".pocketmc-pack-install-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(staging);
+        var manifestLock = companions.Length == 0 ? null : AddonManifestService.GetLock(instance.Path);
+        if(manifestLock!=null) await manifestLock.WaitAsync(ct);
         try
         {
+            Directory.CreateDirectory(staging);
             var transfers = new List<InstanceFileTransaction.Replacement>();
             var filenames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var downloader = new DownloaderService(http);
+            var plan = companions.Length == 0 ? null : new PackCompanionPlan(instance,provider.Name,staging,downloader);
+            if(plan!=null && plan.Installed.Any(e=>e.Provider==provider.Name && incompatible.Contains(e.ProjectId)))
+                throw new InvalidDataException("A companion conflicts with an installed add-on.");
             foreach (var pair in graph)
             {
                 var v = pair.Value;
+                if (kinds[pair.Key] != PackComponent.DataPack)
+                {
+                    if (!filenames.Add(kinds[pair.Key] + "/" + v.FileName)) throw new IOException("Two companion projects share a filename.");
+                    await plan!.StageAsync(kinds[pair.Key],v,transfers,ct);
+                    continue;
+                }
                 string target = JavaDataPackLibrary.Target(world, "datapacks", v.FileName);
                 string disabled = JavaDataPackLibrary.Target(world, "datapacks.disabled", v.FileName);
                 if (!filenames.Add(v.FileName)) throw new IOException("Two requested packs share a file name.");
@@ -114,13 +147,14 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
             }
             if (transfers.Count == 0) return 0;
             int count = transfers.Count(t => t.StagedPath != null);
+            if (plan != null) await plan.FinishAsync(transfers,ct);
             string registry = Path.Combine(staging, Provenance);
             await File.WriteAllTextAsync(registry, JsonSerializer.Serialize(known), ct);
             transfers.Add(new(registry, Path.Combine(worldRelative, Provenance)));
             InstanceFileTransaction.Commit(instance.Path, transfers, ct);
             return count;
         }
-        finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+        finally { manifestLock?.Release(); if (Directory.Exists(staging)) Directory.Delete(staging, true); }
     }
     public static ManagedDataPack? FindTracked(ServerInstance instance, JavaDataPack pack)
     {
@@ -167,7 +201,7 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
         return record;
     }
 
-    private static async Task<bool> MatchesAsync(string path,string expected,string algorithm,CancellationToken ct)
+    internal static async Task<bool> MatchesAsync(string path,string expected,string algorithm,CancellationToken ct)
     {
         await using var stream = File.OpenRead(path);
         using HashAlgorithm hash = algorithm.Replace("-","").ToUpperInvariant() switch {
