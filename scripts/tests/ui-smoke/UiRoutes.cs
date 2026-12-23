@@ -98,16 +98,35 @@ internal static class UiRoutes
     private static string Name(Control control) => AutomationProperties.GetName(control) ?? control.Name ??
         (control as ContentControl)?.Content as string ?? (control as TextBox)?.Watermark ??
         control.GetVisualDescendants().OfType<TextBlock>().Select(t=>t.Text).FirstOrDefault(t=>!string.IsNullOrWhiteSpace(t)) ?? control.GetType().Name;
-    private static Point? Reach(MainWindow window,Control control)
+    internal static Point? Reach(Window window,Control control)
     {
         control.BringIntoView(); Render();
-        foreach(var y in new[]{.5,.2,.8}) foreach(var x in new[]{.5,.2,.8})
+        if (Hit() is {} immediate) return immediate;
+        // Nested presenters may initially reveal only the inner panel. Also exercise scrolling
+        // the actual ancestor viewport, rather than counting an offscreen layout rectangle.
+        foreach(var scroller in control.GetVisualAncestors().OfType<ScrollViewer>())
         {
-            var point=control.TranslatePoint(new Point(control.Bounds.Width*x,control.Bounds.Height*y),window);
-            if(point is {} p && p.X>=0 && p.Y>=0 && p.X<window.ClientSize.Width && p.Y<window.ClientSize.Height &&
-                window.InputHitTest(p) is Visual hit && (hit==control || hit.GetVisualAncestors().Contains(control))) return point;
+            var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), scroller);
+            if (center is not {} c || scroller.Viewport.Width <= 0 || scroller.Viewport.Height <= 0) continue;
+            var x = scroller.Offset.X; var y = scroller.Offset.Y;
+            if(c.X<2 || c.X>scroller.Viewport.Width-2) x+=c.X-scroller.Viewport.Width/2;
+            if(c.Y<2 || c.Y>scroller.Viewport.Height-2) y+=c.Y-scroller.Viewport.Height/2;
+            scroller.Offset = new Vector(Math.Clamp(x,0,Math.Max(0,scroller.Extent.Width-scroller.Viewport.Width)),
+                                         Math.Clamp(y,0,Math.Max(0,scroller.Extent.Height-scroller.Viewport.Height)));
+            Render();
+            if(Hit() is {} afterScroll) return afterScroll;
         }
         return null;
+        Point? Hit()
+        {
+            foreach(var y in new[]{.5,.2,.8}) foreach(var x in new[]{.5,.2,.8})
+            {
+                var point=control.TranslatePoint(new Point(control.Bounds.Width*x,control.Bounds.Height*y),window);
+                if(point is {} p && p.X>=0 && p.Y>=0 && p.X<window.ClientSize.Width && p.Y<window.ClientSize.Height &&
+                    window.InputHitTest(p) is Visual hit && (hit==control || hit.GetVisualAncestors().Contains(control))) return point;
+            }
+            return null;
+        }
     }
     private static void Render()
     {
