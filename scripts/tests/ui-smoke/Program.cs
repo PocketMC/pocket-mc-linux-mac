@@ -14,7 +14,9 @@ using PocketMC.Core.Services;
 using PocketMC.Infrastructure.Services;
 using App = PocketMC.App.App;
 
-var screenshotDir = args.FirstOrDefault();
+var screenshotDir = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
+var matrix = args.Contains("--matrix");
+if (matrix) System.Net.Http.HttpClient.DefaultProxy = new System.Net.WebProxy("http://127.0.0.1:1", false); // No external test traffic.
 if (screenshotDir != null) Directory.CreateDirectory(screenshotDir);
 var temporary = Directory.CreateTempSubdirectory("pocketmc-ui-smoke-");
 try
@@ -117,6 +119,7 @@ try
     PumpUntil(() => window.GetVisualDescendants().OfType<DashboardView>().Any() && VisibleText(LocalizationService.T("Instances")));
     Check(VisibleText(LocalizationService.T("Stopped")), "status display translated without changing the server state");
     SaveFrame("dashboard-zh-CN.png");
+    if (matrix) UiRoutes.Run(window, dashboard, shell, settings, themes, screenshotDir, host.Services);
     var viewport = window.ClientSize;
     window.Close();
     var closed = new SettingsService(temporary.FullName).Settings;

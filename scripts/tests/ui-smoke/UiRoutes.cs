@@ -1,0 +1,115 @@
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using PocketMC.App.Localization;
+using PocketMC.App.ViewModels;
+using PocketMC.App.Views;
+using PocketMC.Core.Services;
+using PocketMC.Infrastructure.Services;
+using Microsoft.Extensions.DependencyInjection;
+
+internal static class UiRoutes
+{
+    private sealed record Observation(string Route, string Theme, int Zoom, string Anchor, bool Hit,
+        int RealizedControls, string[] UnreachedControls);
+
+    public static void Run(MainWindow window, DashboardViewModel dash, MainWindowViewModel shell, ISettingsService settings,
+        ThemeManager theme, string? dir, IServiceProvider services)
+    {
+        if (dir != null) { dir = Path.Combine(dir, "matrix"); Directory.CreateDirectory(dir); }
+        var results = new List<Observation>();
+        var card = dash.ListVm.Instances.First(c => c.Name == "SMP with friends");
+        var fixtureWorld = Path.Combine(card.Instance.Path, "Garden");
+        Directory.CreateDirectory(fixtureWorld);
+        File.WriteAllBytes(Path.Combine(fixtureWorld, "level.dat"), new byte[] {1});
+        LocalizationService.Instance.SetLanguage("en");
+        foreach (var appearance in new[] { ThemeMode.Light, ThemeMode.Dark })
+        foreach (var scale in new[] { 100, 150, 200 })
+        {
+            theme.ApplyTheme(appearance);
+            settings.Settings.UiScaling = scale; shell.RefreshUiScaling();
+            CheckRoute<DashboardView>("dashboard", () => shell.NavigateDashboardCommand.Execute(null),
+                view => view.GetVisualDescendants().OfType<Button>().Single(x => x.Command == dash.NewInstanceCommand));
+            CheckRoute<NewInstancePage>("create-server", () => dash.NewInstanceCommand.Execute(null),
+                view => view.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark == "my-survival-server"));
+            CheckRoute<ServerConsolePage>("console", () => dash.OpenConsoleCommand.Execute(card),
+                view => view.GetVisualDescendants().OfType<ToggleButton>().First(x => x.IsEffectivelyVisible && x.IsEffectivelyEnabled));
+            CheckRoute<ServerSettingsPage>("server-settings", () => dash.ServerSettingsCommand.Execute(card),
+                view => view.GetVisualDescendants().OfType<Button>().Single(b => b.CommandParameter as string == "3"));
+            if (shell.CurrentViewModel is ServerSettingsViewModel worldPage)
+            {
+                var tab = window.GetVisualDescendants().OfType<Button>().Single(b=>b.Command==worldPage.SelectTabCommand && b.CommandParameter as string == "3");
+                if (Reach(window,tab) is {} p)
+                {
+                    window.MouseDown(p, MouseButton.Left); window.MouseUp(p, MouseButton.Left); Render();
+                    if (worldPage.SelectedTabIndex != 3 || !worldPage.World.AvailableWorlds.Contains("Garden"))
+                        throw new InvalidOperationException("Actual World & Files selection or disposable world inventory failed.");
+                }
+            }
+            CheckRoute<AppSettingsPage>("app-settings", () => shell.NavigateSettingsCommand.Execute(null),
+                view => view.GetVisualDescendants().OfType<Button>().Single(b=>b.Command == ((AppSettingsViewModel)view.DataContext!).SaveSettingsCommand));
+            CheckRoute<RemoteControlPage>("remote", () => shell.NavigateRemoteControlCommand.Execute(null),
+                view => view.GetVisualDescendants().OfType<ToggleButton>().First(b=>b.Content as string=="Users & Permissions"));
+
+            void CheckRoute<T>(string route, Action navigate, Func<T, Control> anchor) where T : UserControl
+            {
+                navigate();
+                T? page = null;
+                var deadline=DateTime.UtcNow.AddSeconds(6);
+                do {
+                    Render();
+                    page=window.GetVisualDescendants().OfType<T>().FirstOrDefault(p=>p.IsEffectivelyVisible);
+                    if(page!=null && page.Bounds.Width>0) break;
+                    Thread.Sleep(8);
+                } while(DateTime.UtcNow<deadline);
+                if(page==null) throw new InvalidOperationException($"No live view for {route}.");
+                var scrollers=page.GetVisualDescendants().OfType<ScrollViewer>().ToList();
+                var outer=window.FindControl<ScrollViewer>("ZoomViewport");
+                if(outer!=null)outer.Offset=default;
+                foreach(var scroller in scrollers) scroller.Offset=default;
+                Render();
+                if(dir!=null)
+                {
+                    using var frame=window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No frame");
+                    frame.Save(Path.Combine(dir,$"{route}-{appearance.ToString().ToLowerInvariant()}-{scale}.png"));
+                }
+                var representative=anchor(page);
+                var point=Reach(window,representative);
+                var all=page.GetVisualDescendants().OfType<Control>().Where(c=>c.IsEffectivelyVisible && c.IsEffectivelyEnabled &&
+                    c.Focusable && c.Bounds.Width>4 && c.Bounds.Height>4 && c is Button or ComboBox or TextBox or Slider).ToList();
+                var missed=all.Where(c=>Reach(window,c)==null).Select(Name).Distinct().ToArray();
+                results.Add(new(route,appearance.ToString(),scale,Name(representative),point!=null,all.Count,missed));
+                Console.WriteLine($"UI {appearance} {scale}% {route}: anchor={(point!=null?"yes":"NO")}; {all.Count} realized, unreached: {string.Join(", ",missed)}");
+            }
+        }
+        if(dir!=null) File.WriteAllText(Path.Combine(dir,"reachability.json"),JsonSerializer.Serialize(results,new JsonSerializerOptions{WriteIndented=true}));
+        if(results.Any(r=>!r.Hit))throw new InvalidOperationException("One or more route anchors could not be reached. See matrix report.");
+        Console.WriteLine($"PASS {results.Count} route/theme/zoom cases: primary controls reachable by pointer after scrolling. Other controls are reported separately.");
+    }
+    private static string Name(Control control) => AutomationProperties.GetName(control) ?? control.Name ??
+        (control as ContentControl)?.Content as string ?? (control as TextBox)?.Watermark ??
+        control.GetVisualDescendants().OfType<TextBlock>().Select(t=>t.Text).FirstOrDefault(t=>!string.IsNullOrWhiteSpace(t)) ?? control.GetType().Name;
+    private static Point? Reach(MainWindow window,Control control)
+    {
+        control.BringIntoView(); Render();
+        foreach(var y in new[]{.5,.2,.8}) foreach(var x in new[]{.5,.2,.8})
+        {
+            var point=control.TranslatePoint(new Point(control.Bounds.Width*x,control.Bounds.Height*y),window);
+            if(point is {} p && p.X>=0 && p.Y>=0 && p.X<window.ClientSize.Width && p.Y<window.ClientSize.Height &&
+                window.InputHitTest(p) is Visual hit && (hit==control || hit.GetVisualAncestors().Contains(control))) return point;
+        }
+        return null;
+    }
+    private static void Render()
+    {
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+    }
+}
