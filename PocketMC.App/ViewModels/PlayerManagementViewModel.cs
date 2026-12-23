@@ -20,6 +20,8 @@ namespace PocketMC.App.ViewModels
     public partial class PlayerManagementViewModel : ObservableObject, IDisposable
     {
         private readonly IInstanceService _instanceService;
+        private readonly PlayerGamemodeStore _gamemodes = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid,string),TaskCompletionSource<string>> _pendingGamemodes = new();
         private readonly IPlayerService _playerService;
         private readonly IProcessRunner _processRunner;
         private readonly BanSidecarService _banSidecarService;
@@ -144,6 +146,12 @@ namespace PocketMC.App.ViewModels
 
         public void Initialize(ServerInstance instance)
         {
+            if (SelectedInstance?.Id != instance.Id)
+            {
+                foreach(var pending in _pendingGamemodes.Values) pending.TrySetCanceled();
+                _pendingGamemodes.Clear();
+                OnlinePlayerCards.Clear();
+            }
             SelectedInstance = instance;
             UpdateOnlineStatus();
             LoadWhitelistEnabledState();
@@ -181,6 +189,7 @@ namespace PocketMC.App.ViewModels
                 var wl = await _playerService.GetWhitelistAsync(instance);
                 var opsList = await _playerService.GetOpsAsync(instance);
                 var bannedEntries = await Task.Run(()=>LoadBannedEntries(instance));
+                var savedModes = await Task.Run(()=>_gamemodes.ReadAsync(instance,online));
 
                 if (_disposed) return;
 
@@ -192,6 +201,9 @@ namespace PocketMC.App.ViewModels
                         UpdateOnlineStatus();
                         LoadWhitelistEnabledState();
                         ApplyCollections(online, wl, opsList, bannedEntries);
+                        foreach(var card in OnlinePlayerCards)
+                            if(string.IsNullOrEmpty(card.ConfirmedGameMode) && !card.IsGamemodeLoading &&
+                                savedModes.TryGetValue(card.Name,out var savedMode)) card.SetGameModeFromServer(savedMode);
                     }
                 });
             }
@@ -522,11 +534,31 @@ namespace PocketMC.App.ViewModels
 
         private async Task ChangePlayerGamemodeAsync(PlayerViewModel player, string mode)
         {
-            if (SelectedInstance == null || string.IsNullOrWhiteSpace(player.Name)) return;
-
-            string formatted = CommandFormatter.FormatPlayerName(player.Name, SelectedInstance.EngineType.ToString());
-            await SendConsoleCommand($"gamemode {mode} {formatted}");
-            player.SetGameModeFromServer(mode);
+            var instance=SelectedInstance;
+            if(instance==null || !Running(instance) || !player.GameModes.Contains(mode) ||
+                !CommandFormatter.TryFormatPlayerName(player.Name,instance.EngineType.ToString(),out var formatted))
+            {
+                player.SetGameModeFromServer(player.ConfirmedGameMode); return;
+            }
+            var key=(instance.Id,player.Name.ToUpperInvariant());
+            var confirmation=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if(!_pendingGamemodes.TryAdd(key,confirmation)) return;
+            try
+            {
+                ActionError=string.Empty;
+                await _processRunner.SendCommandAsync(instance,$"gamemode {mode} {formatted}");
+                var actual=await confirmation.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                if(SelectedInstance?.Id==instance.Id) player.SetGameModeFromServer(actual);
+            }
+            catch(Exception ex) when(ex is TimeoutException or OperationCanceledException or IOException or InvalidOperationException)
+            {
+                if(!_disposed && SelectedInstance?.Id==instance.Id)
+                {
+                    player.SetGameModeFromServer(player.ConfirmedGameMode);
+                    ActionError="The server did not confirm that gamemode change.";
+                }
+            }
+            finally { _pendingGamemodes.TryRemove(key,out _); }
         }
 
         private async Task<bool> SubmitPlayerReasonAsync(PlayerViewModel player, string action, string reason)
@@ -631,10 +663,15 @@ namespace PocketMC.App.ViewModels
                 return;
             }
 
-            if (PlayerGamemodeLogParser.TryParse(line, out var ev) && ev != null)
+            var instance=SelectedInstance;
+            if (PlayerGamemodeLogParser.TryParse(line, out var ev) && ev != null &&
+                CommandFormatter.IsValidPlayerName(ev.PlayerName,instance.EngineType.ToString()))
             {
+                if(_pendingGamemodes.TryGetValue((instance.Id,ev.PlayerName.ToUpperInvariant()),out var confirmation))
+                    confirmation.TrySetResult(ev.Gamemode);
                 PostToUi(() =>
                 {
+                    if(_disposed || SelectedInstance?.Id!=instance.Id) return;
                     var card = OnlinePlayerCards.FirstOrDefault(p => string.Equals(p.Name, ev.PlayerName, StringComparison.OrdinalIgnoreCase));
                     card?.SetGameModeFromServer(ev.Gamemode);
                 });
@@ -759,6 +796,7 @@ namespace PocketMC.App.ViewModels
         public void Dispose()
         {
             _disposed = true;
+            foreach(var pending in _pendingGamemodes.Values) pending.TrySetCanceled();
             if (_timer != null)
             {
                 _timer.Stop();

@@ -139,6 +139,9 @@ namespace PocketMC.Infrastructure.Services
                     if (args.Data != null)
                     {
                         _logService.WriteLog(instance.Slug, args.Data);
+                        if(instance.EngineType is EngineType.Bedrock or EngineType.PocketMine &&
+                            PlayerGamemodeLogParser.TryParse(args.Data,out var gamemode) && gamemode!=null)
+                            _ = RememberGamemodeAsync(instance,gamemode);
                         if(instance.EngineType==EngineType.Bedrock && args.Data.Contains("Player connected:",StringComparison.OrdinalIgnoreCase))
                             _ = EnforcePersistedBedrockBanAsync(instance,process,args.Data);
                     }
@@ -192,6 +195,13 @@ namespace PocketMC.Infrastructure.Services
 
         // Windows portable exports intentionally omit host-specific engine binaries. Restore
         // the selected host payload on first launch without overwriting imported worlds/config.
+        private async Task RememberGamemodeAsync(ServerInstance instance,PlayerGamemodeChangeEvent change)
+        {
+            try { await PlayerGamemodeStore.RememberAsync(instance,change.PlayerName,change.Gamemode); }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+            { _logService.WriteLog(instance.Slug,"[PocketMC] Could not save confirmed player mode: "+ex.Message); }
+        }
+
         private async Task EnforcePersistedBedrockBanAsync(ServerInstance instance, Process process, string line)
         {
             try

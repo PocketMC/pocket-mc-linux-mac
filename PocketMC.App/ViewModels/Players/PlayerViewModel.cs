@@ -40,10 +40,10 @@ public partial class PlayerViewModel : ObservableObject
     private bool _isServerOnline = true;
 
     [ObservableProperty]
-    private string _selectedGameMode = "survival";
+    private string _selectedGameMode = string.Empty;
 
     [ObservableProperty]
-    private string _confirmedGameMode = "survival";
+    private string _confirmedGameMode = string.Empty;
 
     [ObservableProperty]
     private bool _isReasonPromptVisible;
@@ -194,7 +194,8 @@ public partial class PlayerViewModel : ObservableObject
             "creative" => "creative",
             "adventure" => "adventure",
             "spectator" => "spectator",
-            _ => "survival"
+            "survival" => "survival",
+            _ => string.Empty
         };
     }
 }

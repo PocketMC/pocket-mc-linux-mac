@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="fNbt" Version="2.1.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
     <PackageReference Include="Avalonia" Version="11.2.2" />
     <PackageReference Include="Dropbox.Api" Version="6.37.0" />

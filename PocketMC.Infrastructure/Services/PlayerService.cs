@@ -127,7 +127,7 @@ namespace PocketMC.Infrastructure.Services
             return $"{rawId.Substring(0, 8)}-{rawId.Substring(8, 4)}-{rawId.Substring(12, 4)}-{rawId.Substring(16, 4)}-{rawId.Substring(20)}";
         }
 
-        private string GenerateOfflineUUID(string username)
+        internal static string GenerateOfflineUUID(string username)
         {
             using (var md5 = System.Security.Cryptography.MD5.Create())
             {
