@@ -1,0 +1,110 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using PocketMC.App.Localization;
+using PocketMC.App.ViewModels;
+using PocketMC.App.Views;
+using PocketMC.Core.Models;
+using PocketMC.Core.Services;
+using PocketMC.Infrastructure.Services;
+using App = PocketMC.App.App;
+
+var screenshotDir = args.FirstOrDefault();
+if (screenshotDir != null) Directory.CreateDirectory(screenshotDir);
+var temporary = Directory.CreateTempSubdirectory("pocketmc-ui-smoke-");
+try
+{
+    // Full production registrations, with a disposable profile and hosted network services NOT started.
+    var settings = new SettingsService(temporary.FullName);
+    settings.SetDataRoot(Path.Combine(temporary.FullName, "data"));
+    settings.Settings.EnableTelemetry = false;
+    settings.Settings.EnableAutoUpdates = false;
+    settings.Settings.EnableDiscordRpc = false;
+    settings.Settings.WindowBackdrop = "None";
+    settings.Save();
+    using var host = PocketMC.App.Program.CreateHostBuilder(Array.Empty<string>())
+        .ConfigureServices(services => services.AddSingleton<ISettingsService>(settings)).Build();
+    var store = host.Services.GetRequiredService<IInstanceService>();
+    store.CreateInstanceAsync("SMP with friends", EngineType.Paper, "1.21.4").GetAwaiter().GetResult();
+    var hidden = store.CreateInstanceAsync("Creative archive", EngineType.VanillaJava, "1.21.4").GetAwaiter().GetResult();
+    hidden.IsHidden = true;
+    store.SaveInstanceAsync(hidden).GetAwaiter().GetResult();
+    App.Services = host.Services;
+    AppBuilder.Configure<App>().UseSkia().WithInterFont()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+        .SetupWithoutStarting();
+    LocalizationService.Instance.SetLanguage("en");
+    var window = host.Services.GetRequiredService<MainWindow>();
+    window.Width = 1160;
+    window.Height = 760;
+    window.Show();
+    var dashboard = host.Services.GetRequiredService<DashboardViewModel>();
+    PumpUntil(() => window.GetVisualDescendants().OfType<DashboardView>().Any() &&
+                    dashboard.ListVm.Instances.Count == 1);
+    Check(VisibleText("SMP with friends") && !VisibleText("Creative archive"), "booted dashboard reflects saved visible instance");
+    SaveFrame("dashboard-en.png");
+    var showAll = window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content as string == "Show All (1 hidden)");
+    Click(showAll);
+    PumpUntil(() => showAll.IsChecked == true && dashboard.ListVm.Instances.Count == 2);
+    Check(VisibleText("Creative archive"), "clicking Show All reveals the saved hidden instance");
+    SaveFrame("dashboard-show-all.png");
+    Click(showAll);
+    PumpUntil(() => dashboard.ListVm.Instances.Count == 1);
+    // Switch the selected language through the real Settings VM save path.
+    var shell = (MainWindowViewModel)window.DataContext!;
+    shell.NavigateSettingsCommand.Execute(null);
+    PumpUntil(() => window.GetVisualDescendants().OfType<AppSettingsPage>().Any());
+    var settingsVm = (AppSettingsViewModel)shell.CurrentViewModel!;
+    settingsVm.SelectedLanguage = settingsVm.Languages.Single(l => l.Tag == "zh-CN");
+    settingsVm.SaveSettingsCommand.Execute(null);
+    PumpUntil(() => VisibleText(LocalizationService.T("App Settings")));
+    Check(new SettingsService(temporary.FullName).Settings.Language == "zh-CN", "language persisted on disk");
+    SaveFrame("settings-zh-CN.png");
+    shell.NavigateDashboardCommand.Execute(null);
+    PumpUntil(() => window.GetVisualDescendants().OfType<DashboardView>().Any() && VisibleText(LocalizationService.T("Instances")));
+    SaveFrame("dashboard-zh-CN.png");
+    window.Close();
+    Console.WriteLine("PASS Linux/headless shell, pointer input, dashboard filtering and Settings language switch.");
+
+    bool VisibleText(string text) => window.GetVisualDescendants().OfType<TextBlock>()
+        .Any(t => t.IsEffectivelyVisible && t.Text == text);
+    void Click(Control control)
+    {
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
+        if (point == null) throw new InvalidOperationException("Unattached checkbox");
+        window.MouseMove(point.Value);
+        window.MouseDown(point.Value, MouseButton.Left);
+        window.MouseUp(point.Value, MouseButton.Left);
+    }
+    void SaveFrame(string name)
+    {
+        using var image = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Renderer returned no frame.");
+        Check(image.PixelSize.Width >= 1000 && image.PixelSize.Height >= 600, $"rendered {name} at {image.PixelSize}");
+        if (screenshotDir != null) image.Save(Path.Combine(screenshotDir, name));
+    }
+}
+finally { temporary.Delete(recursive: true); }
+
+static void PumpUntil(Func<bool> ready)
+{
+    var expires = DateTime.UtcNow.AddSeconds(15);
+    do
+    {
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        if (ready()) return;
+        Thread.Sleep(10);
+    } while (DateTime.UtcNow < expires);
+    throw new TimeoutException("Expected UI state not reached.");
+}
+
+static void Check(bool condition, string evidence)
+{
+    if (!condition) throw new InvalidOperationException(evidence);
+    Console.WriteLine("OK " + evidence);
+}
