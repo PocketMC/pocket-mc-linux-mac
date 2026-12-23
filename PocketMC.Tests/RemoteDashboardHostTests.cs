@@ -72,7 +72,7 @@ public class RemoteDashboardHostTests
             var tunnelManager = new RemoteTunnelManager(Array.Empty<IRemoteTunnelProvider>());
 
             var statusService = new RemoteStatusService(fakeInstService, fakeProcessRunner, fakePlayerService, metricsTracker, localNet);
-            var controlService = new RemoteInstanceControlService(fakeInstService, fakeProcessRunner);
+            var controlService = new RemoteInstanceControlService(fakeInstService, new RecordingRemoteLifecycle());
             var playerActionService = new RemotePlayerActionService(fakeInstService, fakeProcessRunner, auditLog);
 
             var host = new RemoteDashboardHost(
