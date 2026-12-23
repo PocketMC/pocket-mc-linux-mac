@@ -5,6 +5,14 @@ namespace PocketMC.Tests;
 
 public sealed class PlayerGamemodeLogParserTests
 {
+    [Fact]
+    public void StackedLoggerHeadersKeepBracketedOperatorResponseIntact()
+    {
+        var line = "[12:34:56] [Server thread/INFO]: [minecraft/ServerGamePacketListenerImpl]: [Server: Set Alex's game mode to Creative Mode]";
+        Assert.Equal("Alex", PlayerGamemodeLogParser.TryParse(line)?.PlayerName);
+        Assert.Null(PlayerGamemodeLogParser.TryParse("[Server: <Alex> I am in creative mode]"));
+    }
+
     [Theory]
     [InlineData("[12:34:56 INFO]: Set Steve's game mode to Creative Mode", "Steve", "creative")]
     [InlineData("[12:34:56] [Server thread/INFO]: Set Alex's game mode to Survival Mode", "Alex", "survival")]

@@ -25,68 +25,61 @@ public static class PlayerGamemodeLogParser
     // Strips ANSI escape sequences (e.g. \x1b[0;33;49m)
     private static readonly Regex AnsiRegex = new(
         @"\x1B\[[0-?]*[ -/]*[@-~]",
-        RegexOptions.Compiled,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant,
         RegexTimeout);
 
     // Strips command output prefix
     private static readonly Regex CommandOutputPrefixRegex = new(
         @"^\s*Command\s+output\s*\|\s*",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
-        RegexTimeout);
-
-    // Strips server log prefixes: timestamps and standard logger brackets followed by optional colon
-    // e.g. [12:34:56 INFO]: or [12:34:56] [Server thread/INFO]: or [2026-04-28 18:10:30:571 INFO]
-    private static readonly Regex ServerLogPrefixRegex = new(
-        @"^(?:\[\d{2,4}[-:\s\.\d]+(?:(?:\s+(?:INFO|WARN|ERROR|DEBUG|TRACE))|Z)?\]\s*:?\s*)*(?:\[(?:Server(?:\s+thread)?|main|Worker\S*|\w+)?\s*(?:/)?\s*(?:INFO|WARN|ERROR|DEBUG|TRACE)\]\s*:?\s*)?(?:\[(?:minecraft/)?\S+\]\s*:\s*)?",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     // 1. Operator/Server setting target: "Set Steve's game mode to Creative Mode" or "[Server: Set Steve's game mode to Creative Mode]"
     private static readonly Regex SetTargetGamemodeRegex = new(
         @"^(?:\[[^:\]]+:\s*)?Set\s+(?<player>.+?)'s\s+game\s*mode\s+to\s+(?<mode>Survival|Creative|Adventure|Spectator|\w+)(?:\s+Mode)?(?:\s*\])?\.?$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     // 2. Self gamemode change in-game: "[Steve: Set own game mode to Creative Mode]" or "Steve set own game mode to Creative Mode"
     private static readonly Regex SetOwnGamemodeRegex = new(
         @"^(?:\[(?<player>[^:\]]+):\s*Set\s+own\s+game\s*mode\s+to\s+(?<mode>Survival|Creative|Adventure|Spectator|\w+)(?:\s+Mode)?\]|(?<player>.+?)\s+set\s+own\s+game\s*mode\s+to\s+(?<mode>Survival|Creative|Adventure|Spectator|\w+)(?:\s+Mode)?)\.?$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     // 3. Updated gamemode: "Steve's game mode has been updated to Creative Mode" or "Player Steve's game mode has been updated to Creative"
     private static readonly Regex GamemodeUpdatedRegex = new(
         @"^(?:Player\s+)?(?<player>.+?)'s\s+game\s*mode\s+(?:has\s+been\s+updated\s+to|was\s+changed\s+to)\s+(?<mode>Survival|Creative|Adventure|Spectator|\w+)(?:\s+Mode)?\.?$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     // 4. Bedrock / PocketMine phrasing: "Game mode of Steve has been updated to Creative Mode" or "Game mode of player 'Steve' changed to 'creative'"
     private static readonly Regex GameModeOfPlayerRegex = new(
         @"^Game\s*mode\s+of\s+(?:player\s+)?['""]?(?<player>.+?)['""]?\s+(?:has\s+been\s+updated\s+to|changed\s+to|was\s+changed\s+to|set\s+to)\s+['""]?(?<mode>Survival|Creative|Adventure|Spectator|\w+)['""]?(?:\s+Mode)?\.?$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     // 5. Essentials / Plugin phrasing: "[Essentials] Set game mode Creative for Steve" or "Set game mode creative for Steve"
     private static readonly Regex EssentialsSetGamemodeRegex = new(
         @"^(?:\[[^\]]+\]\s*)?Set\s+game\s*mode\s+(?<mode>Survival|Creative|Adventure|Spectator|\w+)\s+for\s+(?<player>.+?)\.?$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     // 6. Generic Gamemode for <player> set to <mode>
     private static readonly Regex GamemodeForPlayerRegex = new(
         @"^(?:Gamemode|Game\s*mode)\s+for\s+(?<player>.+?)\s+set\s+to\s+(?<mode>Survival|Creative|Adventure|Spectator|\w+)\.?$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     // 7. Bedrock direct set: "Player Steve set game mode to Creative" or "Set Steve game mode to Creative"
     private static readonly Regex BedrockDirectSetRegex = new(
         @"^(?:Player\s+)?(?<player>.+?)\s+set\s+game\s*mode\s+to\s+(?<mode>Survival|Creative|Adventure|Spectator|\w+)(?:\s+Mode)?\.?$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     // 10. Query entity data response: "Steve has the following entity data: 2" or "Steve has the following entity data: 1b" or "[Server: Steve has the following entity data: 2]"
     private static readonly Regex EntityDataGamemodeRegex = new(
         @"^(?:\[[^:\]]+:\s*)?(?<player>[^\s:]+)\s+has\s+the\s+following\s+entity\s+data:\s*(?<mode>[0-3])[bdsf]?(?:\s*\])?\.?$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     /// <summary>
@@ -124,7 +117,13 @@ public static class PlayerGamemodeLogParser
             return null;
         }
 
-        string cleanLine = CleanLine(rawLine!);
+        try { return ParseConfirmedLine(rawLine!); }
+        catch (RegexMatchTimeoutException) { return null; } // A status hint must never break the log reader.
+    }
+
+    private static PlayerGamemodeChangeEvent? ParseConfirmedLine(string rawLine)
+    {
+        string cleanLine = CleanLine(rawLine);
         if (string.IsNullOrWhiteSpace(cleanLine) || cleanLine.StartsWith('<') || cleanLine.Contains(" issued server command:", StringComparison.OrdinalIgnoreCase) || cleanLine.Contains(" executed command:", StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -228,17 +227,30 @@ public static class PlayerGamemodeLogParser
 
         text = CommandOutputPrefixRegex.Replace(text, string.Empty).Trim();
 
-        // If line has standard server log prefixes, strip them:
-        Match prefixMatch = ServerLogPrefixRegex.Match(text);
-        if (prefixMatch.Success && prefixMatch.Length > 0)
+        // Peel standard logger headers left to right. Bracketed command feedback is
+        // the message, not a header (e.g. "[Server: Set Alex's game mode ...]").
+        ReadOnlySpan<char> rest = text;
+        while (!rest.IsEmpty && rest[0] == '[')
         {
-            // Only strip if the remaining text isn't empty
-            string remaining = text[prefixMatch.Length..].Trim();
-            if (!string.IsNullOrWhiteSpace(remaining))
-            {
-                text = remaining;
-            }
+            int end = rest.IndexOf(']');
+            if (end < 2) break;
+            var header = rest[1..end];
+            var remaining = rest[(end + 1)..].TrimStart();
+            if (remaining.IsEmpty) break;
+            bool colon = remaining[0] == ':';
+            bool timestamp = char.IsAsciiDigit(header[0]) &&
+                (header.Contains(':') || header.Contains('-'));
+            bool logger = header.EndsWith("/INFO", StringComparison.OrdinalIgnoreCase) ||
+                header.EndsWith("/WARN", StringComparison.OrdinalIgnoreCase) ||
+                header.EndsWith("/ERROR", StringComparison.OrdinalIgnoreCase) ||
+                header.EndsWith("/DEBUG", StringComparison.OrdinalIgnoreCase) ||
+                header.EndsWith("/TRACE", StringComparison.OrdinalIgnoreCase) ||
+                header.Equals("INFO", StringComparison.OrdinalIgnoreCase);
+            bool module = colon && !header.Contains(':') && !header.Contains(' ');
+            if (!timestamp && !logger && !module) break;
+            rest = colon ? remaining[1..].TrimStart() : remaining;
         }
+        text = rest.ToString();
 
         return text;
     }
