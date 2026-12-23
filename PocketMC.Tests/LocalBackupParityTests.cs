@@ -201,6 +201,16 @@ public sealed class LocalBackupParityTests : IDisposable
         Assert.True(File.Exists(journal));
     }
 
+    [Fact]
+    public void NewReplacementNeverOverwritesUnreadablePendingRecoveryJournal()
+    {
+        var journal=Path.Combine(_root,".pocketmc-file-transaction.json");
+        File.WriteAllText(journal,"{interrupted");string before=File.ReadAllText(Path.Combine(_root,"demo","level.dat"));
+        var stage=Path.Combine(_root,"staged");File.WriteAllText(stage,"new");
+        Assert.Throws<System.Text.Json.JsonException>(()=>InstanceFileTransaction.Commit(_root,new[]{new InstanceFileTransaction.Replacement(stage,"demo/level.dat")}));
+        Assert.Equal("{interrupted",File.ReadAllText(journal));Assert.True(File.Exists(stage));Assert.Equal(before,File.ReadAllText(Path.Combine(_root,"demo","level.dat")));
+    }
+
     private sealed class Runner(FakeConsoleLogService logs) : IProcessRunner
     {
         public List<string> Commands { get; } = new();
