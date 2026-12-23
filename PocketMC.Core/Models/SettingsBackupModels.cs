@@ -10,12 +10,12 @@ public class SettingsBackupCategories
     public bool IncludeStoragePaths { get; set; } = true;
     public bool IncludeNotifications { get; set; } = true;
     public bool IncludeAiConfiguration { get; set; } = true;
-    public bool IncludeAiApiKeys { get; set; } = true;
-    public bool IncludeCurseForgeApiKey { get; set; } = true;
-    public bool IncludeDiscord { get; set; } = true;
-    public bool IncludePlayitTunnel { get; set; } = true;
-    public bool IncludeCloudBackups { get; set; } = true;
-    public bool IncludeRemoteControl { get; set; } = true;
+    public bool IncludeAiApiKeys { get; set; }
+    public bool IncludeCurseForgeApiKey { get; set; }
+    public bool IncludeDiscord { get; set; }
+    public bool IncludePlayitTunnel { get; set; }
+    public bool IncludeCloudBackups { get; set; }
+    public bool IncludeRemoteControl { get; set; }
 }
 
 public class AppBehaviorBackupData

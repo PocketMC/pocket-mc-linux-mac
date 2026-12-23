@@ -138,7 +138,7 @@ namespace PocketMC.Infrastructure.Services
             }
         }
 
-        private static void WritePrivateSettings(string path, byte[] contents)
+        internal static void WritePrivateSettings(string path, byte[] contents)
         {
             var temp = path + $".{Guid.NewGuid():N}.tmp";
             try

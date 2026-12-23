@@ -8,6 +8,8 @@ Start with **Remote Control → Local network only**. A computer or phone on the
 - **Dashboard operators:** use Users & Permissions to assign specific servers and actions. The owner’s global switches also apply. Removing an operator invalidates that account's dashboard sessions. File changes are restricted to a signed-in owner. An incomplete file transfer never replaces the existing game file. Large uploads are split in the browser with per-file progress; the limit is 500 MiB per file.
 - **Cloud backups:** Google Drive and Dropbox return to a loopback callback on the desktop which initiated sign-in. OneDrive uses MSAL and the linked account. On a computer with several Microsoft accounts, confirm the backup destination after signing in. Unrecognized or expired credentials mean reconnect, not switch destinations automatically.
 
+**Settings backups:** Exported JSON is not encrypted. Credentials are excluded by default. Select a credential category individually only to migrate it to a trusted device; never post that backup in support threads. PocketMC creates backup files with owner-only permissions on Unix.
+
 ## Usage statistics
 
 Usage reporting is **off by default**. Older profiles with the old default-checked toggle do not send anything without a new explicit choice. When you turn it on and save in Settings, PocketMC sends a random per-installation ID, app version and OS, open/closed state, the number and engine types of running servers, and server create/delete events to PocketMC’s telemetry proxy. It sends no hardware ID, player identifiers, paths, names, account information or logs. The network service sees a connection IP and may infer country using its proxy. The app never queries a geolocation service.

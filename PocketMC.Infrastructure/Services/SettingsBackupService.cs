@@ -249,8 +249,9 @@ public class SettingsBackupService
 
     public void ExportToFile(string filePath, SettingsBackupPackage package)
     {
-        string json = ExportToJson(package);
-        File.WriteAllText(filePath, json);
+        if (new FileInfo(filePath).LinkTarget != null)
+            throw new IOException("Choose a regular file for the settings backup, not a symbolic link.");
+        SettingsService.WritePrivateSettings(filePath, JsonSerializer.SerializeToUtf8Bytes(package, JsonOptions));
     }
 
     public SettingsBackupPackage ImportFromFile(string filePath)

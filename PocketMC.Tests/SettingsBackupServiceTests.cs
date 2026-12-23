@@ -36,6 +36,32 @@ public class SettingsBackupServiceTests
     }
 
     [Fact]
+    public void DefaultExportDoesNotIncludeCredentialsAndExistingFilesBecomeOwnerOnly()
+    {
+        var service = new SettingsBackupService();
+        var settings = new Settings { CurseForgeApiKey = "fixture-secret", DiscordApiKey = "fixture-discord" };
+        settings.AiApiKeys["fixture"] = "fixture-ai";
+        var package = service.CreateBackupPackage(settings, new SettingsBackupCategories());
+        Assert.Null(package.Discord);
+        Assert.Null(package.CurseForge);
+        Assert.Null(package.PlayitTunnel);
+        Assert.Null(package.CloudBackups);
+        Assert.Null(package.RemoteControl);
+        Assert.Empty(package.AiConfiguration!.AiApiKeys);
+        string path = System.IO.Path.GetTempFileName();
+        try
+        {
+            if (!OperatingSystem.IsWindows()) System.IO.File.SetUnixFileMode(path,
+                System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite | System.IO.UnixFileMode.GroupRead);
+            service.ExportToFile(path, package);
+            Assert.DoesNotContain("fixture-secret", System.IO.File.ReadAllText(path));
+            if (!OperatingSystem.IsWindows()) Assert.Equal(System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite,
+                System.IO.File.GetUnixFileMode(path));
+        }
+        finally { System.IO.File.Delete(path); }
+    }
+
+    [Fact]
     public void ExportAndImportJson_RoundtripsSuccessfullyAndAppliesToSettings()
     {
         var original = new Settings
@@ -49,7 +75,7 @@ public class SettingsBackupServiceTests
         };
 
         var service = new SettingsBackupService();
-        var package = service.CreateBackupPackage(original, new SettingsBackupCategories(), "1.2.0");
+        var package = service.CreateBackupPackage(original, new SettingsBackupCategories { IncludeCurseForgeApiKey = true }, "1.2.0");
 
         string json = service.ExportToJson(package);
         Assert.False(string.IsNullOrWhiteSpace(json));
