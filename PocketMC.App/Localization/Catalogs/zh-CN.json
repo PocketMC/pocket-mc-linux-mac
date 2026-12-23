@@ -2442,6 +2442,7 @@
     "Quick Create": "快速创建",
     "Delete tunnel": "删除隧道",
     "What's New in PocketMC": "PocketMC 更新内容",
-    "Highlights, features, and platform enhancements.": "新功能、亮点与平台改进。"
+    "Highlights, features, and platform enhancements.": "新功能、亮点与平台改进。",
+    "System wallpaper (PocketMC image if unavailable)": "系统壁纸（不可用时使用 PocketMC 默认图片）"
   }
 }

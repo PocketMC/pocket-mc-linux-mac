@@ -161,7 +161,7 @@ public partial class AppSettingsViewModel : ObservableObject
 
     public string CurrentVersionLabel => $"Installed Version: {AppConfig.AppVersion} ({AppConfig.Channel})";
     public string CustomBgDisplayName => string.IsNullOrWhiteSpace(CustomBackgroundImagePath)
-        ? "PocketMC Default Wallpaper"
+        ? Localization.L.T("System wallpaper (PocketMC image if unavailable)")
         : Path.GetFileName(CustomBackgroundImagePath);
 
     public bool IsOllamaProvider => string.Equals(AiProvider, "Ollama", StringComparison.OrdinalIgnoreCase);

@@ -6,6 +6,8 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using PocketMC.Core.Services;
+using PocketMC.Platform.Appearance;
+using Avalonia.Threading;
 using SkiaSharp;
 
 namespace PocketMC.App.Services;
@@ -16,12 +18,15 @@ public sealed class WallpaperBackdropService : IDisposable
     private readonly ISettingsService? _settingsService;
 
     private Bitmap? _cachedBlurredBitmap;
-    private string? _cachedWallpaperPath;
-    private double _cachedBlurRadius = -1;
+    private readonly DesktopWallpaper _desktop;
+    private string? _cachedKey;
+    private CancellationTokenSource? _pending;
+    private int _revision;
 
-    public WallpaperBackdropService(ISettingsService? settingsService = null)
+    public WallpaperBackdropService(ISettingsService? settingsService = null, DesktopWallpaper? desktop = null)
     {
         _settingsService = settingsService;
+        _desktop = desktop ?? new DesktopWallpaper();
     }
 
     public static SolidColorBrush CreateTintBrush(double opacity)
@@ -30,52 +35,87 @@ public sealed class WallpaperBackdropService : IDisposable
         return new SolidColorBrush(Color.FromArgb(alpha, 0x18, 0x18, 0x18));
     }
 
-    public void Apply(Image? wallpaperImage, Border? tintOverlay, double blurRadius = 80.0, double tintOpacity = 0.72, string? customPath = null)
+    public async Task<bool> ApplyAsync(Image? wallpaperImage, Border? tintOverlay, double blurRadius = 80.0,
+        double tintOpacity = 0.72, string? customPath = null, bool preferDark = false)
     {
-        if (tintOverlay != null)
-        {
-            tintOverlay.Background = CreateTintBrush(tintOpacity);
-            tintOverlay.IsVisible = true;
-        }
-
-        if (wallpaperImage == null)
-        {
-            return;
-        }
-
-        string effectivePath = customPath ?? _settingsService?.Settings?.CustomBackgroundImagePath ?? string.Empty;
-
+        if (wallpaperImage == null) return false;
+        var previous = _pending;
+        var pending = new CancellationTokenSource();
+        _pending = pending;
+        int revision = ++_revision;
+        previous?.Cancel();
+        var token = pending.Token;
+        var previousKey = _cachedKey;
+        string? selected = customPath ?? _settingsService?.Settings.CustomBackgroundImagePath;
+        var radius = double.IsFinite(blurRadius) ? Math.Clamp(blurRadius, 0, 160) : 80;
         try
         {
-            if (_cachedBlurredBitmap == null ||
-                _cachedWallpaperPath != effectivePath ||
-                Math.Abs(_cachedBlurRadius - blurRadius) > 0.5)
+            var work = await Task.Run(async () =>
             {
-                _cachedBlurredBitmap?.Dispose();
-                _cachedBlurredBitmap = GenerateBlurredBitmap(effectivePath, blurRadius);
-                _cachedWallpaperPath = effectivePath;
-                _cachedBlurRadius = blurRadius;
-            }
-
-            if (_cachedBlurredBitmap != null)
+                string? path = DesktopWallpaper.LocalFile(selected);
+                if (path == null && string.IsNullOrWhiteSpace(selected))
+                {
+                    try { path = await _desktop.DiscoverAsync(preferDark, token); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+                string key = WallpaperKey(path, radius);
+                if (previousKey == key) return (key, bytes: (byte[]?)null, reuse: true);
+                token.ThrowIfCancellationRequested();
+                var bytes = GenerateBlurredImageBytes(path, radius);
+                if (bytes == null && path != null) bytes = GenerateBlurredImageBytes(null, radius);
+                token.ThrowIfCancellationRequested();
+                return (key, bytes, reuse: false);
+            }, token);
+            return await Dispatcher.UIThread.InvokeAsync(() =>
             {
+                if (revision != _revision || token.IsCancellationRequested) return false;
+                if (!work.reuse)
+                {
+                    using var stream = work.bytes is null ? null : new MemoryStream(work.bytes);
+                    var fresh = stream == null ? null : new Bitmap(stream);
+                    var old = _cachedBlurredBitmap;
+                    _cachedBlurredBitmap = fresh;
+                    _cachedKey = fresh == null ? null : work.key;
+                    wallpaperImage.Source = fresh;
+                    old?.Dispose();
+                }
                 wallpaperImage.Source = _cachedBlurredBitmap;
                 wallpaperImage.Stretch = Stretch.UniformToFill;
-                wallpaperImage.IsVisible = true;
-            }
-            else
-            {
-                wallpaperImage.IsVisible = false;
-            }
+                wallpaperImage.IsVisible = _cachedBlurredBitmap != null;
+                if (tintOverlay != null)
+                {
+                    tintOverlay.Background = CreateTintBrush(tintOpacity);
+                    tintOverlay.IsVisible = wallpaperImage.IsVisible;
+                }
+                return wallpaperImage.IsVisible;
+            });
         }
-        catch
+        catch (OperationCanceledException) { return false; }
+        finally
         {
-            wallpaperImage.IsVisible = false;
+            if (ReferenceEquals(_pending, pending)) _pending = null;
+            pending.Dispose();
         }
+    }
+
+    public static string WallpaperKey(string? path, double radius)
+    {
+        if (path != null)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                if (file.Exists) return $"{path}|{file.LastWriteTimeUtc.Ticks}|{file.Length}|{radius:R}";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return $"bundled|{radius:R}";
     }
 
     public void Detach(Image? wallpaperImage, Border? tintOverlay)
     {
+        ++_revision;
+        _pending?.Cancel();
         if (wallpaperImage != null)
         {
             wallpaperImage.IsVisible = false;
@@ -108,7 +148,13 @@ public sealed class WallpaperBackdropService : IDisposable
             return null;
         }
 
-        using var originalSkia = SKBitmap.Decode(stream);
+        using var codec = SKCodec.Create(stream);
+        if (codec == null || codec.Info.Width < 1 || codec.Info.Height < 1 ||
+            (long)codec.Info.Width * codec.Info.Height > 48_000_000) return null;
+        maxDimension = Math.Clamp(maxDimension, 1, 2048);
+        float desired = Math.Min(1f, maxDimension / (float)Math.Max(codec.Info.Width, codec.Info.Height));
+        var sampled = codec.GetScaledDimensions(desired);
+        using var originalSkia = SKBitmap.Decode(codec, new SKImageInfo(sampled.Width, sampled.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
         if (originalSkia == null)
         {
             return null;
@@ -130,14 +176,15 @@ public sealed class WallpaperBackdropService : IDisposable
             return null;
         }
 
-        var blurredBitmap = new SKBitmap(targetWidth, targetHeight, scaledBitmap.ColorType, scaledBitmap.AlphaType);
+        using var blurredBitmap = new SKBitmap(targetWidth, targetHeight, scaledBitmap.ColorType, scaledBitmap.AlphaType);
         using (var canvas = new SKCanvas(blurredBitmap))
         {
             canvas.Clear(SKColors.Transparent);
-            float sigma = (float)Math.Max(1.0, blurRadius / 2.0);
+            float sigma = (float)Math.Clamp(blurRadius / 2.0, 0, 80);
+            using var filter = sigma > 0 ? SKImageFilter.CreateBlur(sigma, sigma) : null;
             using var paint = new SKPaint
             {
-                ImageFilter = SKImageFilter.CreateBlur(sigma, sigma),
+                ImageFilter = filter,
                 IsAntialias = true
             };
             canvas.DrawBitmap(scaledBitmap, 0, 0, paint);
@@ -154,7 +201,8 @@ public sealed class WallpaperBackdropService : IDisposable
         {
             try
             {
-                return File.OpenRead(path);
+                var file = new FileInfo(path);
+                if (file.Length > 0 && file.Length <= 64L * 1024 * 1024) return file.OpenRead();
             }
             catch
             {
@@ -180,6 +228,8 @@ public sealed class WallpaperBackdropService : IDisposable
 
     public void Dispose()
     {
+        ++_revision;
+        _pending?.Cancel();
         _cachedBlurredBitmap?.Dispose();
         _cachedBlurredBitmap = null;
     }

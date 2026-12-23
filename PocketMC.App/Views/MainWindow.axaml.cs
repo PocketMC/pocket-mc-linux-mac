@@ -17,6 +17,9 @@ public partial class MainWindow : Window
             nameof(TitleBarContentMargin),
             o => o.TitleBarContentMargin);
 
+    private readonly Avalonia.Threading.DispatcherTimer _wallpaperRefresh = new() { Interval = TimeSpan.FromSeconds(60) };
+    private DateTime _lastBackdropRequest;
+    private int _backdropRevision;
     private Thickness _titleBarContentMargin;
     private MainWindowViewModel? _subscribedVm;
     private bool _checkedForDesktopUpdate;
@@ -31,6 +34,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         TitleBarContentMargin = GetDefaultTitleBarMargin();
+        _wallpaperRefresh.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) ApplyBackdropFromSettings(); };
+        Activated += (_, _) => { if (IsVisible && (DateTime.UtcNow - _lastBackdropRequest).TotalSeconds > 10) ApplyBackdropFromSettings(); };
     }
 
     public MainWindow(MainWindowViewModel viewModel) : this()
@@ -119,6 +124,9 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _wallpaperRefresh.Stop();
+        ++_backdropRevision;
+        App.Services?.GetService<WallpaperBackdropService>()?.Detach(WallpaperBlurLayer, WallpaperTintOverlay);
         SaveShellGeometry();
         if (_subscribedVm != null)
         {
@@ -131,8 +139,12 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    public void ApplyBackdropFromSettings()
+    public void ApplyBackdropFromSettings() => _ = RefreshWallpaperAsync();
+
+    private async Task RefreshWallpaperAsync()
     {
+        int revision = ++_backdropRevision;
+        _lastBackdropRequest = DateTime.UtcNow;
         try
         {
             var wallpaperService = App.Services?.GetService<WallpaperBackdropService>();
@@ -150,6 +162,7 @@ public partial class MainWindow : Window
 
             if (settings != null && string.Equals(settings.WindowBackdrop, "None", StringComparison.OrdinalIgnoreCase))
             {
+                _wallpaperRefresh.Stop();
                 wallpaperService.Detach(WallpaperBlurLayer, WallpaperTintOverlay);
                 if (vm != null)
                 {
@@ -162,15 +175,14 @@ public partial class MainWindow : Window
             double tint = settings?.WallpaperTintOpacity ?? 0.72;
             string? customPath = settings?.CustomBackgroundImagePath;
 
-            wallpaperService.Apply(WallpaperBlurLayer, WallpaperTintOverlay, blur, tint, customPath);
-            if (vm != null)
-            {
-                vm.IsWallpaperActive = WallpaperBlurLayer.IsVisible;
-            }
+            _wallpaperRefresh.Start();
+            var visible = await wallpaperService.ApplyAsync(WallpaperBlurLayer, WallpaperTintOverlay, blur, tint, customPath,
+                ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark);
+            if (revision == _backdropRevision && vm != null) vm.IsWallpaperActive = visible;
         }
         catch
         {
-            if (DataContext is MainWindowViewModel vm)
+            if (revision == _backdropRevision && DataContext is MainWindowViewModel vm)
             {
                 vm.IsWallpaperActive = false;
             }

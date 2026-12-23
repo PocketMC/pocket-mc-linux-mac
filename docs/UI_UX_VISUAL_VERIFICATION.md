@@ -100,3 +100,9 @@ Passed!  - Failed:     0, Passed:   212, Skipped:     0, Total:   212, Duration:
 ```
 
 This archived result was produced on a Windows host. It does not verify native Linux/macOS packaging or the current branch. Run the current unit and desktop smoke suites on the commit being tested.
+
+### Desktop wallpaper and unsupported sessions
+
+**Blurred Wallpaper** prefers the image you explicitly pick. Without one, the port tries the desktop wallpaper: GNOME/Cinnamon/MATE background settings, the KDE Plasma image wallpaper plugin, Xfce desktop background properties, or macOS AppKit's [desktop image URL for the main screen](https://developer.apple.com/documentation/appkit/nsworkspace/desktopimageurl(for:)). GNOME's [documented background setting](https://help.gnome.org/system-admin-guide/desktop-background.html) is a local file URI. The app reads these settings; it never changes the system wallpaper or fetches a remote image.
+
+An unavailable desktop API, a sandboxed/screenless session, a dynamic wallpaper/codec that cannot be decoded, or an unreadable file falls back to the bundled image. Choose a normal local image manually for a deterministic backdrop, or select **None** to disable it. Multi-display desktops with different images may use the main/first supported desktop rather than following the app window. The app rechecks while visible and when returning to it; edits to the same file invalidate the blur cache. Native wallpaper discovery still requires verification in real sessions. Unit fixtures do not prove AppKit, KDE, Xfce, GNOME or the compositor worked on a live desktop.
