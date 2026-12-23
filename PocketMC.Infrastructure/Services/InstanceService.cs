@@ -60,7 +60,7 @@ namespace PocketMC.Infrastructure.Services
                 try
                 {
                     var json = JsonSerializer.Serialize(_cache, new JsonSerializerOptions { WriteIndented = true });
-                    File.WriteAllText(_registryPath, json);
+                    FileUtils.AtomicWriteAllText(_registryPath, json);
                 }
                 catch (Exception ex)
                 {
@@ -437,17 +437,27 @@ namespace PocketMC.Infrastructure.Services
         public Task SaveInstanceAsync(ServerInstance instance)
         {
             ArgumentNullException.ThrowIfNull(instance);
-            WriteLocalMetadata(instance);
-
             lock (_cache)
             {
-                var existing = _cache.FirstOrDefault(i => i.Id == instance.Id || i.Slug.Equals(instance.Slug, StringComparison.OrdinalIgnoreCase));
-                if (existing != null)
+                if (_cache.Any(i => i.Id != instance.Id && i.Slug.Equals(instance.Slug, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Cannot save: another server now uses this name.");
+                var next = _cache.Where(i => i.Id != instance.Id).Append(instance).ToList();
+                string meta = Path.Combine(instance.Path, "instance.json");
+                string? previous = File.Exists(meta) ? File.ReadAllText(meta) : null;
+                WriteLocalMetadata(instance);
+                try
                 {
-                    _cache.Remove(existing);
+                    // Update callers only finalize their file transaction after this write succeeds.
+                    FileUtils.AtomicWriteAllText(_registryPath, JsonSerializer.Serialize(next,
+                        new JsonSerializerOptions { WriteIndented = true }));
                 }
-                _cache.Add(instance);
-                SaveRegistry();
+                catch
+                {
+                    if (previous != null) FileUtils.AtomicWriteAllText(meta, previous); else File.Delete(meta);
+                    throw;
+                }
+                _cache.Clear();
+                _cache.AddRange(next);
             }
 
             return Task.CompletedTask;
@@ -457,7 +467,7 @@ namespace PocketMC.Infrastructure.Services
         {
             var metaPath = Path.Combine(instance.Path, "instance.json");
             var json = JsonSerializer.Serialize(instance, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(metaPath, json);
+            FileUtils.AtomicWriteAllText(metaPath, json);
         }
 
         private string Slugify(string name)

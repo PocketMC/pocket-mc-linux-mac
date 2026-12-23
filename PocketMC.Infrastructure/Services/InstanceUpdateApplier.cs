@@ -54,17 +54,15 @@ namespace PocketMC.Infrastructure.Services
             ArgumentNullException.ThrowIfNull(plan);
             ArgumentNullException.ThrowIfNull(stagedArtifacts);
 
-            var instances = await _instanceService.ListInstancesAsync();
-            var instance = instances.FirstOrDefault(i => i.Id == plan.InstanceId || i.Slug.Equals(plan.InstanceSlug, StringComparison.OrdinalIgnoreCase));
-            if (instance == null)
-            {
-                return new InstanceUpdateApplyResult
-                {
-                    OperationId = plan.OperationId,
-                    Success = false,
-                    ErrorMessage = $"Instance '{plan.InstanceSlug}' not found."
-                };
-            }
+            bool Matches(ServerInstance i) => i.Id == plan.InstanceId &&
+                i.Slug.Equals(plan.InstanceSlug, StringComparison.OrdinalIgnoreCase) &&
+                Path.GetFullPath(i.Path) == Path.GetFullPath(plan.InstancePath) &&
+                i.EngineType == plan.CurrentEngineType && i.EngineVersion == plan.CurrentVersion;
+            InstanceUpdateApplyResult Stale() => new() { OperationId = plan.OperationId, Success = false,
+                ErrorMessage = $"The selected instance '{plan.InstanceSlug}' changed or was removed. Refresh and plan the update again." };
+
+            var instance = (await _instanceService.ListInstancesAsync()).FirstOrDefault(Matches);
+            if (instance == null) return Stale();
 
             // Resolve installer output while the existing server remains intact. An installer
             // by itself is not a runnable Forge server.
@@ -124,6 +122,9 @@ namespace PocketMC.Infrastructure.Services
             // BackupService already acquires this non-reentrant directory lease. Acquire only
             // after the snapshot finishes, then recheck stopped state to catch intervening starts.
             using var lockHandle = await _coordinator.AcquireAsync(instance.Path, requiresStopped: true, ct);
+
+            instance = (await _instanceService.ListInstancesAsync()).FirstOrDefault(Matches);
+            if (instance == null) return Stale();
 
             // 4. Recover any interrupted transactions before committing new one
             if (InstanceFileTransaction.Recover(instance.Path))

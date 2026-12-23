@@ -11,6 +11,48 @@ namespace PocketMC.Tests
 {
     public class InstanceUpdateTests
     {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task StaleIdentityOrFailedRealRegistryWriteNeverCommitsNewEngine(bool reuseSlug)
+        {
+            var dir = Directory.CreateTempSubdirectory("pocket-registry-");
+            try
+            {
+                var settings = new SettingsService(dir.FullName);
+                settings.Settings.CustomDataRoot = dir.FullName;
+                var registry = new InstanceService(settings);
+                var original = await registry.CreateInstanceAsync("Keep world", EngineType.Paper, "1.20.4");
+                var plan = await new InstanceUpdatePlanner().BuildPlanAsync(original, "1.21.1");
+                var instance = original;
+                if (reuseSlug)
+                {
+                    await registry.DeleteInstanceAsync(original.Slug);
+                    instance = await registry.CreateInstanceAsync(original.Name, EngineType.Paper, "1.20.4");
+                    Assert.NotEqual(original.Id, instance.Id);
+                }
+                else
+                {
+                    // Simulate a nonwritable registry destination, including on root-owned CI.
+                    var registryPath = Path.Combine(dir.FullName, "instances.json");
+                    File.Move(registryPath, registryPath + ".saved");
+                    Directory.CreateDirectory(registryPath);
+                }
+                var jar = Path.Combine(instance.Path, "server.jar");
+                File.WriteAllText(jar, "original");
+                var stage = Directory.CreateDirectory(Path.Combine(dir.FullName, "fabricated-update"));
+                var nextJar = Path.Combine(stage.FullName, "server.jar");
+                File.WriteAllText(nextJar, "new");
+                var result = await new InstanceUpdateApplier(new FakeRunner(), registry, new InstanceOperationCoordinator())
+                    .ApplyAsync(plan, new InstanceUpdateStagedArtifacts { StagingDirectory = stage.FullName, ServerArtifactPath = nextJar });
+                Assert.False(result.Success);
+                Assert.Equal("original", File.ReadAllText(jar));
+                Assert.Equal("1.20.4", Assert.Single(await registry.ListInstancesAsync()).EngineVersion);
+                Assert.Equal("1.20.4", JsonSerializer.Deserialize<ServerInstance>(File.ReadAllText(Path.Combine(instance.Path, "instance.json")))!.EngineVersion);
+            }
+            finally { dir.Delete(true); }
+        }
+
         [Fact]
         public async Task UpdateRetainsNetworkHeapSchedulesAndWorldAndCanTakeCoordinatedBackup()
         {
