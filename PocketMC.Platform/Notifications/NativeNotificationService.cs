@@ -12,30 +12,28 @@ public sealed class NativeNotificationService : INotificationService
     private readonly ILogger<NativeNotificationService>? _logger;
     private readonly string? _iconPath;
 
-    public static event Action<Guid>? OnSummaryNotificationClicked;
-
     public NativeNotificationService(ILogger<NativeNotificationService>? logger = null, string? iconPath = null)
     {
         _logger = logger;
         _iconPath = iconPath;
     }
 
-    public static (string FileName, string Arguments) BuildLinuxCommand(string title, string message, string? iconPath = null)
+    public static ProcessStartInfo BuildCommand(bool mac,string title,string message,string? icon=null)
     {
-        string escapedTitle = title.Replace("\"", "\\\"");
-        string escapedMessage = message.Replace("\"", "\\\"");
-
-        string iconArg = !string.IsNullOrWhiteSpace(iconPath) ? $"-i \"{iconPath}\" " : string.Empty;
-        string args = $"-a \"PocketMC\" {iconArg}\"{escapedTitle}\" \"{escapedMessage}\"";
-
-        return ("notify-send", args);
-    }
-
-    public static string BuildMacScript(string title, string message)
-    {
-        string escapedTitle = title.Replace("\"", "\\\"");
-        string escapedMessage = message.Replace("\"", "\\\"");
-        return $"-e \"display notification \\\"{escapedMessage}\\\" with title \\\"{escapedTitle}\\\" subtitle \\\"PocketMC\\\"\"";
+        // Dynamic server data is never interpolated into AppleScript or a command line.
+        var psi=new ProcessStartInfo(mac?"/usr/bin/osascript":"notify-send"){UseShellExecute=false,CreateNoWindow=true};
+        if(mac)
+        {
+            psi.ArgumentList.Add("-e");
+            psi.ArgumentList.Add("on run argv\n display notification (item 2 of argv) with title (item 1 of argv) subtitle \"PocketMC\"\nend run");
+        }
+        else
+        {
+            psi.ArgumentList.Add("-a");psi.ArgumentList.Add("PocketMC");
+            if(!string.IsNullOrWhiteSpace(icon)){psi.ArgumentList.Add("-i");psi.ArgumentList.Add(icon);}
+        }
+        psi.ArgumentList.Add("--");psi.ArgumentList.Add(title);psi.ArgumentList.Add(message);
+        return psi;
     }
 
     public void ShowInformation(string title, string message)
@@ -51,11 +49,7 @@ public sealed class NativeNotificationService : INotificationService
     public void ShowSummaryComplete(string instanceId, string serverName)
     {
         SendNotification("AI Summary Complete", $"Session summary saved for '{serverName}'.");
-        if (Guid.TryParse(instanceId, out var id))
-        {
-            // Allow programmatic handler dispatch
-            OnSummaryNotificationClicked?.Invoke(id);
-        }
+        // notify-send / osascript do not report clicks here. A delivered toast is not a click.
     }
 
     public void ShowAgentConnected()
@@ -73,44 +67,18 @@ public sealed class NativeNotificationService : INotificationService
         SendNotification("Remote Control", "Your remote control web panel is running.");
     }
 
-    private void SendNotification(string title, string message)
+    private void SendNotification(string title,string message)=>_ = SendAsync(title,message);
+    private async Task SendAsync(string title,string message)
     {
         try
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-            {
-                var (fileName, args) = BuildLinuxCommand(title, message, _iconPath);
-                var psi = new ProcessStartInfo
-                {
-                    FileName = fileName,
-                    Arguments = args,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                using var proc = Process.Start(psi);
-                proc?.WaitForExit(2000);
-            }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-            {
-                string script = BuildMacScript(title, message);
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "osascript",
-                    Arguments = script,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                using var proc = Process.Start(psi);
-                proc?.WaitForExit(2000);
-            }
-            else
-            {
-                _logger?.LogInformation("Notification: [{Title}] {Message}", title, message);
-            }
+            if(!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())return;
+            using var process=Process.Start(BuildCommand(OperatingSystem.IsMacOS(),title,message,_iconPath));
+            if(process==null)return;
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try{await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);}
+            catch(OperationCanceledException){if(!process.HasExited)process.Kill();}
         }
-        catch (Exception ex)
-        {
-            _logger?.LogDebug(ex, "Failed to deliver native notification [{Title}].", title);
-        }
+        catch(Exception ex){_logger?.LogDebug(ex,"Native notification unavailable.");}
     }
 }
