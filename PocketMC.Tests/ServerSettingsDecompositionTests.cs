@@ -13,6 +13,7 @@ using PocketMC.App.ViewModels;
 
 namespace PocketMC.Tests
 {
+    [Collection(AvaloniaControlCollection.Name)]
     public class ServerSettingsDecompositionTests
     {
         [Fact]

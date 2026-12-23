@@ -43,6 +43,8 @@ namespace PocketMC.Tests
         public Task<List<string>> GetOnlinePlayersAsync(ServerInstance instance) => Task.FromResult(Online);
     }
 
+    [Collection(AvaloniaControlCollection.Name)]
+
     public class PlayerManagementViewModelTests
     {
         [Fact]

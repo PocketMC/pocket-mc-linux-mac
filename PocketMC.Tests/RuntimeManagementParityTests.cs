@@ -8,6 +8,8 @@ using Xunit;
 
 namespace PocketMC.Tests;
 
+[Collection(AvaloniaControlCollection.Name)]
+
 public class RuntimeManagementParityTests
 {
     [Fact]

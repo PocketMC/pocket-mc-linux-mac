@@ -35,6 +35,8 @@ namespace PocketMC.Tests
         }
     }
 
+    [Collection(AvaloniaControlCollection.Name)]
+
     public class NewInstanceViewModelTests
     {
         [Fact]

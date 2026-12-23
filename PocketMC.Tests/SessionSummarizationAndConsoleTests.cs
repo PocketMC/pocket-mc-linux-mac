@@ -13,6 +13,8 @@ using Xunit;
 
 namespace PocketMC.Tests;
 
+[Collection(AvaloniaControlCollection.Name)]
+
 public class SessionSummarizationAndConsoleTests
 {
     [Fact]
