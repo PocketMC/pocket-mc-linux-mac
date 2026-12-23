@@ -132,6 +132,26 @@ namespace PocketMC.Tests
             finally { await runner.StopAllAsync(); }
         }
 
+        [Fact]
+        public async Task ServerProcessReappliesBedrockBanOnJoinEvenWithPlayerPageClosed()
+        {
+            if(!EnginePlatform.IsOfficialBedrockSupported) return;
+            var instance = new ServerInstance { Name="Bedrock",Slug="fixture-bds",Path=_testTempDir,EngineType=EngineType.Bedrock,EngineVersion="fixture" };
+            string exe=Path.Combine(_testTempDir,"bedrock_server");
+            File.WriteAllText(exe,"#!/bin/sh\nprintf '%s\\n' '[2026-12-23 09:30:00:000 INFO] Player connected: Example Player, xuid: 123456'\nIFS= read -r cmd; printf '%s' \"$cmd\" > command-seen\n");
+            File.SetUnixFileMode(exe,UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            await new BanSidecarService().AddBanAsync(_testTempDir,"Example Player","fixture ban");
+            var ended=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _runner.StateChanged+=(_,state)=> { if(state is "Stopped" or "Crashed") ended.TrySetResult(); };
+            try
+            {
+                await _runner.StartAsync(instance);
+                await ended.Task.WaitAsync(TimeSpan.FromSeconds(8));
+                Assert.Equal("kick \"Example Player\" fixture ban",File.ReadAllText(Path.Combine(_testTempDir,"command-seen")));
+            }
+            finally { await _runner.StopAllAsync(); }
+        }
+
         [LiveVanillaFact]
         [Trait("Category", "LiveEngine")]
         public async Task LiveVanillaReachesEulaGateWithoutAcceptingOnBehalfOfTheUser()

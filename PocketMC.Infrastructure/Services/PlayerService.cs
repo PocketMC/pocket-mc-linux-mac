@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using PocketMC.Core.Models;
@@ -13,7 +14,7 @@ using PocketMC.Core.Services;
 
 namespace PocketMC.Infrastructure.Services
 {
-    public class PlayerService : IPlayerService, IDisposable
+    public class PlayerService : IPlayerService, IPlayerIdentityResolver, IDisposable
     {
         private readonly ISettingsService _settingsService;
         private readonly IConsoleLogService _logService;
@@ -23,6 +24,11 @@ namespace PocketMC.Infrastructure.Services
         private readonly ConcurrentDictionary<string, FileSystemWatcher> _watchers = new();
         private readonly string _uuidCacheFilePath;
         private readonly object _cacheLock = new();
+        private readonly System.Threading.SemaphoreSlim _playersFileLock = new(1, 1);
+        private static readonly JsonSerializerOptions DiskJson = new() { WriteIndented = true };
+        // BDS reports a real XUID in its own connect/disconnect records, not player chat.
+        internal static readonly Regex BdsIdentity = new(@"^(?:(?:\[[^\]\r\n]+\]\s*)?(?:\[?INFO\]?[: ]+)?)Player (?<verb>connected|disconnected):\s*(?<name>[^,]+),\s*xuid:\s*(?<id>[0-9]{1,20})(?:,|\s|$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
         // Regex patterns for player join/leave logs
         private static readonly Regex JavaJoinRegex = new(@"\[Server thread/INFO\]: (\w+) joined the game", RegexOptions.Compiled);
@@ -40,10 +46,11 @@ namespace PocketMC.Infrastructure.Services
             _settingsService = settingsService;
             _logService = logService;
             _httpClient = new HttpClient();
-            _uuidCacheFilePath = Path.Combine(_settingsService.GetCacheDirectory(), "player_uuids.json");
+            _uuidCacheFilePath = Path.Combine(_settingsService.GetCacheDirectory(), "player_profile_uuids.json");
 
             LoadUuidCache();
             _logService.LogReceived += HandleLogLine;
+            _logService.LogsCleared += ResetOnline;
         }
 
         private void LoadUuidCache()
@@ -108,14 +115,10 @@ namespace PocketMC.Infrastructure.Services
             }
             catch
             {
-                // Fallback to offline UUID generation if Mojang API lookup fails or times out
+                // Do not invent an offline identity for online-mode access lists.
             }
 
-            // Fallback offline UUID algorithm (standard Java MD5 of OfflinePlayer:username)
-            var offlineUuid = GenerateOfflineUUID(username);
-            _uuidCache[username] = offlineUuid;
-            SaveUuidCache();
-            return offlineUuid;
+            throw new InvalidOperationException("Could not verify this player's Java profile. Retry when online or after they have joined the server.");
         }
 
         private string FormatUUID(string rawId)
@@ -133,7 +136,7 @@ namespace PocketMC.Infrastructure.Services
                 hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
                 // Set version to 3 (name-based MD5)
                 hash[6] = (byte)((hash[6] & 0x0F) | 0x30);
-                return new Guid(hash).ToString();
+                return new Guid(hash, bigEndian: true).ToString();
             }
         }
 
@@ -143,288 +146,128 @@ namespace PocketMC.Infrastructure.Services
             public string Id { get; set; } = string.Empty;
         }
 
-        public async Task<List<string>> GetOpsAsync(ServerInstance instance)
+        private static readonly string IdentityFile = "pocketmc-player-map.json";
+        private static string? Str(JsonNode? obj, string key)
         {
-            if (instance.EngineType == EngineType.PocketMine)
+            if (obj is not JsonObject o) return null;
+            foreach (var pair in o)
+                if (pair.Key.Equals(key, StringComparison.OrdinalIgnoreCase)) return pair.Value?.ToString();
+            return null;
+        }
+        private static async Task<JsonArray> ReadArrayAsync(string path)
+        {
+            if (!File.Exists(path)) return new JsonArray();
+            return JsonNode.Parse(await File.ReadAllTextAsync(path)) as JsonArray ?? throw new InvalidDataException($"Invalid player list: {Path.GetFileName(path)}");
+        }
+        private static bool Eq(string? a,string? b) => string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
+        private static string ListFile(ServerInstance instance, bool ops) => Path.Combine(instance.Path,
+            instance.EngineType switch { EngineType.PocketMine => ops ? "ops.txt" : "white-list.txt", EngineType.Bedrock => ops ? "permissions.json" : "allowlist.json", _ => ops ? "ops.json" : "whitelist.json" });
+        private static readonly object IdentityGate = new();
+        internal static Dictionary<string,string> ReadIdentities(string path)
+        {
+            lock(IdentityGate)
             {
-                var filePath = Path.Combine(instance.Path, "ops.txt");
-                return ReadTxtLines(filePath);
-            }
-            else if (instance.EngineType == EngineType.Bedrock)
-            {
-                var filePath = Path.Combine(instance.Path, "permissions.json");
-                if (!File.Exists(filePath)) return new List<string>();
-                try
-                {
-                    var json = await File.ReadAllTextAsync(filePath);
-                    var list = JsonSerializer.Deserialize<List<BedrockPermission>>(json);
-                    return list?.Select(p => p.Xuid).ToList() ?? new List<string>();
-                }
-                catch
-                {
-                    return new List<string>();
-                }
-            }
-            else // Java
-            {
-                var filePath = Path.Combine(instance.Path, "ops.json");
-                if (!File.Exists(filePath)) return new List<string>();
-                try
-                {
-                    var json = await File.ReadAllTextAsync(filePath);
-                    var list = JsonSerializer.Deserialize<List<JavaPlayerEntry>>(json);
-                    return list?.Select(p => p.Name).ToList() ?? new List<string>();
-                }
-                catch
-                {
-                    return new List<string>();
-                }
+                var file=Path.Combine(path,IdentityFile);
+                var result=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                if(File.Exists(file)) foreach(var pair in JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(file)) ?? new()) result[pair.Key]=pair.Value;
+                return result;
             }
         }
-
-        public async Task AddOpAsync(ServerInstance instance, string username)
+        internal static void RememberIdentity(string path,string name,string xuid)
         {
-            if (instance.EngineType == EngineType.PocketMine)
+            lock(IdentityGate)
             {
-                var filePath = Path.Combine(instance.Path, "ops.txt");
-                AddTxtLine(filePath, username);
-            }
-            else if (instance.EngineType == EngineType.Bedrock)
-            {
-                var filePath = Path.Combine(instance.Path, "permissions.json");
-                var list = new List<BedrockPermission>();
-                if (File.Exists(filePath))
-                {
-                    try
-                    {
-                        var json = await File.ReadAllTextAsync(filePath);
-                        list = JsonSerializer.Deserialize<List<BedrockPermission>>(json) ?? new List<BedrockPermission>();
-                    }
-                    catch { }
-                }
-
-                // BDS uses XUID, for this v1 mock we use a hash-derived 16-digit XUID or mock-lookup
-                var xuid = GenerateNumericId(username).ToString();
-                if (!list.Any(p => p.Xuid == xuid))
-                {
-                    list.Add(new BedrockPermission { Xuid = xuid, Permission = "operator" });
-                    var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
-                    await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(list, jsonOptions));
-                }
-            }
-            else // Java
-            {
-                var filePath = Path.Combine(instance.Path, "ops.json");
-                var list = new List<JavaPlayerEntry>();
-                if (File.Exists(filePath))
-                {
-                    try
-                    {
-                        var json = await File.ReadAllTextAsync(filePath);
-                        list = JsonSerializer.Deserialize<List<JavaPlayerEntry>>(json) ?? new List<JavaPlayerEntry>();
-                    }
-                    catch { }
-                }
-
-                if (!list.Any(p => p.Name.Equals(username, StringComparison.OrdinalIgnoreCase)))
-                {
-                    var uuid = await ResolveUuidAsync(username);
-                    list.Add(new JavaPlayerEntry { Uuid = uuid, Name = username, Level = 4, BypassesPlayerLimit = false });
-                    var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
-                    await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(list, jsonOptions));
-                }
+                var ids=ReadIdentities(path);
+                if(ids.GetValueOrDefault(name)==xuid) return;
+                ids[name]=xuid;
+                FileUtils.AtomicWriteAllText(Path.Combine(path,IdentityFile),JsonSerializer.Serialize(ids));
             }
         }
-
-        public async Task RemoveOpAsync(ServerInstance instance, string username)
+        private async Task<List<string>> GetList(ServerInstance instance, bool ops)
         {
-            if (instance.EngineType == EngineType.PocketMine)
+            string path = ListFile(instance, ops);
+            if (instance.EngineType == EngineType.PocketMine) return ReadTxtLines(path);
+            var list = await ReadArrayAsync(path);
+            if (instance.EngineType == EngineType.Bedrock && ops)
             {
-                var filePath = Path.Combine(instance.Path, "ops.txt");
-                RemoveTxtLine(filePath, username);
+                var names = ReadIdentities(instance.Path);
+                return list.Where(n => Eq(Str(n, "permission"), "operator")).Select(n => Str(n,"xuid")).OfType<string>()
+                    .Select(x => names.FirstOrDefault(xn => xn.Value == x).Key ?? x).ToList();
             }
-            else if (instance.EngineType == EngineType.Bedrock)
+            return list.Select(n => Str(n,"name")).OfType<string>().ToList();
+        }
+        public Task<List<string>> GetOpsAsync(ServerInstance instance) => GetList(instance,true);
+        public Task<List<string>> GetWhitelistAsync(ServerInstance instance) => GetList(instance,false);
+        public Task AddOpAsync(ServerInstance instance,string username) => ChangeList(instance,username,true,true);
+        public Task RemoveOpAsync(ServerInstance instance,string username) => ChangeList(instance,username,true,false);
+        public Task AddWhitelistAsync(ServerInstance instance,string username) => ChangeList(instance,username,false,true);
+        public Task RemoveWhitelistAsync(ServerInstance instance,string username) => ChangeList(instance,username,false,false);
+        private async Task ChangeList(ServerInstance instance,string username,bool ops,bool add)
+        {
+            if (!CommandFormatter.IsValidPlayerName(username, instance.EngineType.ToString())) throw new ArgumentException("Invalid player name.");
+            username = username.Trim();
+            await _playersFileLock.WaitAsync();
+            try
             {
-                var filePath = Path.Combine(instance.Path, "permissions.json");
-                if (File.Exists(filePath))
+                var path = ListFile(instance, ops);
+                if (instance.EngineType == EngineType.PocketMine)
                 {
-                    try
+                    var names = File.Exists(path) ? (await File.ReadAllLinesAsync(path)).ToList() : new List<string>();
+                    if (add && !names.Any(n=>Eq(n,username))) names.Add(username);
+                    else if (!add) names.RemoveAll(n=>Eq(n,username)); else return;
+                    await FileUtils.AtomicWriteAllTextAsync(path, string.Join(Environment.NewLine,names) + Environment.NewLine);
+                    return;
+                }
+                var list = await ReadArrayAsync(path); // Never overwrite an unreadable or corrupt user file.
+                bool bds = instance.EngineType == EngineType.Bedrock;
+                if (bds && ops)
+                {
+                    var map = ReadIdentities(instance.Path);
+                    string? xuid = map.GetValueOrDefault(username);
+                    xuid ??= Str((await ReadArrayAsync(ListFile(instance,false))).FirstOrDefault(n => Eq(Str(n,"name"),username)), "xuid");
+                    if (xuid == null && list.Any(n=>Str(n,"xuid")==username)) xuid = username;
+                    if (string.IsNullOrEmpty(xuid)) throw new InvalidOperationException("The player's Xbox ID is not known. Have them join this server once before changing their permissions.");
+                    var existing = list.OfType<JsonObject>().FirstOrDefault(n=>Str(n,"xuid")==xuid);
+                    if (existing == null && add) list.Add(new JsonObject { ["xuid"]=xuid, ["permission"]="operator" });
+                    else if (existing != null && add) existing["permission"]="operator";
+                    else if (existing != null && Eq(Str(existing,"permission"),"operator")) existing["permission"]="member";
+                    else return;
+                }
+                else
+                {
+                    var existing = list.FirstOrDefault(n=>Eq(Str(n,"name"),username));
+                    if (existing != null && !add) list.Remove(existing);
+                    else if (existing == null && add)
                     {
-                        var json = await File.ReadAllTextAsync(filePath);
-                        var list = JsonSerializer.Deserialize<List<BedrockPermission>>(json) ?? new List<BedrockPermission>();
-                        var xuid = GenerateNumericId(username).ToString();
-                        var item = list.FirstOrDefault(p => p.Xuid == xuid);
-                        if (item != null)
+                        var entry=new JsonObject { ["name"]=username };
+                        if (bds)
                         {
-                            list.Remove(item);
-                            var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
-                            await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(list, jsonOptions));
+                            entry["ignoresPlayerLimit"]=false;
+                            if ((ReadIdentities(instance.Path)).TryGetValue(username,out var xuid)) entry["xuid"]=xuid;
                         }
-                    }
-                    catch { }
-                }
-            }
-            else // Java
-            {
-                var filePath = Path.Combine(instance.Path, "ops.json");
-                if (File.Exists(filePath))
-                {
-                    try
-                    {
-                        var json = await File.ReadAllTextAsync(filePath);
-                        var list = JsonSerializer.Deserialize<List<JavaPlayerEntry>>(json) ?? new List<JavaPlayerEntry>();
-                        var item = list.FirstOrDefault(p => p.Name.Equals(username, StringComparison.OrdinalIgnoreCase));
-                        if (item != null)
+                        else
                         {
-                            list.Remove(item);
-                            var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
-                            await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(list, jsonOptions));
+                            entry["uuid"]=await ResolveInstanceUuidAsync(instance, username);
+                            if (ops) { entry["level"]=4; entry["bypassesPlayerLimit"]=false; }
                         }
+                        list.Add(entry);
                     }
-                    catch { }
+                    else return;
                 }
-            }
+                await FileUtils.AtomicWriteAllTextAsync(path, list.ToJsonString(DiskJson));
+            } finally { _playersFileLock.Release(); }
         }
-
-        public async Task<List<string>> GetWhitelistAsync(ServerInstance instance)
+        public async Task<string> ResolveInstanceUuidAsync(ServerInstance instance,string name)
         {
-            if (instance.EngineType == EngineType.PocketMine)
+            foreach (var file in new[] {"usercache.json","ops.json","whitelist.json","banned-players.json"})
             {
-                var filePath = Path.Combine(instance.Path, "white-list.txt");
-                return ReadTxtLines(filePath);
+                var entry=(await ReadArrayAsync(Path.Combine(instance.Path,file))).FirstOrDefault(n => Eq(Str(n,"name"),name));
+                if (Guid.TryParse(Str(entry,"uuid"),out var uuid)) return uuid.ToString();
             }
-            else if (instance.EngineType == EngineType.Bedrock)
-            {
-                var filePath = Path.Combine(instance.Path, "whitelist.json");
-                if (!File.Exists(filePath)) return new List<string>();
-                try
-                {
-                    var json = await File.ReadAllTextAsync(filePath);
-                    var list = JsonSerializer.Deserialize<List<BedrockWhitelistEntry>>(json);
-                    return list?.Select(p => p.Name).ToList() ?? new List<string>();
-                }
-                catch
-                {
-                    return new List<string>();
-                }
-            }
-            else // Java
-            {
-                var filePath = Path.Combine(instance.Path, "whitelist.json");
-                if (!File.Exists(filePath)) return new List<string>();
-                try
-                {
-                    var json = await File.ReadAllTextAsync(filePath);
-                    var list = JsonSerializer.Deserialize<List<JavaPlayerEntry>>(json);
-                    return list?.Select(p => p.Name).ToList() ?? new List<string>();
-                }
-                catch
-                {
-                    return new List<string>();
-                }
-            }
-        }
-
-        public async Task AddWhitelistAsync(ServerInstance instance, string username)
-        {
-            if (instance.EngineType == EngineType.PocketMine)
-            {
-                var filePath = Path.Combine(instance.Path, "white-list.txt");
-                AddTxtLine(filePath, username);
-            }
-            else if (instance.EngineType == EngineType.Bedrock)
-            {
-                var filePath = Path.Combine(instance.Path, "whitelist.json");
-                var list = new List<BedrockWhitelistEntry>();
-                if (File.Exists(filePath))
-                {
-                    try
-                    {
-                        var json = await File.ReadAllTextAsync(filePath);
-                        list = JsonSerializer.Deserialize<List<BedrockWhitelistEntry>>(json) ?? new List<BedrockWhitelistEntry>();
-                    }
-                    catch { }
-                }
-
-                if (!list.Any(p => p.Name.Equals(username, StringComparison.OrdinalIgnoreCase)))
-                {
-                    var xuid = GenerateNumericId(username).ToString();
-                    list.Add(new BedrockWhitelistEntry { Xuid = xuid, Name = username, IgnoresPlayerLimit = false });
-                    var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
-                    await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(list, jsonOptions));
-                }
-            }
-            else // Java
-            {
-                var filePath = Path.Combine(instance.Path, "whitelist.json");
-                var list = new List<JavaPlayerEntry>();
-                if (File.Exists(filePath))
-                {
-                    try
-                    {
-                        var json = await File.ReadAllTextAsync(filePath);
-                        list = JsonSerializer.Deserialize<List<JavaPlayerEntry>>(json) ?? new List<JavaPlayerEntry>();
-                    }
-                    catch { }
-                }
-
-                if (!list.Any(p => p.Name.Equals(username, StringComparison.OrdinalIgnoreCase)))
-                {
-                    var uuid = await ResolveUuidAsync(username);
-                    list.Add(new JavaPlayerEntry { Uuid = uuid, Name = username });
-                    var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
-                    await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(list, jsonOptions));
-                }
-            }
-        }
-
-        public async Task RemoveWhitelistAsync(ServerInstance instance, string username)
-        {
-            if (instance.EngineType == EngineType.PocketMine)
-            {
-                var filePath = Path.Combine(instance.Path, "white-list.txt");
-                RemoveTxtLine(filePath, username);
-            }
-            else if (instance.EngineType == EngineType.Bedrock)
-            {
-                var filePath = Path.Combine(instance.Path, "whitelist.json");
-                if (File.Exists(filePath))
-                {
-                    try
-                    {
-                        var json = await File.ReadAllTextAsync(filePath);
-                        var list = JsonSerializer.Deserialize<List<BedrockWhitelistEntry>>(json) ?? new List<BedrockWhitelistEntry>();
-                        var item = list.FirstOrDefault(p => p.Name.Equals(username, StringComparison.OrdinalIgnoreCase));
-                        if (item != null)
-                        {
-                            list.Remove(item);
-                            var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
-                            await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(list, jsonOptions));
-                        }
-                    }
-                    catch { }
-                }
-            }
-            else // Java
-            {
-                var filePath = Path.Combine(instance.Path, "whitelist.json");
-                if (File.Exists(filePath))
-                {
-                    try
-                    {
-                        var json = await File.ReadAllTextAsync(filePath);
-                        var list = JsonSerializer.Deserialize<List<JavaPlayerEntry>>(json) ?? new List<JavaPlayerEntry>();
-                        var item = list.FirstOrDefault(p => p.Name.Equals(username, StringComparison.OrdinalIgnoreCase));
-                        if (item != null)
-                        {
-                            list.Remove(item);
-                            var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
-                            await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(list, jsonOptions));
-                        }
-                    }
-                    catch { }
-                }
-            }
+            string properties=Path.Combine(instance.Path,"server.properties");
+            if (File.Exists(properties) && (await File.ReadAllLinesAsync(properties)).Any(l=>l.Trim().Equals("online-mode=false",StringComparison.OrdinalIgnoreCase)))
+                return GenerateOfflineUUID(name);
+            return await ResolveUuidAsync(name);
         }
 
         public Task<List<string>> GetOnlinePlayersAsync(ServerInstance instance)
@@ -440,6 +283,23 @@ namespace PocketMC.Infrastructure.Services
         {
             var cleanLine = AnsiRegex.Replace(line, string.Empty);
             var joinSet = _onlinePlayers.GetOrAdd(slug, _ => new HashSet<string>());
+
+            var bds = BdsIdentity.Match(cleanLine);
+            if (bds.Success && CommandFormatter.IsValidPlayerName(bds.Groups["name"].Value, "Bedrock"))
+            {
+                string name=bds.Groups["name"].Value.Trim();
+                lock(joinSet) { if(Eq(bds.Groups["verb"].Value,"connected")) joinSet.Add(name); else joinSet.Remove(name); }
+                if (Path.GetFileName(slug)==slug && slug is not "." and not "..")
+                {
+                    string path=Path.Combine(_settingsService.GetInstancesDirectory(),slug);
+                    try { RememberIdentity(path,name,bds.Groups["id"].Value); }
+                    catch(IOException) { } catch(JsonException) { } catch(UnauthorizedAccessException) { }
+                }
+                return;
+            }
+            var parsed=PlayerListParser.TryParse(cleanLine);
+            if (parsed is { IsComplete:true })
+            { lock(joinSet) { joinSet.Clear(); foreach(var name in parsed.OnlinePlayerNames) joinSet.Add(name); } return; }
 
             // Check Java patterns
             var match = JavaJoinRegex.Match(cleanLine);
@@ -500,48 +360,12 @@ namespace PocketMC.Infrastructure.Services
             }
         }
 
-        private void AddTxtLine(string path, string line)
-        {
-            try
-            {
-                var lines = ReadTxtLines(path);
-                if (!lines.Contains(line, StringComparer.OrdinalIgnoreCase))
-                {
-                    lines.Add(line);
-                    File.WriteAllLines(path, lines);
-                }
-            }
-            catch { }
-        }
-
-        private void RemoveTxtLine(string path, string line)
-        {
-            try
-            {
-                var lines = ReadTxtLines(path);
-                var beforeCount = lines.Count;
-                lines = lines.Where(l => !l.Equals(line, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (lines.Count < beforeCount)
-                {
-                    File.WriteAllLines(path, lines);
-                }
-            }
-            catch { }
-        }
-
-        private long GenerateNumericId(string input)
-        {
-            long hash = 17;
-            foreach (char c in input)
-            {
-                hash = hash * 31 + c;
-            }
-            return Math.Abs(hash);
-        }
+        private void ResetOnline(string slug) => _onlinePlayers.TryRemove(slug, out _);
 
         public void Dispose()
         {
             _logService.LogReceived -= HandleLogLine;
+            _logService.LogsCleared -= ResetOnline;
             _httpClient.Dispose();
             foreach (var w in _watchers.Values)
             {
@@ -549,26 +373,5 @@ namespace PocketMC.Infrastructure.Services
             }
         }
 
-        // Data models for serialization
-        private class JavaPlayerEntry
-        {
-            public string Uuid { get; set; } = string.Empty;
-            public string Name { get; set; } = string.Empty;
-            public int? Level { get; set; }
-            public bool? BypassesPlayerLimit { get; set; }
-        }
-
-        private class BedrockPermission
-        {
-            public string Xuid { get; set; } = string.Empty;
-            public string Permission { get; set; } = string.Empty;
-        }
-
-        private class BedrockWhitelistEntry
-        {
-            public string Xuid { get; set; } = string.Empty;
-            public string Name { get; set; } = string.Empty;
-            public bool IgnoresPlayerLimit { get; set; }
-        }
     }
 }

@@ -9,8 +9,9 @@ using Xunit;
 
 namespace PocketMC.Tests
 {
-    public class FakePlayerService2 : IPlayerService
+    public class FakePlayerService2 : IPlayerService, IPlayerIdentityResolver
     {
+        public Task<string> ResolveInstanceUuidAsync(ServerInstance instance,string name) => Task.FromResult("f5a4a661-376b-44af-967a-174c01e3a393");
         public List<string> Ops { get; } = new();
         public List<string> Whitelist { get; } = new();
         public List<string> Online { get; } = new();
@@ -149,7 +150,8 @@ namespace PocketMC.Tests
                 File.WriteAllText(banPath, "ExternalBannedPlayer\n");
 
                 // Call LoadLists manually to simulate what watcher does on background thread
-                vm.LoadLists();
+                await vm.LoadListsAsync();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
                 Assert.Contains("ExternalBannedPlayer", vm.BannedPlayers);
             }

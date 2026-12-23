@@ -34,6 +34,7 @@
             <TextBlock Text="{Binding ServerStatusText}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           </StackPanel>
           <TextBlock Text="|" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+          <TextBlock Text="{Binding ActionError}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
           <TextBlock Text="{Binding LastUpdatedText}" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
         </StackPanel>
       </StackPanel>

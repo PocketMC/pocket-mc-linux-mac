@@ -56,7 +56,7 @@ public static class PlayerListParser
             int count = int.Parse(match.Groups["count"].Value);
             int max = int.Parse(match.Groups["max"].Value);
             string rawPlayers = match.Groups["players"].Value;
-            var names = ParsePlayerNames(rawPlayers);
+            var names = ParsePlayerNames(rawPlayers,false);
             return new PlayerListParseResult(count, max, names, names.Count == count);
         }
 
@@ -66,7 +66,7 @@ public static class PlayerListParser
             int count = int.Parse(match.Groups["count"].Value);
             int max = int.Parse(match.Groups["max"].Value);
             string rawPlayers = match.Groups["players"].Value;
-            var names = ParsePlayerNames(rawPlayers);
+            var names = ParsePlayerNames(rawPlayers,true);
             return new PlayerListParseResult(count, max, names, names.Count == count);
         }
 
@@ -76,21 +76,21 @@ public static class PlayerListParser
             int count = int.Parse(match.Groups["count"].Value);
             int max = int.Parse(match.Groups["max"].Value);
             string rawPlayers = match.Groups["players"].Value;
-            var names = ParsePlayerNames(rawPlayers);
+            var names = ParsePlayerNames(rawPlayers,true);
             return new PlayerListParseResult(count, max, names, names.Count == count);
         }
 
         return null;
     }
 
-    private static IReadOnlyList<string> ParsePlayerNames(string raw)
+    private static IReadOnlyList<string> ParsePlayerNames(string raw, bool allowSpaces)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
             return Array.Empty<string>();
         }
 
-        var parts = raw.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        var parts = raw.Split(allowSpaces ? new[] { ',' } : new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
         var list = new List<string>();
         foreach (var p in parts)
         {

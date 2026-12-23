@@ -48,13 +48,25 @@ public sealed class BanSidecarService
         entries.Add(new BedrockBanSidecarEntry
         {
             Name = name,
-            Xuid = string.Empty,
+            Xuid = PlayerService.ReadIdentities(instancePath).GetValueOrDefault(name) ?? string.Empty,
             BannedAt = DateTime.UtcNow,
             Reason = reason,
             BannedBy = "console"
         });
 
         await WriteEntriesAsync(instancePath, entries);
+    }
+
+    public async Task<string?> GetReconnectKickAsync(string instancePath,string serverLine)
+    {
+        var match=PlayerService.BdsIdentity.Match(serverLine);
+        if(!match.Success || !match.Groups["verb"].Value.Equals("connected",StringComparison.OrdinalIgnoreCase)) return null;
+        string name=match.Groups["name"].Value.Trim(), xuid=match.Groups["id"].Value;
+        if(!CommandFormatter.TryFormatPlayerName(name,"Bedrock",out var formatted)) return null;
+        PlayerService.RememberIdentity(instancePath,name,xuid);
+        var entries=await ReadEntriesAsync(instancePath);
+        var ban=entries.FirstOrDefault(e=> string.IsNullOrEmpty(e.Xuid) ? name.Equals(e.Name,StringComparison.OrdinalIgnoreCase) : e.Xuid==xuid);
+        return ban==null ? null : CommandFormatter.AppendOptionalReason($"kick {formatted}",ban.Reason);
     }
 
     public async Task RemoveBanAsync(string instancePath, string name)
@@ -84,7 +96,7 @@ public sealed class BanSidecarService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to read Bedrock ban sidecar at {Path}.", path);
-            return new List<BedrockBanSidecarEntry>();
+            throw;
         }
     }
 

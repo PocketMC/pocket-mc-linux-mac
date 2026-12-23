@@ -19,6 +19,7 @@ namespace PocketMC.Infrastructure.Services
         private readonly IConsoleLogService _logService;
         private readonly InstanceOperationCoordinator _coordinator;
         private readonly InstanceArtifactStager _stager;
+        private readonly BanSidecarService _bedrockBans = new();
         private readonly ConcurrentDictionary<string, RunningInstanceInfo> _runningInstances = new();
         private readonly ConcurrentDictionary<string, string> _states = new();
 
@@ -138,6 +139,8 @@ namespace PocketMC.Infrastructure.Services
                     if (args.Data != null)
                     {
                         _logService.WriteLog(instance.Slug, args.Data);
+                        if(instance.EngineType==EngineType.Bedrock && args.Data.Contains("Player connected:",StringComparison.OrdinalIgnoreCase))
+                            _ = EnforcePersistedBedrockBanAsync(instance,process,args.Data);
                     }
                 };
 
@@ -189,6 +192,18 @@ namespace PocketMC.Infrastructure.Services
 
         // Windows portable exports intentionally omit host-specific engine binaries. Restore
         // the selected host payload on first launch without overwriting imported worlds/config.
+        private async Task EnforcePersistedBedrockBanAsync(ServerInstance instance, Process process, string line)
+        {
+            try
+            {
+                string? command=await _bedrockBans.GetReconnectKickAsync(instance.Path,line);
+                if(command!=null && _runningInstances.TryGetValue(instance.Slug,out var current) && ReferenceEquals(current.Process,process) && !process.HasExited)
+                    await process.StandardInput.WriteLineAsync(command);
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
+            { _logService.WriteLog(instance.Slug,$"[PocketMC] Could not apply a Bedrock moderation rule: {ex.Message}"); }
+        }
+
         private async Task<string> ResolveJavaAsync(ServerInstance instance)
         {
             string version = InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(instance.EngineVersion).ToString();
