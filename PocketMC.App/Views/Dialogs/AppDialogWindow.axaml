@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.Dialogs.AppDialogWindow"
         Title="PocketMC"
@@ -20,7 +21,7 @@
       </Border>
 
       <TextBlock x:Name="TxtTitle" Grid.Column="2"
-                 Text="Message"
+                 Text="{loc:Tr 'Message'}"
                  FontSize="17" FontWeight="SemiBold"
                  Foreground="{DynamicResource TextPrimaryBrush}"
                  VerticalAlignment="Center"
@@ -51,7 +52,7 @@
     <!-- Action buttons -->
     <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
       <Button x:Name="BtnTertiary"
-              Content="Cancel"
+              Content="{loc:Tr 'Cancel'}"
               IsVisible="False"
               Click="BtnTertiary_Click"
               Background="{DynamicResource InputBackgroundBrush}"
@@ -63,7 +64,7 @@
               Cursor="Hand"/>
 
       <Button x:Name="BtnSecondary"
-              Content="No"
+              Content="{loc:Tr 'No'}"
               IsVisible="False"
               Click="BtnSecondary_Click"
               Background="{DynamicResource InputBackgroundBrush}"
@@ -75,7 +76,7 @@
               Cursor="Hand"/>
 
       <Button x:Name="BtnPrimary"
-              Content="OK"
+              Content="{loc:Tr 'OK'}"
               Click="BtnPrimary_Click"
               Background="{DynamicResource AccentBrush}"
               Foreground="White"

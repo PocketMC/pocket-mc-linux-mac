@@ -1,8 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.Dialogs.ProgressDialogWindow"
-        Title="Progress"
+        Title="{loc:Tr 'Progress'}"
         Width="460"
         SizeToContent="Height"
         MinWidth="380" MaxWidth="520"
@@ -43,7 +44,7 @@
 
     <!-- Cancel button -->
     <Button Grid.Row="4" x:Name="BtnCancel"
-            Content="Cancel"
+            Content="{loc:Tr 'Cancel'}"
             IsVisible="False"
             HorizontalAlignment="Center"
             Click="BtnCancel_Click"

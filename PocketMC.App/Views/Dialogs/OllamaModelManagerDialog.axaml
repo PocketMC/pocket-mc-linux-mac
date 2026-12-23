@@ -1,8 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:models="clr-namespace:PocketMC.Core.Models;assembly=PocketMC.Core"
         x:Class="PocketMC.App.Views.Dialogs.OllamaModelManagerDialog"
-        Title="Ollama Model Manager"
+        Title="{loc:Tr 'Ollama Model Manager'}"
         Width="740" Height="560"
         MinWidth="600" MinHeight="440"
         WindowStartupLocation="CenterOwner"
@@ -18,13 +19,13 @@
 
         <!-- Header -->
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
-            <TextBlock Text="Ollama Model Manager" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <TextBlock Text="{loc:Tr 'Ollama Model Manager'}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
             <TextBlock Text="Manage local Ollama intelligence models for server crash triage and logs diagnostics." FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,0"/>
         </StackPanel>
 
         <!-- Tabs -->
         <TabControl Grid.Row="2">
-            <TabItem Header="Installed Models">
+            <TabItem Header="{loc:Tr 'Installed Models'}">
                 <Grid RowDefinitions="Auto, *" Margin="0,12,0,0">
                     <TextBlock x:Name="TxtStatus" Grid.Row="0" Text="Checking daemon status..." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,10"/>
                     <ScrollViewer Grid.Row="1">
@@ -37,7 +38,7 @@
                                                 <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                                                 <TextBlock Text="{Binding FormattedSize}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                             </StackPanel>
-                                            <Button Grid.Column="1" Content="Select" Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" CornerRadius="6" Padding="14,6" Tag="{Binding Name}" Click="SelectModel_Click" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="{loc:Tr 'Select'}" Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" CornerRadius="6" Padding="14,6" Tag="{Binding Name}" Click="SelectModel_Click" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -82,7 +83,7 @@
 
         <!-- Close Button -->
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="BtnClose" Content="Close" Background="{DynamicResource ControlFillColorDefaultBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" CornerRadius="6" Padding="16,8" MinWidth="80" Cursor="Hand"/>
+            <Button x:Name="BtnClose" Content="{loc:Tr 'Close'}" Background="{DynamicResource ControlFillColorDefaultBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" CornerRadius="6" Padding="16,8" MinWidth="80" Cursor="Hand"/>
         </StackPanel>
     </Grid>
 </Window>

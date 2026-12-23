@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:vm="using:PocketMC.App.ViewModels"
         xmlns:lucide="clr-namespace:Lucide.Avalonia;assembly=Lucide.Avalonia"
         x:Class="PocketMC.App.Views.RootDirectorySetupWindow"
@@ -56,7 +57,7 @@
                                     Padding="12,8">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <lucide:LucideIcon Kind="FolderOpen" Size="16" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Browse" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:Tr 'Browse'}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </Grid>

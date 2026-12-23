@@ -10,6 +10,7 @@ namespace PocketMC.Core.Models
         public string? CustomDataRoot { get; set; }
         public Dictionary<string, Dictionary<string, string>> DownloadedRuntimes { get; set; } = new Dictionary<string, Dictionary<string, string>>();
         public string? LastSelectedInstanceSlug { get; set; }
+        public string Language { get; set; } = "system";
         public string Theme { get; set; } = "System";
 
         // Appearance & Backdrop

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:vm="using:PocketMC.App.ViewModels"
         x:Class="PocketMC.App.Views.PlayitSetupWizardWindow"
         x:DataType="vm:PlayitSetupWizardViewModel"
@@ -18,7 +19,7 @@
                 <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
             </StackPanel>
             <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                <Button Content="Cancel" Command="{Binding CancelCommand}"/>
+                <Button Content="{loc:Tr 'Cancel'}" Command="{Binding CancelCommand}"/>
                 <Button Content="Retry" Command="{Binding RetryCommand}" Classes="accent"/>
             </StackPanel>
         </Grid>
@@ -26,25 +27,25 @@
         <!-- Step 1: Open Setup Page -->
         <Grid IsVisible="{Binding IsStep1}" RowDefinitions="*,Auto">
             <StackPanel Grid.Row="0" VerticalAlignment="Center" Spacing="16">
-                <TextBlock Text="Get your Setup Code" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
+                <TextBlock Text="{loc:Tr 'Get your Setup Code'}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
                 <TextBlock Text="Click the button below to open playit.gg in your browser, log in, and retrieve a 9-character setup code." 
                            TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
                 
                 <Button Content="Open Playit Setup Page" Command="{Binding OpenSetupPageCommand}" Classes="accent" HorizontalAlignment="Center" Padding="16,10" Margin="0,12,0,0"/>
             </StackPanel>
-            <Button Grid.Row="1" Content="Cancel" Command="{Binding CancelCommand}" HorizontalAlignment="Right"/>
+            <Button Grid.Row="1" Content="{loc:Tr 'Cancel'}" Command="{Binding CancelCommand}" HorizontalAlignment="Right"/>
         </Grid>
 
         <!-- Step 2: Paste Code & Connect -->
         <Grid IsVisible="{Binding IsStep2}" RowDefinitions="*,Auto">
             <StackPanel Grid.Row="0" VerticalAlignment="Center" Spacing="16">
-                <TextBlock Text="Paste Code &amp; Connect" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
+                <TextBlock Text="{loc:Tr 'Paste Code &amp; Connect'}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
                 <TextBlock Text="Enter the setup code displayed on the playit.gg setup page:" 
                            TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
                 
                 <TextBox Text="{Binding SetupCode}" Watermark="e.g. XXXX-YYYY" FontSize="18" TextAlignment="Center" MaxLength="100" Margin="0,8"/>
 
-                <Button Content="Connect Agent" Command="{Binding ConnectCommand}" Classes="accent" HorizontalAlignment="Center" Padding="16,10" IsVisible="{Binding !IsConnecting}"/>
+                <Button Content="{loc:Tr 'Connect Agent'}" Command="{Binding ConnectCommand}" Classes="accent" HorizontalAlignment="Center" Padding="16,10" IsVisible="{Binding !IsConnecting}"/>
                 
                 <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" IsVisible="{Binding IsConnecting}">
                     <ProgressBar IsIndeterminate="True" Width="40" Height="4"/>
@@ -52,7 +53,7 @@
                 </StackPanel>
             </StackPanel>
             
-            <Button Grid.Row="1" Content="Cancel" Command="{Binding CancelCommand}" HorizontalAlignment="Right" IsEnabled="{Binding !IsConnecting}"/>
+            <Button Grid.Row="1" Content="{loc:Tr 'Cancel'}" Command="{Binding CancelCommand}" HorizontalAlignment="Right" IsEnabled="{Binding !IsConnecting}"/>
         </Grid>
 
         <!-- Success Step 3 -->

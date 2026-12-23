@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels.Instances"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.Instances.InstanceImportPage"
@@ -103,7 +104,7 @@
                     <StackPanel Spacing="4">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <lucide:LucideIcon Kind="Info" Size="18" Foreground="#E74C3C" VerticalAlignment="Center"/>
-                            <TextBlock Text="Import Failed" Foreground="#E74C3C" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <TextBlock Text="{loc:Tr 'Import Failed'}" Foreground="#E74C3C" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
                         </StackPanel>
                         <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
                     </StackPanel>
@@ -126,8 +127,8 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <Button Command="{Binding GoBackCommand}" Content="Cancel" Classes="secondary" Padding="18,8"/>
-                    <Button Command="{Binding ImportCommand}" Content="Import Instance" Classes="primary" Padding="18,8" IsEnabled="{Binding CanImport}"/>
+                    <Button Command="{Binding GoBackCommand}" Content="{loc:Tr 'Cancel'}" Classes="secondary" Padding="18,8"/>
+                    <Button Command="{Binding ImportCommand}" Content="{loc:Tr 'Import Instance'}" Classes="primary" Padding="18,8" IsEnabled="{Binding CanImport}"/>
                 </StackPanel>
             </Grid>
         </Border>

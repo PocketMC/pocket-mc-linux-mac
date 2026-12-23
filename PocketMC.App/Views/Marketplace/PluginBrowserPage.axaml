@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:infra="using:PocketMC.Infrastructure.Services"
              xmlns:lucide="using:Lucide.Avalonia"
@@ -17,7 +18,7 @@
                 Padding="12,7">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <lucide:LucideIcon Kind="ArrowLeft" Size="15"/>
-            <TextBlock Text="Back" VerticalAlignment="Center"/>
+            <TextBlock Text="{loc:Tr 'Back'}" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
 
@@ -40,7 +41,7 @@
                 Padding="12,7">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <lucide:LucideIcon Kind="PackagePlus" Size="15"/>
-            <TextBlock Text="Local Import (.zip, .mrpack)" VerticalAlignment="Center"/>
+            <TextBlock Text="{loc:Tr 'Local Import (.zip, .mrpack)'}" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
       </StackPanel>
@@ -60,7 +61,7 @@
         </TextBox>
 
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,14,4" VerticalAlignment="Center">
-          <TextBlock Text="Source:" VerticalAlignment="Center" FontSize="12"
+          <TextBlock Text="{loc:Tr 'Source:'}" VerticalAlignment="Center" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           <ComboBox ItemsSource="{Binding Providers}"
                     SelectedItem="{Binding SelectedProvider, Mode=TwoWay}"
@@ -77,7 +78,7 @@
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,14,4" VerticalAlignment="Center">
-          <TextBlock Text="Sort By:" VerticalAlignment="Center" FontSize="12"
+          <TextBlock Text="{loc:Tr 'Sort By:'}" VerticalAlignment="Center" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           <ComboBox ItemsSource="{Binding SortOptions}"
                     SelectedItem="{Binding SelectedSort, Mode=TwoWay}"
@@ -88,7 +89,7 @@
         <!-- Modpack Mode Filters -->
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,14,4" VerticalAlignment="Center"
                     IsVisible="{Binding IsModpackMode}">
-          <TextBlock Text="Loader:" VerticalAlignment="Center" FontSize="12"
+          <TextBlock Text="{loc:Tr 'Loader:'}" VerticalAlignment="Center" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           <ComboBox ItemsSource="{Binding ModpackLoaders}"
                     SelectedItem="{Binding SelectedModpackLoader, Mode=TwoWay}"
@@ -97,7 +98,7 @@
 
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,14,4" VerticalAlignment="Center"
                     IsVisible="{Binding IsModpackMode}">
-          <TextBlock Text="Version:" VerticalAlignment="Center" FontSize="12"
+          <TextBlock Text="{loc:Tr 'Version:'}" VerticalAlignment="Center" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           <ComboBox ItemsSource="{Binding ModpackMcVersions}"
                     SelectedItem="{Binding SelectedModpackMcVersion, Mode=TwoWay}"
@@ -233,13 +234,13 @@
             <lucide:LucideIcon Kind="Search" Size="32" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
-          <TextBlock Text="No results found" FontSize="18" FontWeight="SemiBold"
+          <TextBlock Text="{loc:Tr 'No results found'}" FontSize="18" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                      HorizontalAlignment="Center"/>
           <TextBlock Text="{Binding EmptyStateDetail}" FontSize="13"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                      TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center"/>
-          <Button Content="Reset Filters"
+          <Button Content="{loc:Tr 'Reset Filters'}"
                   Command="{Binding ResetFiltersCommand}"
                   Classes="secondary"
                   HorizontalAlignment="Center"
@@ -263,11 +264,11 @@
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                      TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center"/>
           <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
-            <Button Content="Configure API Key"
+            <Button Content="{loc:Tr 'Configure API Key'}"
                     Command="{Binding ConfigureCurseForgeKeyCommand}"
                     Classes="primary"
                     Padding="16,8"/>
-            <Button Content="Switch to Modrinth"
+            <Button Content="{loc:Tr 'Switch to Modrinth'}"
                     Command="{Binding SwitchToModrinthCommand}"
                     Classes="secondary"
                     Padding="16,8"/>

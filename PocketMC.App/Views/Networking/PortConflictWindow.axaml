@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         x:Class="PocketMC.App.Views.Networking.PortConflictWindow"
-        Title="Port Conflict"
+        Title="{loc:Tr 'Port Conflict'}"
         Width="480"
         SizeToContent="Height"
         MinWidth="420" MaxWidth="540"
@@ -57,12 +58,12 @@
                 IsVisible="False">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="RECOMMENDED REPLACEMENT"
+                    <TextBlock Text="{loc:Tr 'RECOMMENDED REPLACEMENT'}"
                                FontSize="10"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBlock x:Name="TxtSuggestedPortDescription"
-                               Text="Port 25566 is verified available"
+                               Text="{loc:Tr 'Port 25566 is verified available'}"
                                FontSize="13"
                                FontWeight="Bold"
                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
@@ -70,7 +71,7 @@
                 </StackPanel>
                 <Button x:Name="BtnApplySuggested"
                         Grid.Column="1"
-                        Content="Use Port"
+                        Content="{loc:Tr 'Use Port'}"
                         Background="{DynamicResource AccentFillColorDefaultBrush}"
                         Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
                         CornerRadius="6"
@@ -82,14 +83,14 @@
 
         <!-- Port input section -->
         <StackPanel Grid.Row="3" Margin="0,0,0,16">
-            <TextBlock Text="Enter or modify port:"
+            <TextBlock Text="{loc:Tr 'Enter or modify port:'}"
                        FontSize="13"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                        Margin="0,0,0,8"/>
 
             <TextBox x:Name="TxtPortInput"
-                     Watermark="e.g. 25566"
+                     Watermark="{loc:Tr 'e.g. 25566'}"
                      FontSize="14"
                      MaxLength="5"
                      CornerRadius="6"
@@ -115,7 +116,7 @@
         <!-- Action buttons -->
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="BtnCancel"
-                    Content="Cancel"
+                    Content="{loc:Tr 'Cancel'}"
                     Background="{DynamicResource ControlFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
@@ -125,7 +126,7 @@
                     Margin="0,0,8,0"
                     Cursor="Hand"/>
             <Button x:Name="BtnConfirm"
-                    Content="Change Port &amp; Start"
+                    Content="{loc:Tr 'Change Port &amp; Start'}"
                     Background="{DynamicResource AccentFillColorDefaultBrush}"
                     Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
                     CornerRadius="6"

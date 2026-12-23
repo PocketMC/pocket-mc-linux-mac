@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:settings="using:PocketMC.App.ViewModels.Settings"
              xmlns:conv="using:PocketMC.App.Converters"
@@ -21,7 +22,7 @@
         <Button Classes="subtle" Command="{Binding GoBackCommand}" Padding="6">
           <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
         </Button>
-        <TextBlock Text="Server Configurations" FontSize="24" FontWeight="SemiBold"
+        <TextBlock Text="{loc:Tr 'Server Configurations'}" FontSize="24" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
         <Border Background="{DynamicResource ControlFillColorSecondaryBrush}"
                 BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
@@ -30,7 +31,7 @@
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
         </Border>
       </StackPanel>
-      <TextBlock Text="Modify your instance setup, install addons, configure automated tasks and manage world files."
+      <TextBlock Text="{loc:Tr 'Modify your instance setup, install addons, configure automated tasks and manage world files.'}"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13" Margin="40,0,0,0" TextWrapping="Wrap"/>
     </StackPanel>
 
@@ -45,19 +46,19 @@
         <!-- Non-update footer -->
         <WrapPanel Grid.Column="0" VerticalAlignment="Center" IsVisible="{Binding !IsVersionUpdatesTabActive}">
           <ToggleSwitch IsChecked="{Binding General.AutoStartWithApp, Mode=TwoWay}"
-                        Content="Auto-start server at PocketMC startup"
+                        Content="{loc:Tr 'Auto-start server at PocketMC startup'}"
                         OnContent="" OffContent="" Margin="0,2,20,2" VerticalAlignment="Center"/>
 
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                       IsVisible="{Binding HasUnsavedChanges}" Margin="0,2,20,2">
             <lucide:LucideIcon Kind="TriangleAlert" Size="15" Foreground="#F59E0B" VerticalAlignment="Center"/>
-            <TextBlock Text="Unsaved changes detected" Foreground="#F59E0B" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Text="{loc:Tr 'Unsaved changes detected'}" Foreground="#F59E0B" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
           </StackPanel>
 
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                       IsVisible="{Binding IsRestartRequired}" Margin="0,2,20,2">
             <lucide:LucideIcon Kind="RotateCw" Size="15" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center"/>
-            <TextBlock Text="Server restart required to apply changes"
+            <TextBlock Text="{loc:Tr 'Server restart required to apply changes'}"
                        Foreground="{DynamicResource AccentPrimaryBrush}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
           </StackPanel>
         </WrapPanel>
@@ -74,8 +75,8 @@
         </StackPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Button Content="Discard" Classes="secondary" Command="{Binding CancelCommand}" Padding="16,9"/>
-          <Button Content="Save Changes" Classes="primary" Command="{Binding SaveCommand}" Padding="20,9" MinWidth="136"/>
+          <Button Content="{loc:Tr 'Discard'}" Classes="secondary" Command="{Binding CancelCommand}" Padding="16,9"/>
+          <Button Content="{loc:Tr 'Save Changes'}" Classes="primary" Command="{Binding SaveCommand}" Padding="20,9" MinWidth="136"/>
         </StackPanel>
       </Grid>
     </Border>
@@ -94,7 +95,7 @@
                   Classes.primary="{Binding IsTab0Selected}" Classes.subtle="{Binding !IsTab0Selected}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <lucide:LucideIcon Kind="Settings" Size="15" VerticalAlignment="Center"/>
-              <TextBlock Text="Identity &amp; Performance" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Identity &amp; Performance'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -103,7 +104,7 @@
                   Classes.primary="{Binding IsTab1Selected}" Classes.subtle="{Binding !IsTab1Selected}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <lucide:LucideIcon Kind="RefreshCw" Size="15" VerticalAlignment="Center"/>
-              <TextBlock Text="Version &amp; Updates" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Version &amp; Updates'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -112,7 +113,7 @@
                   Classes.primary="{Binding IsTab2Selected}" Classes.subtle="{Binding !IsTab2Selected}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <lucide:LucideIcon Kind="Globe" Size="15" VerticalAlignment="Center"/>
-              <TextBlock Text="Gameplay Rules" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Gameplay Rules'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -121,7 +122,7 @@
                   Classes.primary="{Binding IsTab3Selected}" Classes.subtle="{Binding !IsTab3Selected}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <lucide:LucideIcon Kind="FolderOpen" Size="15" VerticalAlignment="Center"/>
-              <TextBlock Text="World &amp; Files" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'World &amp; Files'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -130,7 +131,7 @@
                   Classes.primary="{Binding IsTab4Selected}" Classes.subtle="{Binding !IsTab4Selected}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <lucide:LucideIcon Kind="Plus" Size="15" VerticalAlignment="Center"/>
-              <TextBlock Text="Addons (Plugins/Mods)" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Addons (Plugins/Mods)'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -139,7 +140,7 @@
                   Classes.primary="{Binding IsTab5Selected}" Classes.subtle="{Binding !IsTab5Selected}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <lucide:LucideIcon Kind="Save" Size="15" VerticalAlignment="Center"/>
-              <TextBlock Text="Automated Backups" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Automated Backups'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -148,7 +149,7 @@
                   Classes.primary="{Binding IsTab6Selected}" Classes.subtle="{Binding !IsTab6Selected}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <lucide:LucideIcon Kind="RotateCw" Size="15" VerticalAlignment="Center"/>
-              <TextBlock Text="Restart &amp; Recovery" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Restart &amp; Recovery'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -167,7 +168,7 @@
                   Classes.primary="{Binding IsTab8Selected}" Classes.subtle="{Binding !IsTab8Selected}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <lucide:LucideIcon Kind="Sparkles" Size="15" VerticalAlignment="Center"/>
-              <TextBlock Text="AI Summaries" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'AI Summaries'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
         </StackPanel>
@@ -185,22 +186,22 @@
               <Expander.Header>
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <lucide:LucideIcon Kind="Settings" Size="16" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center"/>
-                  <TextBlock Text="Visual Identity" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'Visual Identity'}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
               </Expander.Header>
 
               <StackPanel Spacing="16" Margin="4,8">
                 <Grid ColumnDefinitions="*, 20, *">
                   <StackPanel Grid.Column="0" Spacing="4">
-                    <TextBlock Text="Instance Name (Label)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    <TextBlock Text="The display name for this instance in your dashboard." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <TextBox Text="{Binding General.InstanceName, Mode=TwoWay}" Watermark="My Epic Server" Margin="0,4,0,0"/>
+                    <TextBlock Text="{loc:Tr 'Instance Name (Label)'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'The display name for this instance in your dashboard.'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBox Text="{Binding General.InstanceName, Mode=TwoWay}" Watermark="{loc:Tr 'My Epic Server'}" Margin="0,4,0,0"/>
                   </StackPanel>
 
                   <StackPanel Grid.Column="2" Spacing="4">
-                    <TextBlock Text="Instance Description" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Instance Description'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                     <TextBlock Text="A short note about this instance's purpose or configuration." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <TextBox Text="{Binding General.InstanceDescription, Mode=TwoWay}" Watermark="Testing new mods..." Margin="0,4,0,0"/>
+                    <TextBox Text="{Binding General.InstanceDescription, Mode=TwoWay}" Watermark="{loc:Tr 'Testing new mods...'}" Margin="0,4,0,0"/>
                   </StackPanel>
                 </Grid>
 
@@ -230,7 +231,7 @@
                                  FontFamily="Cascadia Code, Consolas, Monospace" FontSize="15" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,4"/>
                       <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
                         <ContentControl Content="{Binding General.Motd, Converter={StaticResource MotdConverter}}"/>
-                        <Button Classes="subtle" Command="{Binding ToggleMotdEditorCommand}" Padding="4" ToolTip.Tip="Edit MOTD">
+                        <Button Classes="subtle" Command="{Binding ToggleMotdEditorCommand}" Padding="4" ToolTip.Tip="{loc:Tr 'Edit MOTD'}">
                           <lucide:LucideIcon Kind="Pen" Size="12" Foreground="#D4D4D8"/>
                         </Button>
                       </StackPanel>
@@ -257,7 +258,7 @@
                         BorderThickness="1" CornerRadius="8" Padding="14">
                   <Grid ColumnDefinitions="Auto, 16, *">
                     <StackPanel Grid.Column="0" Spacing="6">
-                      <TextBlock Text="Colors" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                      <TextBlock Text="{loc:Tr 'Colors'}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                       <WrapPanel MaxWidth="220">
                         <Button Content="§0" Click="BtnInsertMotdColor_Click" Tag="§0" Background="#000000" Foreground="White" Padding="5,2" Margin="0,0,3,3" FontSize="11"/>
                         <Button Content="§1" Click="BtnInsertMotdColor_Click" Tag="§1" Background="#0000AA" Foreground="White" Padding="5,2" Margin="0,0,3,3" FontSize="11"/>
@@ -276,7 +277,7 @@
                         <Button Content="§e" Click="BtnInsertMotdColor_Click" Tag="§e" Background="#FFFF55" Foreground="Black" Padding="5,2" Margin="0,0,3,3" FontSize="11"/>
                         <Button Content="§f" Click="BtnInsertMotdColor_Click" Tag="§f" Background="#FFFFFF" Foreground="Black" Padding="5,2" Margin="0,0,3,3" FontSize="11"/>
                       </WrapPanel>
-                      <TextBlock Text="Formatting" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                      <TextBlock Text="{loc:Tr 'Formatting'}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                       <WrapPanel>
                         <Button Content="B" Click="BtnInsertMotdColor_Click" Tag="§l" Background="#333333" Foreground="#E5E5E5" FontWeight="Bold" Padding="6,2" Margin="0,0,3,3" FontSize="11"/>
                         <Button Content="I" Click="BtnInsertMotdColor_Click" Tag="§o" Background="#333333" Foreground="#E5E5E5" FontStyle="Italic" Padding="6,2" Margin="0,0,3,3" FontSize="11"/>
@@ -287,9 +288,9 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Spacing="8">
-                      <TextBlock Text="Raw MOTD Text" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                      <TextBlock Text="{loc:Tr 'Raw MOTD Text'}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                       <TextBox x:Name="TxtMotdRaw" Text="{Binding General.Motd, Mode=TwoWay}" FontFamily="Cascadia Code, Consolas, Monospace"/>
-                      <Button Content="Done" Classes="primary" Command="{Binding ToggleMotdEditorCommand}" HorizontalAlignment="Right" Padding="14,6"/>
+                      <Button Content="{loc:Tr 'Done'}" Classes="primary" Command="{Binding ToggleMotdEditorCommand}" HorizontalAlignment="Right" Padding="14,6"/>
                     </StackPanel>
                   </Grid>
                 </Border>
@@ -297,7 +298,7 @@
                 <!-- Non-Java MOTD Input -->
                 <StackPanel IsVisible="{Binding !IsJavaSettings}" Spacing="6">
                   <TextBlock Text="{Binding DisplayNameLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                  <TextBox Text="{Binding General.Motd, Mode=TwoWay}" Watermark="My Server"/>
+                  <TextBox Text="{Binding General.Motd, Mode=TwoWay}" Watermark="{loc:Tr 'My Server'}"/>
                 </StackPanel>
               </StackPanel>
             </Expander>
@@ -313,7 +314,7 @@
               <Grid ColumnDefinitions="*, 20, *" Margin="4,8">
                 <StackPanel Grid.Column="0" Spacing="10">
                   <StackPanel Spacing="4">
-                    <TextBlock Text="Server Port" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="{loc:Tr 'Server Port'}" FontSize="13" FontWeight="SemiBold"/>
                     <TextBox Text="{Binding General.ServerPort, Mode=TwoWay}"/>
                   </StackPanel>
                   <StackPanel Spacing="4" IsVisible="{Binding HasGeyser}">
@@ -376,7 +377,7 @@
             <Border Classes="card" Padding="24">
               <Grid ColumnDefinitions="Auto, *, Auto, Auto">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                  <TextBlock Text="Current Version" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4"/>
+                  <TextBlock Text="{loc:Tr 'Current Version'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4"/>
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock Text="{Binding SelectedInstance.EngineVersion}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                     <TextBlock Text="{Binding SelectedInstance.EngineType}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
@@ -388,7 +389,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,18,0" Spacing="4">
-                  <TextBlock Text="Update to" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'Update to'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <ComboBox ItemsSource="{Binding VersionUpdates.AvailableTargetVersions}"
                               SelectedItem="{Binding VersionUpdates.SelectedTargetVersion, Mode=TwoWay}"
@@ -408,7 +409,7 @@
                 <Button Grid.Column="3" Classes="primary" Command="{Binding VersionUpdates.ApplyUpdateCommand}" VerticalAlignment="Center" Padding="16,10">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <lucide:LucideIcon Kind="Download" Size="15" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
-                    <TextBlock Text="Update Server" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="{loc:Tr 'Update Server'}" FontSize="13" FontWeight="SemiBold"/>
                   </StackPanel>
                 </Button>
               </Grid>
@@ -432,14 +433,14 @@
           <StackPanel Spacing="14" Margin="0,0,8,12">
             <Border Classes="card" Padding="20" IsVisible="{Binding IsJavaSettings}">
               <StackPanel Spacing="14">
-                <TextBlock Text="Core Rules" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'Core Rules'}" FontSize="16" FontWeight="SemiBold"/>
                 <WrapPanel>
                   <StackPanel Width="250" Margin="0,0,18,14" Spacing="4">
-                    <TextBlock Text="Default Gamemode" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Default Gamemode'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ComboBox ItemsSource="{Binding World.Gamemodes}" SelectedItem="{Binding World.Gamemode, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                   </StackPanel>
                   <StackPanel Width="250" Margin="0,0,18,14" Spacing="4">
-                    <TextBlock Text="World Difficulty" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'World Difficulty'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ComboBox ItemsSource="{Binding World.Difficulties}" SelectedItem="{Binding World.Difficulty, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                   </StackPanel>
                   <StackPanel Width="250" Margin="0,0,18,14" Spacing="4">
@@ -456,14 +457,14 @@
 
             <Border Classes="card" Padding="20" IsVisible="{Binding IsJavaSettings}">
               <StackPanel Spacing="12">
-                <TextBlock Text="World Simulation (Requires Restart)" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'World Simulation (Requires Restart)'}" FontSize="16" FontWeight="SemiBold"/>
                 <Grid ColumnDefinitions="160, 90, *">
-                  <TextBlock Grid.Column="0" Text="View Distance:" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="0" Text="{loc:Tr 'View Distance:'}" VerticalAlignment="Center"/>
                   <TextBlock Grid.Column="1" Text="{Binding World.ViewDistance, StringFormat='{}{0} chunks'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
                   <Slider Grid.Column="2" Value="{Binding World.ViewDistance, Mode=TwoWay}" Minimum="3" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True"/>
                 </Grid>
                 <Grid ColumnDefinitions="160, 90, *">
-                  <TextBlock Grid.Column="0" Text="Simulation Distance:" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="0" Text="{loc:Tr 'Simulation Distance:'}" VerticalAlignment="Center"/>
                   <TextBlock Grid.Column="1" Text="{Binding World.SimulationDistance, StringFormat='{}{0} chunks'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
                   <Slider Grid.Column="2" Value="{Binding World.SimulationDistance, Mode=TwoWay}" Minimum="3" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True"/>
                 </Grid>
@@ -503,7 +504,7 @@
                   </StackPanel>
                 </WrapPanel>
                 <WrapPanel>
-                  <ToggleSwitch Content="Allow Cheats" IsChecked="{Binding Bedrock.AllowCheats, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Allow Cheats'}" IsChecked="{Binding Bedrock.AllowCheats, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                   <ToggleSwitch Content="Require Texture Packs" IsChecked="{Binding Bedrock.TexturepackRequired, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                 </WrapPanel>
               </StackPanel>
@@ -518,7 +519,7 @@
               <Grid ColumnDefinitions="Auto, *, Auto">
                 <lucide:LucideIcon Grid.Column="0" Kind="FolderOpen" Size="22" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                  <TextBlock Text="Current World Status" FontSize="15" FontWeight="SemiBold"/>
+                  <TextBlock Text="{loc:Tr 'Current World Status'}" FontSize="15" FontWeight="SemiBold"/>
                   <TextBlock Text="{Binding World.WorldSizeText}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <TextBlock Grid.Column="2" Text="{Binding World.WorldStatusText}" FontSize="13" FontWeight="SemiBold" Foreground="#10B981" VerticalAlignment="Center"/>
@@ -527,7 +528,7 @@
 
             <Border Classes="card" Padding="20">
               <StackPanel Spacing="12">
-                <TextBlock Text="World Generation" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'World Generation'}" FontSize="16" FontWeight="SemiBold"/>
                 <WrapPanel>
                   <StackPanel Width="260" Margin="0,0,18,12" Spacing="4">
                     <TextBlock Text="World Folder / Level Name" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
@@ -535,7 +536,7 @@
                   </StackPanel>
                   <StackPanel Width="260" Margin="0,0,18,12" Spacing="4">
                     <TextBlock Text="World Generation Seed" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <TextBox Text="{Binding World.Seed, Mode=TwoWay}" Watermark="Leave empty for random"/>
+                    <TextBox Text="{Binding World.Seed, Mode=TwoWay}" Watermark="{loc:Tr 'Leave empty for random'}"/>
                   </StackPanel>
                   <StackPanel Width="260" Margin="0,0,18,12" Spacing="4" IsVisible="{Binding SupportsJavaWorldGenerator}">
                     <TextBlock Text="World Generator Type" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
@@ -547,7 +548,7 @@
 
             <Border Classes="card" Padding="20">
               <StackPanel Spacing="12">
-                <TextBlock Text="File Management" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'File Management'}" FontSize="16" FontWeight="SemiBold"/>
                 <TextBlock Text="Import a new map archive or wipe existing world data to regenerate cleanly." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 <WrapPanel>
                   <Button Content="{Binding World.ImportWorldButtonText}" Command="{Binding World.UploadWorldCommand}"
@@ -556,13 +557,13 @@
                           IsVisible="{Binding SupportsWorldImport}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <lucide:LucideIcon Kind="Globe" Size="14"/>
-                      <TextBlock Text="Browse Maps"/>
+                      <TextBlock Text="{loc:Tr 'Browse Maps'}"/>
                     </StackPanel>
                   </Button>
                   <Button Command="{Binding World.DeleteWorldCommand}" Classes="danger" Padding="14,9" Margin="0,4,0,4">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <lucide:LucideIcon Kind="Trash2" Size="14" Foreground="White"/>
-                      <TextBlock Text="Wipe World Data"/>
+                      <TextBlock Text="{loc:Tr 'Wipe World Data'}"/>
                     </StackPanel>
                   </Button>
                 </WrapPanel>
@@ -579,26 +580,26 @@
             <Grid ColumnDefinitions="*, Auto" IsVisible="{Binding Addons.HasSupportedAddonTypes}">
               <TextBox Grid.Column="0" Text="{Binding Addons.SearchText, Mode=TwoWay}" Watermark="{Binding Addons.SearchPlaceholder}" Margin="0,0,12,0"/>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBlock Text="Sort:" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                <TextBlock Text="{loc:Tr 'Sort:'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
                 <ComboBox ItemsSource="{Binding Addons.SortOptions}" SelectedItem="{Binding Addons.SelectedSortOption, Mode=TwoWay}" MinWidth="145"/>
               </StackPanel>
             </Grid>
 
             <!-- Server Plugins Section -->
             <StackPanel Spacing="10" IsVisible="{Binding Addons.SupportsPlugins}">
-              <TextBlock Text="Server Plugins" FontSize="16" FontWeight="SemiBold"/>
+              <TextBlock Text="{loc:Tr 'Server Plugins'}" FontSize="16" FontWeight="SemiBold"/>
               <Border Classes="card" Padding="14">
                 <Grid ColumnDefinitions="*, Auto">
                   <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
                     <Button Content="Add Plugin JAR" Command="{Binding Addons.AddPluginCommand}" Classes="secondary" Padding="12,7"/>
-                    <Button Content="Browse Marketplace" Command="{Binding Addons.BrowseModrinthPluginsCommand}" Classes="primary" Padding="12,7"
+                    <Button Content="{loc:Tr 'Browse Marketplace'}" Command="{Binding Addons.BrowseModrinthPluginsCommand}" Classes="primary" Padding="12,7"
                             IsVisible="{Binding Addons.SupportsModrinth}"/>
-                    <Button Content="Open Folder" Command="{Binding Addons.OpenFolderCommand}" Classes="subtle" Padding="10,7"/>
+                    <Button Content="{loc:Tr 'Open Folder'}" Command="{Binding Addons.OpenFolderCommand}" Classes="subtle" Padding="10,7"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding Addons.SupportsModrinth}">
-                    <TextBlock Text="Auto-Update" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{loc:Tr 'Auto-Update'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
                     <ToggleSwitch IsChecked="{Binding Addons.AutoUpdateAddons, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center"/>
-                    <Button Content="Update All" Command="{Binding Addons.UpdateAllPluginsCommand}" Classes="secondary" Padding="12,7"/>
+                    <Button Content="{loc:Tr 'Update All'}" Command="{Binding Addons.UpdateAllPluginsCommand}" Classes="secondary" Padding="12,7"/>
                   </StackPanel>
                 </Grid>
               </Border>
@@ -624,7 +625,7 @@
                           <Button Content="{Binding ToggleActionLabel}"
                                   Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Addons.ToggleModActiveCommand}"
                                   CommandParameter="{Binding}" Classes="secondary" Padding="10,5" FontSize="12"/>
-                          <Button Content="Update"
+                          <Button Content="{loc:Tr 'Update'}"
                                   Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Addons.UpdatePluginCommand}"
                                   CommandParameter="{Binding}" Classes="secondary" Padding="10,5" FontSize="12"/>
                           <Button Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Addons.DeleteAddonCommand}"
@@ -641,18 +642,18 @@
 
             <!-- Server Mods Section -->
             <StackPanel Spacing="10" IsVisible="{Binding Addons.SupportsMods}">
-              <TextBlock Text="Server Mods" FontSize="16" FontWeight="SemiBold"/>
+              <TextBlock Text="{loc:Tr 'Server Mods'}" FontSize="16" FontWeight="SemiBold"/>
               <Border Classes="card" Padding="14">
                 <Grid ColumnDefinitions="*, Auto">
                   <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                    <Button Content="Add Mod JAR" Command="{Binding Addons.AddModCommand}" Classes="secondary" Padding="12,7"/>
-                    <Button Content="Browse Marketplace" Command="{Binding Addons.BrowseModrinthModsCommand}" Classes="primary" Padding="12,7"/>
-                    <Button Content="Open Folder" Command="{Binding Addons.OpenFolderCommand}" Classes="subtle" Padding="10,7"/>
+                    <Button Content="{loc:Tr 'Add Mod JAR'}" Command="{Binding Addons.AddModCommand}" Classes="secondary" Padding="12,7"/>
+                    <Button Content="{loc:Tr 'Browse Marketplace'}" Command="{Binding Addons.BrowseModrinthModsCommand}" Classes="primary" Padding="12,7"/>
+                    <Button Content="{loc:Tr 'Open Folder'}" Command="{Binding Addons.OpenFolderCommand}" Classes="subtle" Padding="10,7"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="Auto-Update" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{loc:Tr 'Auto-Update'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
                     <ToggleSwitch IsChecked="{Binding Addons.AutoUpdateAddons, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center"/>
-                    <Button Content="Update All" Command="{Binding Addons.UpdateAllModsCommand}" Classes="secondary" Padding="12,7"/>
+                    <Button Content="{loc:Tr 'Update All'}" Command="{Binding Addons.UpdateAllModsCommand}" Classes="secondary" Padding="12,7"/>
                   </StackPanel>
                 </Grid>
               </Border>
@@ -678,7 +679,7 @@
                           <Button Content="{Binding ToggleActionLabel}"
                                   Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Addons.ToggleModActiveCommand}"
                                   CommandParameter="{Binding}" Classes="secondary" Padding="10,5" FontSize="12"/>
-                          <Button Content="Update"
+                          <Button Content="{loc:Tr 'Update'}"
                                   Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Addons.UpdateModCommand}"
                                   CommandParameter="{Binding}" Classes="secondary" Padding="10,5" FontSize="12"/>
                           <Button Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Addons.DeleteAddonCommand}"
@@ -697,8 +698,8 @@
             <StackPanel Spacing="12" IsVisible="{Binding Addons.SupportsBedrockAddons}">
               <Grid ColumnDefinitions="Auto, *, Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
-                  <RadioButton Content="Behavior Packs" IsChecked="{Binding Addons.IsBehaviorPacksTabSelected, Mode=TwoWay}" GroupName="BdsPacks"/>
-                  <RadioButton Content="Resource Packs" IsChecked="{Binding Addons.IsResourcePacksTabSelected, Mode=TwoWay}" GroupName="BdsPacks" Margin="6,0,0,0"/>
+                  <RadioButton Content="{loc:Tr 'Behavior Packs'}" IsChecked="{Binding Addons.IsBehaviorPacksTabSelected, Mode=TwoWay}" GroupName="BdsPacks"/>
+                  <RadioButton Content="{loc:Tr 'Resource Packs'}" IsChecked="{Binding Addons.IsResourcePacksTabSelected, Mode=TwoWay}" GroupName="BdsPacks" Margin="6,0,0,0"/>
                 </StackPanel>
                 <Button Grid.Column="2" Content="Import Add-on (.mcpack/.mcaddon)" Command="{Binding Addons.ImportBedrockAddonCommand}" Classes="primary" Padding="14,8"/>
               </Grid>
@@ -770,15 +771,15 @@
             <Border Classes="card-secondary" Padding="16">
               <UniformGrid Columns="3">
                 <StackPanel HorizontalAlignment="Center" Spacing="2">
-                  <TextBlock Text="TOTAL SIZE" FontSize="10" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'TOTAL SIZE'}" FontSize="10" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                   <TextBlock Text="{Binding Backups.TotalBackupsSizeText}" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel HorizontalAlignment="Center" Spacing="2">
-                  <TextBlock Text="LAST BACKUP" FontSize="10" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'LAST BACKUP'}" FontSize="10" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                   <TextBlock Text="{Binding Backups.LastBackupTimeText}" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel HorizontalAlignment="Center" Spacing="2">
-                  <TextBlock Text="DISK SPACE" FontSize="10" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'DISK SPACE'}" FontSize="10" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                   <TextBlock Text="{Binding Backups.DiskSpaceText}" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
                 </StackPanel>
               </UniformGrid>
@@ -788,15 +789,15 @@
             <Border Classes="card" Padding="16">
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,16,0">
-                  <TextBlock Text="Local Storage Destination" FontSize="14" FontWeight="SemiBold"/>
+                  <TextBlock Text="{loc:Tr 'Local Storage Destination'}" FontSize="14" FontWeight="SemiBold"/>
                   <Grid ColumnDefinitions="*, Auto, Auto">
                     <TextBox Grid.Column="0" Text="{Binding Backups.CustomBackupDirectory, Mode=TwoWay}" Watermark="Default: [Server Folder]/backups" IsReadOnly="True" Margin="0,0,8,0"/>
-                    <Button Grid.Column="1" Content="Browse" Command="{Binding Backups.BrowseBackupDirCommand}" Classes="secondary" Margin="0,0,6,0"/>
-                    <Button Grid.Column="2" Content="Reset" Command="{Binding Backups.ResetBackupDirCommand}" Classes="secondary"/>
+                    <Button Grid.Column="1" Content="{loc:Tr 'Browse'}" Command="{Binding Backups.BrowseBackupDirCommand}" Classes="secondary" Margin="0,0,6,0"/>
+                    <Button Grid.Column="2" Content="{loc:Tr 'Reset'}" Command="{Binding Backups.ResetBackupDirCommand}" Classes="secondary"/>
                   </Grid>
                 </StackPanel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
-                  <Button Content="Create Backup Now" Command="{Binding Backups.CreateBackupCommand}" Classes="primary" Padding="16,9"/>
+                  <Button Content="{loc:Tr 'Create Backup Now'}" Command="{Binding Backups.CreateBackupCommand}" Classes="primary" Padding="16,9"/>
                   <ProgressBar Minimum="0" Maximum="100" Value="{Binding Backups.BackupProgressValue}"
                                IsIndeterminate="{Binding Backups.IsBackupProgressIndeterminate}"
                                Height="3" IsVisible="{Binding Backups.IsBackingUp}"/>
@@ -808,7 +809,7 @@
             <Border Classes="card" Padding="16">
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                  <TextBlock Text="Automated Data Retention" FontSize="14" FontWeight="SemiBold"/>
+                  <TextBlock Text="{loc:Tr 'Automated Data Retention'}" FontSize="14" FontWeight="SemiBold"/>
                   <TextBlock Text="Backup interval and scheduled snapshot pruning limit" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
                 <WrapPanel Grid.Column="1" VerticalAlignment="Center">
@@ -824,7 +825,7 @@
             <!-- Cloud Off-site Sync Card -->
             <Border Classes="card" Padding="16" IsVisible="{Binding CloudBackups, Converter={x:Static ObjectConverters.IsNotNull}}">
               <StackPanel Spacing="10">
-                <TextBlock Text="Cloud Off-site Sync" FontSize="14" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'Cloud Off-site Sync'}" FontSize="14" FontWeight="SemiBold"/>
                 <TextBlock Text="Replicate server backups to connected cloud storage configured in App Settings."
                            FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
 
@@ -845,8 +846,8 @@
                 </ItemsControl>
 
                 <Grid ColumnDefinitions="*, Auto" IsVisible="{Binding CloudBackups.HasConnectedProviders}">
-                  <TextBlock Grid.Column="0" Text="Remote Backups" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                  <Button Grid.Column="1" Content="Refresh" Command="{Binding CloudBackups.RefreshRemoteBackupsCommand}" Classes="secondary" Padding="10,5" FontSize="12"/>
+                  <TextBlock Grid.Column="0" Text="{loc:Tr 'Remote Backups'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" Content="{loc:Tr 'Refresh'}" Command="{Binding CloudBackups.RefreshRemoteBackupsCommand}" Classes="secondary" Padding="10,5" FontSize="12"/>
                 </Grid>
 
                 <ItemsControl ItemsSource="{Binding CloudBackups.RemoteBackups}">
@@ -865,10 +866,10 @@
                             </TextBlock>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                            <Button Content="Restore"
+                            <Button Content="{loc:Tr 'Restore'}"
                                     Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).CloudBackups.RestoreRemoteBackupCommand}"
                                     CommandParameter="{Binding}" Classes="secondary" Padding="10,5" FontSize="11"/>
-                            <Button Content="Delete"
+                            <Button Content="{loc:Tr 'Delete'}"
                                     Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).CloudBackups.DeleteRemoteBackupCommand}"
                                     CommandParameter="{Binding}" Classes="danger" Padding="10,5" FontSize="11"/>
                           </StackPanel>
@@ -907,7 +908,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasMetadata}" Margin="0,4,0,0">
                           <TextBox Text="{Binding Label, Mode=TwoWay}" Watermark="Add a backup label..." Width="240" FontSize="12"/>
                           <Button Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Backups.SaveLabelCommand}"
-                                  CommandParameter="{Binding}" Classes="secondary" Padding="8,5" ToolTip.Tip="Save label">
+                                  CommandParameter="{Binding}" Classes="secondary" Padding="8,5" ToolTip.Tip="{loc:Tr 'Save label'}">
                             <lucide:LucideIcon Kind="Save" Size="13"/>
                           </Button>
                         </StackPanel>
@@ -921,7 +922,7 @@
                                 CommandParameter="{Binding}" Classes="subtle" Padding="8,6" ToolTip.Tip="Verify archive SHA-256">
                           <lucide:LucideIcon Kind="ShieldCheck" Size="15"/>
                         </Button>
-                        <Button Content="Restore"
+                        <Button Content="{loc:Tr 'Restore'}"
                                 Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Backups.RestoreBackupCommand}"
                                 CommandParameter="{Binding FullPath}" Classes="secondary" Padding="12,6"/>
                         <Button Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Backups.DeleteBackupCommand}"
@@ -940,11 +941,11 @@
         <!-- TAB 6: RESTART & RECOVERY -->
         <ScrollViewer IsVisible="{Binding IsTab6Selected}" VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="12" Margin="0,0,8,12">
-            <TextBlock Text="Crash Recovery" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock Text="{loc:Tr 'Crash Recovery'}" FontSize="16" FontWeight="SemiBold"/>
             <Border Classes="card" Padding="16">
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0">
-                  <TextBlock Text="Auto-Restart Engine" FontSize="14" FontWeight="SemiBold"/>
+                  <TextBlock Text="{loc:Tr 'Auto-Restart Engine'}" FontSize="14" FontWeight="SemiBold"/>
                   <TextBlock Text="Automatically restart the server if it exits unexpectedly." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding Advanced.EnableAutoRestart, Mode=TwoWay}" OnContent="" OffContent=""/>
@@ -954,7 +955,7 @@
             <Border Classes="card" Padding="16" IsEnabled="{Binding Advanced.EnableAutoRestart}">
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0">
-                  <TextBlock Text="Failure Tolerance" FontSize="14" FontWeight="SemiBold"/>
+                  <TextBlock Text="{loc:Tr 'Failure Tolerance'}" FontSize="14" FontWeight="SemiBold"/>
                   <TextBlock Text="Maximum consecutive crash restart attempts." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
                 <TextBox Grid.Column="1" Text="{Binding Advanced.MaxAutoRestarts, Mode=TwoWay}" Width="84"/>
@@ -971,11 +972,11 @@
               </Grid>
             </Border>
 
-            <TextBlock Text="Scheduled Maintenance" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,0"/>
+            <TextBlock Text="{loc:Tr 'Scheduled Maintenance'}" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,0"/>
             <Border Classes="card" Padding="16">
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0">
-                  <TextBlock Text="Scheduled Reboot" FontSize="14" FontWeight="SemiBold"/>
+                  <TextBlock Text="{loc:Tr 'Scheduled Reboot'}" FontSize="14" FontWeight="SemiBold"/>
                   <TextBlock Text="Periodically reboot to reclaim memory and maintain responsiveness." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding Advanced.EnableScheduledReboot, Mode=TwoWay}" OnContent="" OffContent=""/>
@@ -984,7 +985,7 @@
 
             <Border Classes="card" Padding="16" IsEnabled="{Binding Advanced.EnableScheduledReboot}">
               <Grid ColumnDefinitions="*, Auto">
-                <TextBlock Grid.Column="0" Text="Reboot Frequency" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="0" Text="{loc:Tr 'Reboot Frequency'}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                   <ComboBox ItemsSource="{Binding Advanced.RebootModes}" SelectedItem="{Binding Advanced.ScheduledRebootMode, Mode=TwoWay}" Width="110"/>
                   <TextBox Text="{Binding Advanced.ScheduledRebootTime, Mode=TwoWay}" Width="96" Watermark="04:00" IsVisible="{Binding Advanced.IsDailyMode}"/>
@@ -1017,7 +1018,7 @@
                 <WrapPanel>
                   <ToggleSwitch Content="PvP Combat" IsChecked="{Binding Advanced.Pvp, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                   <ToggleSwitch Content="Allow Flight" IsChecked="{Binding Advanced.AllowFlight, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Enable Command Blocks" IsChecked="{Binding Advanced.EnableCommandBlock, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Enable Command Blocks'}" IsChecked="{Binding Advanced.EnableCommandBlock, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                   <ToggleSwitch Content="Enable Query" IsChecked="{Binding Advanced.EnableQuery, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                   <ToggleSwitch Content="Enable RCON" IsChecked="{Binding Advanced.EnableRcon, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                 </WrapPanel>
@@ -1048,7 +1049,7 @@
             <StackPanel Spacing="12" IsVisible="{Binding !Summaries.IsViewingSummary}">
               <Border Classes="card" Padding="20">
                 <StackPanel Spacing="4">
-                  <TextBlock Text="Session Summaries" FontSize="16" FontWeight="SemiBold"/>
+                  <TextBlock Text="{loc:Tr 'Session Summaries'}" FontSize="16" FontWeight="SemiBold"/>
                   <TextBlock Text="AI-generated summaries of your server play sessions including player activity, warnings, and recommendations."
                              FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
@@ -1057,7 +1058,7 @@
               <Border Classes="card" Padding="32" IsVisible="{Binding !Summaries.HasSummaries}">
                 <StackPanel HorizontalAlignment="Center" Spacing="8">
                   <lucide:LucideIcon Kind="Sparkles" Size="32" Foreground="{DynamicResource TextFillColorTertiaryBrush}" HorizontalAlignment="Center"/>
-                  <TextBlock Text="No summaries yet" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'No summaries yet'}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                   <TextBlock Text="Generate a session summary from Console or enable Auto-Summarize in App Settings."
                              FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
@@ -1076,7 +1077,7 @@
                           </StackPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                          <Button Content="View" Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Summaries.ViewSummaryCommand}"
+                          <Button Content="{loc:Tr 'View'}" Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Summaries.ViewSummaryCommand}"
                                   CommandParameter="{Binding}" Classes="secondary" Padding="12,6"/>
                           <Button Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Summaries.DeleteSummaryCommand}"
                                   CommandParameter="{Binding}" Classes="danger" Padding="8,6">

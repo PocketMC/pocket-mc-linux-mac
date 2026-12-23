@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:dialogs="using:PocketMC.App.Views.Dialogs"
         x:Class="PocketMC.App.Views.Dialogs.RuntimeDownloadDialog"
         x:DataType="dialogs:RuntimeDownloadDialogViewModel"
@@ -30,7 +31,7 @@
     </StackPanel>
 
     <TextBlock Grid.Row="2"
-               Text="This may take a few minutes depending on your connection."
+               Text="{loc:Tr 'This may take a few minutes depending on your connection.'}"
                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                FontSize="11"
                HorizontalAlignment="Center"

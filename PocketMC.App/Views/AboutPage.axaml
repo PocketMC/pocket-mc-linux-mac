@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.AboutPage"
@@ -14,7 +15,7 @@
         <lucide:LucideIcon Kind="ArrowLeft" Size="16"/>
       </Button>
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-        <TextBlock Text="About" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+        <TextBlock Text="{loc:Tr 'About'}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
         <TextBlock Text="{Binding AppVersion}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
       </StackPanel>
     </Grid>
@@ -47,7 +48,7 @@
               <Button Command="{Binding OpenWebsiteCommand}" Classes="secondary" Margin="0,0,8,8">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <lucide:LucideIcon Kind="Globe" Size="14"/>
-                  <TextBlock Text="Visit Website"/>
+                  <TextBlock Text="{loc:Tr 'Visit Website'}"/>
                 </StackPanel>
               </Button>
               <Button Command="{Binding OpenGitHubCommand}" Classes="secondary" Margin="0,0,8,8">
@@ -80,7 +81,7 @@
                                  Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
                                  Margin="0,0,14,0" VerticalAlignment="Center"/>
               <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock Text="Team &amp; Contributors" FontSize="15" FontWeight="SemiBold"
+                <TextBlock Text="{loc:Tr 'Team &amp; Contributors'}" FontSize="15" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                 <TextBlock Text="Founders, contributors, helpers, and community supporters"
                            FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -96,7 +97,7 @@
               <Button Command="{Binding OpenDivyCommand}" Classes="secondary"
                       Padding="8,6" CornerRadius="8" Width="210" Height="54"
                       HorizontalContentAlignment="Left" Margin="0,0,10,8"
-                      ToolTip.Tip="Divy Viradiya · Co-Founder (github.com/divyviradiya2)">
+                      ToolTip.Tip="{loc:Tr 'Divy Viradiya · Co-Founder (github.com/divyviradiya2)'}">
                 <Grid ColumnDefinitions="Auto, *" VerticalAlignment="Center">
                   <Border Grid.Column="0" Width="38" Height="38" CornerRadius="19" ClipToBounds="True"
                           BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
@@ -105,7 +106,7 @@
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="Divy Viradiya" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="Co-Founder" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Co-Founder'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   </StackPanel>
                 </Grid>
               </Button>
@@ -113,7 +114,7 @@
               <Button Command="{Binding OpenSahajCommand}" Classes="secondary"
                       Padding="8,6" CornerRadius="8" Width="210" Height="54"
                       HorizontalContentAlignment="Left" Margin="0,0,10,8"
-                      ToolTip.Tip="Sahaj Italiya · Co-Founder (github.com/SizWinz)">
+                      ToolTip.Tip="{loc:Tr 'Sahaj Italiya · Co-Founder (github.com/SizWinz)'}">
                 <Grid ColumnDefinitions="Auto, *" VerticalAlignment="Center">
                   <Border Grid.Column="0" Width="38" Height="38" CornerRadius="19" ClipToBounds="True"
                           BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
@@ -122,20 +123,20 @@
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="Sahaj Italiya" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="Co-Founder" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Co-Founder'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   </StackPanel>
                 </Grid>
               </Button>
             </WrapPanel>
 
             <!-- Contributors & Helpers -->
-            <TextBlock Text="Contributors &amp; Helpers" FontSize="13" FontWeight="SemiBold"
+            <TextBlock Text="{loc:Tr 'Contributors &amp; Helpers'}" FontSize="13" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
             <WrapPanel>
               <Button Command="{Binding OpenJohndinglesinCommand}" Classes="secondary"
                       Padding="8,6" CornerRadius="8" Width="210" Height="54"
                       HorizontalContentAlignment="Left" Margin="0,0,10,8"
-                      ToolTip.Tip="Johndinglesin · Helper (Testing, Dev &amp; Social Media)">
+                      ToolTip.Tip="{loc:Tr 'Johndinglesin · Helper (Testing, Dev &amp; Social Media)'}">
                 <Grid ColumnDefinitions="Auto, *" VerticalAlignment="Center">
                   <Border Grid.Column="0" Width="38" Height="38" CornerRadius="19" ClipToBounds="True"
                           BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
@@ -144,20 +145,20 @@
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="Johndinglesin" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="Helper" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Helper'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   </StackPanel>
                 </Grid>
               </Button>
             </WrapPanel>
 
             <!-- Donators -->
-            <TextBlock Text="Donators" FontSize="13" FontWeight="SemiBold"
+            <TextBlock Text="{loc:Tr 'Donators'}" FontSize="13" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
             <WrapPanel>
               <Button Command="{Binding OpenNexViceCommand}" Classes="secondary"
                       Padding="8,6" CornerRadius="8" Width="210" Height="54"
                       HorizontalContentAlignment="Left" Margin="0,0,10,0"
-                      ToolTip.Tip="NexVice (@nexvice) · Donator">
+                      ToolTip.Tip="{loc:Tr 'NexVice (@nexvice) · Donator'}">
                 <Grid ColumnDefinitions="Auto, *" VerticalAlignment="Center">
                   <Border Grid.Column="0" Width="38" Height="38" CornerRadius="19" ClipToBounds="True"
                           BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
@@ -166,7 +167,7 @@
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="NexVice" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="Donator" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Donator'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   </StackPanel>
                 </Grid>
               </Button>
@@ -201,7 +202,7 @@
                 </StackPanel>
               </Button>
               <Button Grid.Column="2" Command="{Binding OpenDataRootFolderCommand}"
-                      Classes="secondary" ToolTip.Tip="Open Folder">
+                      Classes="secondary" ToolTip.Tip="{loc:Tr 'Open Folder'}">
                 <lucide:LucideIcon Kind="ExternalLink" Size="14"/>
               </Button>
             </Grid>
@@ -218,11 +219,11 @@
             <Grid RowDefinitions="Auto, Auto, *">
               <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
                 <lucide:LucideIcon Kind="MessageCircle" Size="20" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                <TextBlock Text="Community" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Community'}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
               </StackPanel>
 
               <TextBlock Grid.Row="1"
-                         Text="Join our Discord server to get help, share tips, and connect with other PocketMC users."
+                         Text="{loc:Tr 'Join our Discord server to get help, share tips, and connect with other PocketMC users.'}"
                          Foreground="{DynamicResource TextSecondaryBrush}"
                          FontSize="12"
                          TextWrapping="Wrap"
@@ -232,10 +233,10 @@
                 <Button Command="{Binding OpenDiscordCommand}" Classes="primary" Margin="0,0,8,8">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <lucide:LucideIcon Kind="Users" Size="14"/>
-                    <TextBlock Text="Join Discord"/>
+                    <TextBlock Text="{loc:Tr 'Join Discord'}"/>
                   </StackPanel>
                 </Button>
-                <Button Command="{Binding CopyDiscordInviteCommand}" Classes="secondary" Content="Copy Invite" Margin="0,0,8,8"/>
+                <Button Command="{Binding CopyDiscordInviteCommand}" Classes="secondary" Content="{loc:Tr 'Copy Invite'}" Margin="0,0,8,8"/>
                 <Button Command="{Binding OpenInstagramCommand}" Classes="secondary" Margin="0,0,8,8">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <lucide:LucideIcon Kind="Camera" Size="14"/>
@@ -263,11 +264,11 @@
             <Grid RowDefinitions="Auto, Auto, *">
               <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
                 <lucide:LucideIcon Kind="Heart" Size="20" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                <TextBlock Text="Support &amp; Feedback" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Support &amp; Feedback'}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
               </StackPanel>
 
               <TextBlock Grid.Row="1"
-                         Text="Support the development of PocketMC! If you love this project and find it useful, consider buying us a coffee or submitting feedback."
+                         Text="{loc:Tr 'Support the development of PocketMC! If you love this project and find it useful, consider buying us a coffee or submitting feedback.'}"
                          Foreground="{DynamicResource TextSecondaryBrush}"
                          FontSize="12"
                          TextWrapping="Wrap"
@@ -277,19 +278,19 @@
                 <Button Command="{Binding OpenDonationCommand}" Classes="primary" Margin="0,0,8,8">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <lucide:LucideIcon Kind="Heart" Size="14"/>
-                    <TextBlock Text="Buy Me a Coffee"/>
+                    <TextBlock Text="{loc:Tr 'Buy Me a Coffee'}"/>
                   </StackPanel>
                 </Button>
                 <Button Command="{Binding OpenFeedbackCommand}" Classes="secondary" Margin="0,0,8,8">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <lucide:LucideIcon Kind="ExternalLink" Size="14"/>
-                    <TextBlock Text="Submit Feedback Form"/>
+                    <TextBlock Text="{loc:Tr 'Submit Feedback Form'}"/>
                   </StackPanel>
                 </Button>
                 <Button Command="{Binding OpenDiscordCommand}" Classes="secondary" Margin="0,0,8,8">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <lucide:LucideIcon Kind="Users" Size="14"/>
-                    <TextBlock Text="Get Help on Discord"/>
+                    <TextBlock Text="{loc:Tr 'Get Help on Discord'}"/>
                   </StackPanel>
                 </Button>
               </WrapPanel>

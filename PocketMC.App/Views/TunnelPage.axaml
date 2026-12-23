@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.TunnelPage"
@@ -11,7 +12,7 @@
       <!-- HEADER BAR -->
       <Grid Grid.Row="0" ColumnDefinitions="Auto, *, Auto" Margin="0,0,0,22">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12">
-          <Button Command="{Binding GoBackCommand}" Classes="subtle" Padding="6" ToolTip.Tip="Back">
+          <Button Command="{Binding GoBackCommand}" Classes="subtle" Padding="6" ToolTip.Tip="{loc:Tr 'Back'}">
             <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
           </Button>
           <StackPanel VerticalAlignment="Center" Spacing="2">
@@ -28,10 +29,10 @@
           <Button Command="{Binding OpenPortsMapCommand}" Classes="secondary" Padding="12,7">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <lucide:LucideIcon Kind="Network" Size="15"/>
-              <TextBlock Text="Interactive Ports Map" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Interactive Ports Map'}" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
-          <Button Command="{Binding RefreshAllCommand}" Classes="subtle" Padding="8,7" ToolTip.Tip="Refresh">
+          <Button Command="{Binding RefreshAllCommand}" Classes="subtle" Padding="8,7" ToolTip.Tip="{loc:Tr 'Refresh'}">
             <lucide:LucideIcon Kind="RefreshCw" Size="15" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
           </Button>
         </StackPanel>
@@ -42,7 +43,7 @@
         <Grid ColumnDefinitions="*, Auto">
           <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4">
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="Playit.gg Network Status"
+              <TextBlock Text="{loc:Tr 'Playit.gg Network Status'}"
                          FontSize="16" FontWeight="SemiBold"
                          Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                          VerticalAlignment="Center"/>
@@ -95,7 +96,7 @@
           <Grid ColumnDefinitions="*, Auto">
             <StackPanel Grid.Column="0" Spacing="4">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <TextBlock Text="Special Thanks to Playit.gg"
+                <TextBlock Text="{loc:Tr 'Special Thanks to Playit.gg'}"
                            FontSize="18" FontWeight="Bold"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                            VerticalAlignment="Center"/>
@@ -121,7 +122,7 @@
                       Padding="14,7">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <lucide:LucideIcon Kind="Play" Size="14"/>
-                  <TextBlock Text="Connect" VerticalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'Connect'}" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
               <Button Command="{Binding StopAgentCommand}"
@@ -130,13 +131,13 @@
                       Padding="14,7">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <lucide:LucideIcon Kind="Square" Size="14" Foreground="White"/>
-                  <TextBlock Text="Disconnect" VerticalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'Disconnect'}" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
               <Button Command="{Binding OpenSetupWizardCommand}" Classes="secondary" Padding="12,7">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <lucide:LucideIcon Kind="Link" Size="14"/>
-                  <TextBlock Text="Setup Agent" VerticalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'Setup Agent'}" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
               <Button Command="{Binding OpenConsoleCommand}" Classes="secondary" Padding="10,7" ToolTip.Tip="Agent Console">
@@ -166,7 +167,7 @@
           <!-- Title + Create Tunnel Row -->
           <Grid ColumnDefinitions="*, Auto">
             <TextBlock Grid.Column="0"
-                       Text="Active Tunnels"
+                       Text="{loc:Tr 'Active Tunnels'}"
                        FontSize="17" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                        VerticalAlignment="Center"/>
@@ -176,7 +177,7 @@
                     Padding="12,7">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <lucide:LucideIcon Kind="Plus" Size="14"/>
-                <TextBlock Text="Create Tunnel" VerticalAlignment="Center"/>
+                <TextBlock Text="{loc:Tr 'Create Tunnel'}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
           </Grid>
@@ -241,7 +242,7 @@
                                Margin="0,0,8,0"/>
 
                       <Button Grid.Column="2"
-                              Content="Save"
+                              Content="{loc:Tr 'Save'}"
                               Command="{Binding SaveNameCommand}"
                               IsEnabled="{Binding IsNameChanged}"
                               Classes="primary"
@@ -268,7 +269,7 @@
                               Command="{Binding CopyAddressCommand}"
                               Classes="secondary"
                               Padding="7"
-                              ToolTip.Tip="Copy public address">
+                              ToolTip.Tip="{loc:Tr 'Copy public address'}">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <lucide:LucideIcon Kind="Copy" Size="14" IsVisible="{Binding !IsCopied}"/>
                           <lucide:LucideIcon Kind="Check" Size="14" Foreground="#10B981" IsVisible="{Binding IsCopied}"/>
@@ -286,7 +287,7 @@
                               Padding="8,4"
                               Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="Port" FontSize="11" FontWeight="SemiBold" Foreground="#10B981" VerticalAlignment="Center"/>
+                          <TextBlock Text="{loc:Tr 'Port'}" FontSize="11" FontWeight="SemiBold" Foreground="#10B981" VerticalAlignment="Center"/>
                           <TextBox Text="{Binding EditablePort, Mode=TwoWay}"
                                    FontSize="13" FontWeight="Bold"
                                    Foreground="#10B981"
@@ -298,7 +299,7 @@
                       </Border>
 
                       <Button Grid.Column="1"
-                              Content="Save"
+                              Content="{loc:Tr 'Save'}"
                               Command="{Binding SavePortCommand}"
                               IsEnabled="{Binding IsPortChanged}"
                               Classes="primary"

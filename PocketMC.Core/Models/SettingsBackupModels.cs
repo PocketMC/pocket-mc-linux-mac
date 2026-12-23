@@ -20,6 +20,7 @@ public class SettingsBackupCategories
 
 public class AppBehaviorBackupData
 {
+    public string? Language { get; set; }
     public bool StartMinimizedToTray { get; set; }
     public bool MinimizeToTrayOnClose { get; set; }
     public bool KeepComputerAwakeWhileServersRunning { get; set; } = true;

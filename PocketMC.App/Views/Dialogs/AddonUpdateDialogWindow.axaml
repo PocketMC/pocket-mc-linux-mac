@@ -1,8 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.Dialogs.AddonUpdateDialogWindow"
-        Title="Addon Updates"
+        Title="{loc:Tr 'Addon Updates'}"
         Width="560" SizeToContent="Height"
         MaxHeight="620"
         WindowStartupLocation="CenterOwner"
@@ -27,7 +28,7 @@
     </Border>
 
     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-      <Button Content="Cancel" Classes="secondary" Padding="14,8" Click="OnCancelClick"/>
+      <Button Content="{loc:Tr 'Cancel'}" Classes="secondary" Padding="14,8" Click="OnCancelClick"/>
       <Button Content="Apply Updates" Classes="primary" Padding="16,8" Click="OnConfirmClick"/>
     </StackPanel>
   </Grid>

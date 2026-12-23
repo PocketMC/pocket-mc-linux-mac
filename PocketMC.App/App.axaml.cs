@@ -22,6 +22,8 @@ namespace PocketMC.App
             {
                 var settingsService = Services.GetRequiredService<PocketMC.Core.Services.ISettingsService>();
 
+                Localization.LocalizationService.Instance.SetLanguage(settingsService.Settings.Language);
+
                 // Apply saved theme and accent before showing first window
                 var themeManager = Services.GetService<PocketMC.Infrastructure.Services.ThemeManager>();
                 if (themeManager != null && Enum.TryParse<PocketMC.Infrastructure.Services.ThemeMode>(settingsService.Settings.Theme, ignoreCase: true, out var themeMode))

@@ -56,6 +56,9 @@ public partial class AppSettingsViewModel : ObservableObject
     [ObservableProperty] private string _dataRootPath = string.Empty;
     [ObservableProperty] private string? _externalBackupDirectory;
 
+    public IReadOnlyList<Localization.LanguageOption> Languages { get; } = Localization.LocalizationService.Instance.Languages;
+    [ObservableProperty] private Localization.LanguageOption? _selectedLanguage;
+
     // 3. Appearance & Wallpaper Backdrop
     [ObservableProperty] private string _selectedTheme = "System";
     [ObservableProperty] private string _accentColorMode = "Custom";
@@ -239,6 +242,7 @@ public partial class AppSettingsViewModel : ObservableObject
     {
         var s = _settingsService.Settings;
 
+        SelectedLanguage = Languages.FirstOrDefault(l => string.Equals(l.Tag, s.Language, StringComparison.OrdinalIgnoreCase)) ?? Languages[0];
         SelectedTheme = s.Theme;
         AccentColorMode = s.AccentColorMode;
         CustomAccentColor = s.CustomAccentColor ?? "#008B00";
@@ -290,6 +294,7 @@ public partial class AppSettingsViewModel : ObservableObject
     {
         var s = _settingsService.Settings;
 
+        s.Language = SelectedLanguage?.Tag ?? Localization.LocalizationService.SystemPreference;
         s.Theme = SelectedTheme;
         s.AccentColorMode = AccentColorMode;
         s.CustomAccentColor = CustomAccentColor;
@@ -336,6 +341,8 @@ public partial class AppSettingsViewModel : ObservableObject
 
         _settingsService.Save();
         _sleepCoordinator?.Refresh();
+
+        Localization.LocalizationService.Instance.SetLanguage(s.Language);
 
         if (_themeManager != null && Enum.TryParse<ThemeMode>(SelectedTheme, ignoreCase: true, out var themeMode))
         {
@@ -556,6 +563,7 @@ public partial class AppSettingsViewModel : ObservableObject
     private void ResetToDefaults()
     {
         var defaults = new Core.Models.Settings();
+        SelectedLanguage = Languages[0];
         SelectedTheme = defaults.Theme;
         AccentColorMode = defaults.AccentColorMode;
         CustomAccentColor = defaults.CustomAccentColor ?? "#008B00";

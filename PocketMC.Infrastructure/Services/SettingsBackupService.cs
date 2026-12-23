@@ -36,6 +36,7 @@ public class SettingsBackupService
         {
             package.AppBehavior = new AppBehaviorBackupData
             {
+                Language = settings.Language,
                 StartMinimizedToTray = settings.StartMinimizedToTray,
                 MinimizeToTrayOnClose = settings.MinimizeToTrayOnClose,
                 KeepComputerAwakeWhileServersRunning = settings.KeepComputerAwakeWhileServersRunning,
@@ -150,6 +151,8 @@ public class SettingsBackupService
 
         if (categories.IncludeAppBehavior && package.AppBehavior != null)
         {
+            if (!string.IsNullOrWhiteSpace(package.AppBehavior.Language))
+                target.Language = package.AppBehavior.Language;
             target.StartMinimizedToTray = package.AppBehavior.StartMinimizedToTray;
             target.MinimizeToTrayOnClose = package.AppBehavior.MinimizeToTrayOnClose;
             target.KeepComputerAwakeWhileServersRunning = package.AppBehavior.KeepComputerAwakeWhileServersRunning;

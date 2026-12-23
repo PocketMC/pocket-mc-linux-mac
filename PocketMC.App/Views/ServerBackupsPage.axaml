@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.ServerBackupsPage"
@@ -40,7 +41,7 @@
         <!-- Backups List -->
         <Border Grid.Row="0" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="12" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="16">
           <Grid RowDefinitions="Auto, *">
-            <TextBlock Grid.Row="0" Text="Backup History" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
+            <TextBlock Grid.Row="0" Text="{loc:Tr 'Backup History'}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
             
             <ListBox Grid.Row="1" ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}"
                      Background="Transparent" BorderThickness="0" Name="BackupsList">
@@ -71,7 +72,7 @@
           <Button Command="{Binding CreateBackupCommand}" Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" CornerRadius="8" Padding="16,10">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <lucide:LucideIcon Kind="Plus" Size="16" VerticalAlignment="Center"/>
-              <TextBlock Text="Create Backup Now" FontWeight="Medium" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Create Backup Now'}" FontWeight="Medium" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -79,7 +80,7 @@
                   IsEnabled="{Binding SelectedBackup, Converter={x:Static ObjectConverters.IsNotNull}}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <lucide:LucideIcon Kind="RotateCcw" Size="16" VerticalAlignment="Center"/>
-              <TextBlock Text="Restore Selected" FontWeight="Medium" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Restore Selected'}" FontWeight="Medium" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -129,7 +130,7 @@
             <StackPanel Spacing="12">
               <TextBlock Text="Cloud Storage Integration" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
               
-              <ToggleSwitch IsChecked="{Binding EnableCloudBackups}" Content="Enable Cloud Backups" Foreground="{DynamicResource TextPrimaryBrush}"/>
+              <ToggleSwitch IsChecked="{Binding EnableCloudBackups}" Content="{loc:Tr 'Enable Cloud Backups'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
               
               <StackPanel Spacing="6" IsEnabled="{Binding EnableCloudBackups}">
                 <CheckBox IsChecked="{Binding UploadOnManualBackup}" Content="Upload Manual Backups" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
@@ -142,8 +143,8 @@
                       <CheckBox Grid.Column="0" IsChecked="{Binding IsGoogleDriveEnabled}" Content="Google Drive" Foreground="{DynamicResource TextPrimaryBrush}"/>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                         <TextBlock Text="{Binding GoogleDriveStatus, StringFormat='({0})'}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <Button Command="{Binding ConnectCloudProviderCommand}" CommandParameter="GoogleDrive" Content="Connect" FontSize="10" Padding="6,2" Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" IsVisible="{Binding CanConnectGoogleDrive}"/>
-                        <Button Command="{Binding DisconnectCloudProviderCommand}" CommandParameter="GoogleDrive" Content="Disconnect" FontSize="10" Padding="6,2" Background="#d32f2f" Foreground="White" IsVisible="{Binding IsGoogleDriveConnected}"/>
+                        <Button Command="{Binding ConnectCloudProviderCommand}" CommandParameter="GoogleDrive" Content="{loc:Tr 'Connect'}" FontSize="10" Padding="6,2" Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" IsVisible="{Binding CanConnectGoogleDrive}"/>
+                        <Button Command="{Binding DisconnectCloudProviderCommand}" CommandParameter="GoogleDrive" Content="{loc:Tr 'Disconnect'}" FontSize="10" Padding="6,2" Background="#d32f2f" Foreground="White" IsVisible="{Binding IsGoogleDriveConnected}"/>
                       </StackPanel>
                     </Grid>
                     <StackPanel Grid.Row="1" Spacing="4" Margin="16,4,0,0" IsVisible="{Binding IsGoogleDriveEnabled}">
@@ -160,8 +161,8 @@
                       <CheckBox Grid.Column="0" IsChecked="{Binding IsOneDriveEnabled}" Content="Microsoft OneDrive" Foreground="{DynamicResource TextPrimaryBrush}"/>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                         <TextBlock Text="{Binding OneDriveStatus, StringFormat='({0})'}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <Button Command="{Binding ConnectCloudProviderCommand}" CommandParameter="OneDrive" Content="Connect" FontSize="10" Padding="6,2" Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" IsVisible="{Binding CanConnectOneDrive}"/>
-                        <Button Command="{Binding DisconnectCloudProviderCommand}" CommandParameter="OneDrive" Content="Disconnect" FontSize="10" Padding="6,2" Background="#d32f2f" Foreground="White" IsVisible="{Binding IsOneDriveConnected}"/>
+                        <Button Command="{Binding ConnectCloudProviderCommand}" CommandParameter="OneDrive" Content="{loc:Tr 'Connect'}" FontSize="10" Padding="6,2" Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" IsVisible="{Binding CanConnectOneDrive}"/>
+                        <Button Command="{Binding DisconnectCloudProviderCommand}" CommandParameter="OneDrive" Content="{loc:Tr 'Disconnect'}" FontSize="10" Padding="6,2" Background="#d32f2f" Foreground="White" IsVisible="{Binding IsOneDriveConnected}"/>
                       </StackPanel>
                     </Grid>
                     <StackPanel Grid.Row="1" Spacing="4" Margin="16,4,0,0" IsVisible="{Binding IsOneDriveEnabled}">
@@ -178,8 +179,8 @@
                       <CheckBox Grid.Column="0" IsChecked="{Binding IsDropboxEnabled}" Content="Dropbox" Foreground="{DynamicResource TextPrimaryBrush}"/>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                         <TextBlock Text="{Binding DropboxStatus, StringFormat='({0})'}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <Button Command="{Binding ConnectCloudProviderCommand}" CommandParameter="Dropbox" Content="Connect" FontSize="10" Padding="6,2" Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" IsVisible="{Binding CanConnectDropbox}"/>
-                        <Button Command="{Binding DisconnectCloudProviderCommand}" CommandParameter="Dropbox" Content="Disconnect" FontSize="10" Padding="6,2" Background="#d32f2f" Foreground="White" IsVisible="{Binding IsDropboxConnected}"/>
+                        <Button Command="{Binding ConnectCloudProviderCommand}" CommandParameter="Dropbox" Content="{loc:Tr 'Connect'}" FontSize="10" Padding="6,2" Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" IsVisible="{Binding CanConnectDropbox}"/>
+                        <Button Command="{Binding DisconnectCloudProviderCommand}" CommandParameter="Dropbox" Content="{loc:Tr 'Disconnect'}" FontSize="10" Padding="6,2" Background="#d32f2f" Foreground="White" IsVisible="{Binding IsDropboxConnected}"/>
                       </StackPanel>
                     </Grid>
                     <StackPanel Grid.Row="1" Spacing="4" Margin="16,4,0,0" IsVisible="{Binding IsDropboxEnabled}">

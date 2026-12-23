@@ -22,7 +22,7 @@ namespace PocketMC.App.ViewModels
         // Replace the snapshot, never mutate an enumerator used by a running poll.
         public IReadOnlyList<InstanceCardViewModel> AllInstances { get; private set; } = Array.Empty<InstanceCardViewModel>();
         public int HiddenCount => AllInstances.Count(c => c.IsHidden);
-        public string ShowAllLabel => HiddenCount == 0 ? "Show all" : $"Show all ({HiddenCount} hidden)";
+        public string ShowAllLabel => HiddenCount == 0 ? Localization.L.T("Show All") : Localization.L.F("Show All ({0} hidden)", HiddenCount);
         public bool ShowVisibilityFilter => HiddenCount > 0 || ShowAllInstances;
         public bool HasOnlyHiddenInstances => !IsLoading && AllInstances.Count > 0 && Instances.Count == 0;
         public bool HasNoInstances => !IsLoading && AllInstances.Count == 0;

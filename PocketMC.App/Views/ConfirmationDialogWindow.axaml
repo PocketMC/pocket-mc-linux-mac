@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.ConfirmationDialogWindow"
         Title="Confirmation"
@@ -23,19 +24,19 @@
 
     <!-- Buttons -->
     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
-      <Button Content="Cancel" 
-              Click="BtnCancel_Click" 
-              Background="{DynamicResource InputBackgroundBrush}" 
-              Foreground="{DynamicResource TextPrimaryBrush}" 
+      <Button Content="{loc:Tr 'Cancel'}"
+              Click="BtnCancel_Click"
+              Background="{DynamicResource InputBackgroundBrush}"
+              Foreground="{DynamicResource TextPrimaryBrush}"
               BorderBrush="{DynamicResource CardBorderBrush}"
               BorderThickness="1"
               Padding="18,8"
               CornerRadius="8"
               Cursor="Hand"/>
       <Button x:Name="BtnConfirm"
-              Content="Delete" 
-              Click="BtnConfirm_Click" 
-              Background="#E74C3C" 
+              Content="{loc:Tr 'Delete'}"
+              Click="BtnConfirm_Click"
+              Background="#E74C3C"
               Foreground="White"
               Padding="18,8"
               CornerRadius="8"

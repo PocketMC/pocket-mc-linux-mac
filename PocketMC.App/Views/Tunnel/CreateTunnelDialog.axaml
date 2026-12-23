@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         x:Class="PocketMC.App.Views.Tunnel.CreateTunnelDialog"
-        Title="Create Tunnel"
+        Title="{loc:Tr 'Create Tunnel'}"
         Width="500"
         SizeToContent="Height"
         CanResize="False"
@@ -17,10 +18,10 @@
 
         <!-- Header -->
         <StackPanel Grid.Row="0" Margin="0,0,0,20">
-            <TextBlock Text="Create Tunnel"
+            <TextBlock Text="{loc:Tr 'Create Tunnel'}"
                        FontSize="18" FontWeight="Bold"
                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            <TextBlock Text="Configure a new PlayIt.gg tunnel for your Minecraft server."
+            <TextBlock Text="{loc:Tr 'Configure a new PlayIt.gg tunnel for your Minecraft server.'}"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13"
                        Margin="0,4,0,0"
                        TextWrapping="Wrap"/>
@@ -30,7 +31,7 @@
         <StackPanel Grid.Row="1" Spacing="16">
             <!-- Tunnel Name -->
             <StackPanel Spacing="6">
-                <TextBlock Text="Tunnel Name"
+                <TextBlock Text="{loc:Tr 'Tunnel Name'}"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" FontSize="13"/>
                 <TextBox x:Name="TxtTunnelName"
                          MaxLength="64"
@@ -45,7 +46,7 @@
 
             <!-- Tunnel Type -->
             <StackPanel Spacing="6">
-                <TextBlock Text="Tunnel Type"
+                <TextBlock Text="{loc:Tr 'Tunnel Type'}"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" FontSize="13"/>
                 <ComboBox x:Name="CmbTunnelType"
                           SelectedIndex="0"
@@ -59,7 +60,7 @@
 
             <!-- Local Port -->
             <StackPanel Spacing="6">
-                <TextBlock Text="Local Port"
+                <TextBlock Text="{loc:Tr 'Local Port'}"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" FontSize="13"/>
                 <TextBox x:Name="TxtLocalPort"
                          Text="25565"
@@ -76,7 +77,7 @@
         <!-- Buttons -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0" Spacing="10">
             <Button x:Name="BtnCancel"
-                    Content="Cancel"
+                    Content="{loc:Tr 'Cancel'}"
                     Background="{DynamicResource ControlFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
@@ -85,7 +86,7 @@
                     MinWidth="80"
                     Cursor="Hand"/>
             <Button x:Name="BtnCreate"
-                    Content="Create Tunnel"
+                    Content="{loc:Tr 'Create Tunnel'}"
                     Background="{DynamicResource AccentFillColorDefaultBrush}"
                     Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
                     CornerRadius="6"

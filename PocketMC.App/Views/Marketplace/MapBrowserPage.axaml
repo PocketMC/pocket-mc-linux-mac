@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.Marketplace.MapBrowserPage"
@@ -16,11 +17,11 @@
                 Padding="12,7">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <lucide:LucideIcon Kind="ArrowLeft" Size="15"/>
-            <TextBlock Text="Back" VerticalAlignment="Center"/>
+            <TextBlock Text="{loc:Tr 'Back'}" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
 
-        <TextBlock Text="World Maps Browser"
+        <TextBlock Text="{loc:Tr 'World Maps Browser'}"
                    FontSize="24" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    VerticalAlignment="Center"/>
@@ -29,11 +30,11 @@
       <Button Grid.Column="2"
               Classes="secondary"
               Command="{Binding OpenWebMapsCommand}"
-              ToolTip.Tip="Open minecraftmaps.com"
+              ToolTip.Tip="{loc:Tr 'Open minecraftmaps.com'}"
               Padding="12,7">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="Globe" Size="15"/>
-          <TextBlock Text="Browse More on Web" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Browse More on Web'}" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
     </Grid>
@@ -43,7 +44,7 @@
       <WrapPanel VerticalAlignment="Center">
         <TextBox x:Name="TxtSearch"
                  Text="{Binding SearchQuery, Mode=TwoWay}"
-                 Watermark="Search maps..."
+                 Watermark="{loc:Tr 'Search maps...'}"
                  Width="250"
                  Margin="0,4,14,4">
           <TextBox.KeyBindings>
@@ -52,7 +53,7 @@
         </TextBox>
 
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,14,4" VerticalAlignment="Center">
-          <TextBlock Text="Source:" VerticalAlignment="Center" FontSize="12"
+          <TextBlock Text="{loc:Tr 'Source:'}" VerticalAlignment="Center" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           <ComboBox ItemsSource="{Binding Providers}"
                     SelectedItem="{Binding SelectedProvider, Mode=TwoWay}"
@@ -61,7 +62,7 @@
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,14,4" VerticalAlignment="Center">
-          <TextBlock Text="Sort by:" VerticalAlignment="Center" FontSize="12"
+          <TextBlock Text="{loc:Tr 'Sort by:'}" VerticalAlignment="Center" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           <ComboBox ItemsSource="{Binding MapSortOptions}"
                     SelectedItem="{Binding SelectedMapSort, Mode=TwoWay}"
@@ -69,7 +70,7 @@
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,14,4" VerticalAlignment="Center">
-          <TextBlock Text="Category:" VerticalAlignment="Center" FontSize="12"
+          <TextBlock Text="{loc:Tr 'Category:'}" VerticalAlignment="Center" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           <ComboBox ItemsSource="{Binding MapCategories}"
                     SelectedItem="{Binding SelectedMapCategory, Mode=TwoWay}"
@@ -160,7 +161,7 @@
                             CommandParameter="{Binding}"
                             IsEnabled="{Binding !IsInstalling}"
                             VerticalAlignment="Center">
-                      <TextBlock Text="Import" HorizontalAlignment="Center"/>
+                      <TextBlock Text="{loc:Tr 'Import'}" HorizontalAlignment="Center"/>
                     </Button>
                   </Grid>
                 </Border>
@@ -187,13 +188,13 @@
           <lucide:LucideIcon Kind="Search" Size="32" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
-        <TextBlock Text="No results found" FontSize="18" FontWeight="SemiBold"
+        <TextBlock Text="{loc:Tr 'No results found'}" FontSize="18" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    HorizontalAlignment="Center"/>
         <TextBlock Text="{Binding EmptyStateDetail}" FontSize="13"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center"/>
-        <Button Content="Reset Filters"
+        <Button Content="{loc:Tr 'Reset Filters'}"
                 Command="{Binding ResetFiltersCommand}"
                 Classes="secondary"
                 HorizontalAlignment="Center"
@@ -216,7 +217,7 @@
         <TextBlock Text="{Binding CurseForgeKeyDetail}" FontSize="13"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center"/>
-        <Button Content="Configure API Key"
+        <Button Content="{loc:Tr 'Configure API Key'}"
                 Command="{Binding ConfigureCurseForgeKeyCommand}"
                 Classes="primary"
                 HorizontalAlignment="Center"

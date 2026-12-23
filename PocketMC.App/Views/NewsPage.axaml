@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:news="using:PocketMC.Infrastructure.News"
              xmlns:lucide="clr-namespace:Lucide.Avalonia;assembly=Lucide.Avalonia"
@@ -11,9 +12,9 @@
         <!-- HEADER -->
         <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,18">
             <StackPanel Grid.Column="0">
-                <TextBlock Text="News" FontSize="24" FontWeight="Bold"
+                <TextBlock Text="{loc:Tr 'News'}" FontSize="24" FontWeight="Bold"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,4"/>
-                <TextBlock Text="PocketMC announcements and service notices"
+                <TextBlock Text="{loc:Tr 'PocketMC announcements and service notices'}"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13"/>
             </StackPanel>
             <Button Grid.Column="1" Command="{Binding RefreshCommand}"
@@ -23,7 +24,7 @@
                     IsEnabled="{Binding !IsLoading}">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <lucide:LucideIcon Kind="RefreshCw" Size="16" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="Refresh" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{loc:Tr 'Refresh'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
         </Grid>
@@ -134,7 +135,7 @@
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
                             IsVisible="{Binding !HasSelectedArticle}" Spacing="12">
                     <lucide:LucideIcon Kind="Megaphone" Size="36" Foreground="{DynamicResource TextFillColorTertiaryBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="No news is available yet." FontSize="14" HorizontalAlignment="Center"
+                    <TextBlock Text="{loc:Tr 'No news is available yet.'}" FontSize="14" HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
             </Grid>

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.NewInstancePage"
@@ -15,7 +16,7 @@
             <lucide:LucideIcon Kind="ArrowLeft" Size="16"/>
           </Button>
           <StackPanel>
-            <TextBlock Text="Create a New Instance" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <TextBlock Text="{loc:Tr 'Create a New Instance'}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
             <TextBlock Text="Choose a 1-click template preset or configure server software, ports, and world settings." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
           </StackPanel>
         </StackPanel>
@@ -78,11 +79,11 @@
             <StackPanel Spacing="14">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <lucide:LucideIcon Kind="Server" Size="18" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
-                <TextBlock Text="Server Identity &amp; Software" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Server Identity &amp; Software'}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
               </StackPanel>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="Server Name" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Server Name'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding Name, Mode=TwoWay}" Watermark="my-survival-server"/>
               </StackPanel>
 
@@ -106,7 +107,7 @@
                           IsEnabled="{Binding !IsLoadingVersions}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <lucide:LucideIcon Kind="RefreshCw" Size="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                      <TextBlock Text="Refresh" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                      <TextBlock Text="{loc:Tr 'Refresh'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </StackPanel>
                   </Button>
                 </Grid>
@@ -123,7 +124,7 @@
 
               <!-- Mod Loader Version Panel (Fabric / Forge / NeoForge) -->
               <StackPanel Spacing="4" IsVisible="{Binding IsLoaderVersionPanelVisible}">
-                <TextBlock Text="Loader Version" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Loader Version'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding LoaderVersions}" SelectedItem="{Binding SelectedLoaderVersion}"
                           HorizontalAlignment="Stretch" IsEnabled="{Binding !IsLoadingLoaderVersions}"/>
                 <TextBlock Text="Fetching available loader builds..." FontSize="11"
@@ -170,37 +171,37 @@
             <StackPanel Spacing="14">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <lucide:LucideIcon Kind="Globe" Size="18" Foreground="#10B981"/>
-                <TextBlock Text="World &amp; Gameplay Settings" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'World &amp; Gameplay Settings'}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
               </StackPanel>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="World Seed" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                <TextBox Text="{Binding WorldSeed, Mode=TwoWay}" Watermark="Leave empty for random seed"/>
+                <TextBlock Text="{loc:Tr 'World Seed'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBox Text="{Binding WorldSeed, Mode=TwoWay}" Watermark="{loc:Tr 'Leave empty for random seed'}"/>
               </StackPanel>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="World Generation Type" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'World Generation Type'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding LevelTypes}" SelectedItem="{Binding SelectedLevelType}" HorizontalAlignment="Stretch"/>
               </StackPanel>
 
               <Grid ColumnDefinitions="*, 12, *">
                 <StackPanel Grid.Column="0" Spacing="4">
-                  <TextBlock Text="Default Gamemode" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'Default Gamemode'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   <ComboBox ItemsSource="{Binding Gamemodes}" SelectedItem="{Binding SelectedGamemode}" HorizontalAlignment="Stretch"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="4">
-                  <TextBlock Text="World Difficulty" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'World Difficulty'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   <ComboBox ItemsSource="{Binding Difficulties}" SelectedItem="{Binding SelectedDifficulty}" HorizontalAlignment="Stretch"/>
                 </StackPanel>
               </Grid>
 
               <Grid ColumnDefinitions="*, 12, *">
                 <StackPanel Grid.Column="0" Spacing="4">
-                  <TextBlock Text="Players Limit" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'Players Limit'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   <TextBox Text="{Binding MaxPlayers, Mode=TwoWay}" Watermark="20"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="4">
-                  <TextBlock Text="Server Port" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'Server Port'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   <TextBox Text="{Binding ServerPort, Mode=TwoWay}" Watermark="25565"/>
                 </StackPanel>
               </Grid>
@@ -208,8 +209,8 @@
               <StackPanel Spacing="4">
                 <TextBlock Text="Custom World Archive (.zip / .mcworld)" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <Grid ColumnDefinitions="*, 8, Auto">
-                  <TextBox Grid.Column="0" Text="{Binding CustomWorldPath, Mode=TwoWay}" Watermark="Optional (.zip / .mcworld)"/>
-                  <Button Grid.Column="2" Command="{Binding BrowseWorldCommand}" Content="Browse" Classes="secondary"/>
+                  <TextBox Grid.Column="0" Text="{Binding CustomWorldPath, Mode=TwoWay}" Watermark="{loc:Tr 'Optional (.zip / .mcworld)'}"/>
+                  <Button Grid.Column="2" Command="{Binding BrowseWorldCommand}" Content="{loc:Tr 'Browse'}" Classes="secondary"/>
                 </Grid>
               </StackPanel>
             </StackPanel>
@@ -240,11 +241,11 @@
         </StackPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Command="{Binding CancelCommand}" Content="Cancel" Classes="secondary" Padding="16,8"/>
+          <Button Command="{Binding CancelCommand}" Content="{loc:Tr 'Cancel'}" Classes="secondary" Padding="16,8"/>
           <Button Command="{Binding CreateInstanceCommand}" Classes="primary" Padding="18,8">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <lucide:LucideIcon Kind="Download" Size="15"/>
-              <TextBlock Text="Create and Download"/>
+              <TextBlock Text="{loc:Tr 'Create and Download'}"/>
             </StackPanel>
           </Button>
         </StackPanel>

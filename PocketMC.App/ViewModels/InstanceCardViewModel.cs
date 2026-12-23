@@ -109,7 +109,7 @@ namespace PocketMC.App.ViewModels
         public string Slug => _instance.Slug;
         public string Description => _instance.Description;
         public bool IsHidden => _instance.IsHidden;
-        public string VisibilityMenuHeader => IsHidden ? "Unhide from dashboard" : "Hide from dashboard";
+        public string VisibilityMenuHeader => Localization.L.T(IsHidden ? "Unhide Instance" : "Hide Instance");
 
         public void SetHidden(bool hidden)
         {
