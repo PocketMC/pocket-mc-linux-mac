@@ -23,8 +23,8 @@ namespace PocketMC.Tests
             Directory.CreateDirectory(_testTempDir);
 
             _settingsService = new SettingsService(_testTempDir);
-            _settingsService.Settings.CustomDataRoot = _testTempDir;
             _settingsService.Load();
+            _settingsService.Settings.CustomDataRoot = _testTempDir;
 
             _logService = new ConsoleLogService(_settingsService);
             _javaService = new MockJavaService();
@@ -72,6 +72,70 @@ namespace PocketMC.Tests
                 Id = Guid.NewGuid(), Name = "Disposable engine", Slug = "test-server", Path = _testTempDir,
                 EngineType = EngineType.PocketMine, EngineVersion = "5.27.0", EnableAutoRestart = autoRestart
             };
+        }
+
+        // Opt-in external-provider smoke. Downloads Mojang's official server; does not
+        // accept the EULA, start a playable world, or enroll in multiplayer.
+        private sealed class LiveVanillaFactAttribute : FactAttribute
+        {
+            public LiveVanillaFactAttribute()
+            {
+                if (Environment.GetEnvironmentVariable("POCKETMC_TEST_LIVE_VANILLA") != "1")
+                    Skip = "Set POCKETMC_TEST_LIVE_VANILLA=1 with network access and Java 21 installed.";
+            }
+        }
+
+        [LiveVanillaFact]
+        [Trait("Category", "LiveEngine")]
+        public async Task LiveVanillaReachesEulaGateWithoutAcceptingOnBehalfOfTheUser()
+        {
+            var instance = new ServerInstance { Id = Guid.NewGuid(), Name = "Disposable Vanilla", Slug = "live",
+                EngineType = EngineType.VanillaJava, EngineVersion = "1.21.1", Path = _testTempDir, JvmArgs = "-Xms128M -Xmx512M" };
+            var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _runner.StateChanged += (_, state) => { if (state is "Stopped" or "Crashed") completed.TrySetResult(); };
+            try
+            {
+                await _runner.StartAsync(instance);
+                await completed.Task.WaitAsync(TimeSpan.FromMinutes(2));
+                Assert.Contains("eula=false", File.ReadAllText(Path.Combine(_testTempDir, "eula.txt")));
+                Assert.True(File.Exists(Path.Combine(_testTempDir, "server.jar")));
+                Assert.False(Directory.Exists(Path.Combine(_testTempDir, "world")));
+            }
+            finally { await _runner.StopAllAsync(); }
+        }
+
+        [Fact]
+        public async Task ImportedPocketMineProvisionedOnFirstLaunchOnlyAndWorldRemainsUnchanged()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            var instance = new ServerInstance { Id = Guid.NewGuid(), Name = "From Windows", Slug = "imported",
+                EngineType = EngineType.PocketMine, EngineVersion = "5.27.0", Path = _testTempDir };
+            string world = Path.Combine(_testTempDir, "worlds", "original");
+            Directory.CreateDirectory(world);
+            File.WriteAllText(Path.Combine(world, "level.dat"), "unmodified world");
+            var downloads = new FixtureDownloads();
+            var runner = new ProcessRunner(_javaService, _phpService, _logService, stager: new InstanceArtifactStager(new HttpClient(downloads)));
+            for (int run = 0; run < 2; run++)
+            {
+                await runner.StartAsync(instance);
+                await runner.StopAsync(instance);
+            }
+            Assert.Equal(2, downloads.Requests);
+            Assert.Equal("unmodified world", File.ReadAllText(Path.Combine(world, "level.dat")));
+            Assert.Empty(Directory.GetDirectories(_testTempDir, ".pocketmc-staging-*"));
+        }
+
+        private sealed class FixtureDownloads : HttpMessageHandler
+        {
+            public int Requests { get; private set; }
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+            {
+                Requests++;
+                string content = req.RequestUri!.Host == "api.github.com"
+                    ? """{"assets":[{"name":"PocketMine-MP.phar","browser_download_url":"https://fixtures.example/pm.phar"}]}"""
+                    : "while read -r line; do [ \"$line\" = stop ] && exit 0; done";
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(content) });
+            }
         }
 
         [Fact]
@@ -122,6 +186,11 @@ namespace PocketMC.Tests
             await crash.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(new[] { "Starting", "Running", "Crashed" }, states.ToArray());
         }
+
+        [Theory]
+        [InlineData("v4.9.0","8.0")] [InlineData("5.27.0","8.2")] [InlineData("6.0.0","8.3")]
+        public void PocketMineRuntimeUsesMatchingGeneration(string engine, string php) =>
+            Assert.Equal(php, EnginePlatform.PocketMinePhpVersion(engine));
 
         [Theory]
         [InlineData("1.12.2",8)] [InlineData("1.16.4",8)] [InlineData("1.16.5",11)]

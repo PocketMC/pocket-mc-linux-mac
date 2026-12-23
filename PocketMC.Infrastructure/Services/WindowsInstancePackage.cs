@@ -82,10 +82,10 @@ internal static class WindowsInstancePackage
         var type = software.GetProperty("type").GetString()?.Trim();
         var engine = type?.ToLowerInvariant() switch
         {
-            "vanilla" or "vanillajava" => EngineType.VanillaJava,
-            "bds" or "bedrock" or "bedrock dedicated server" => EngineType.Bedrock,
+            "vanilla" or "vanillajava" or "vanilla (official)" => EngineType.VanillaJava,
+            "bds" or "bedrock" or "bedrock (bds)" or "bedrock dedicated server" => EngineType.Bedrock,
             "pocketmine" or "pocketmine-mp" or "pocketmine-mp (php)" => EngineType.PocketMine,
-            "paper" => EngineType.Paper, "fabric" => EngineType.Fabric, "forge" => EngineType.Forge,
+            "paper" or "paper (high performance)" => EngineType.Paper, "fabric" => EngineType.Fabric, "forge" => EngineType.Forge,
             "neoforge" => EngineType.NeoForge, "pumpkin" => EngineType.Pumpkin,
             _ => throw new InvalidDataException($"Unsupported engine '{type}' in the Windows export.")
         };

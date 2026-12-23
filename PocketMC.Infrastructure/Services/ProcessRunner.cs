@@ -17,6 +17,7 @@ namespace PocketMC.Infrastructure.Services
         private readonly IPHPService _phpService;
         private readonly IConsoleLogService _logService;
         private readonly InstanceOperationCoordinator _coordinator;
+        private readonly InstanceArtifactStager _stager;
         private readonly ConcurrentDictionary<string, RunningInstanceInfo> _runningInstances = new();
         private readonly ConcurrentDictionary<string, string> _states = new();
 
@@ -28,12 +29,13 @@ namespace PocketMC.Infrastructure.Services
             IJavaService javaService,
             IPHPService phpService,
             IConsoleLogService logService,
-            InstanceOperationCoordinator? coordinator = null)
+            InstanceOperationCoordinator? coordinator = null, InstanceArtifactStager? stager = null)
         {
             _javaService = javaService;
             _phpService = phpService;
             _logService = logService;
             _coordinator = coordinator ?? new InstanceOperationCoordinator();
+            _stager = stager ?? new InstanceArtifactStager();
         }
 
         private class RunningInstanceInfo
@@ -60,13 +62,14 @@ namespace PocketMC.Infrastructure.Services
             try
             {
                 InspectSessionLock(instance);
+                await EnsureEnginePayloadAsync(instance);
 
                 string execPath = "";
                 string arguments = "";
 
                 if (instance.EngineType == EngineType.PocketMine)
                 {
-                    execPath = await _phpService.GetPHPExecutablePathAsync("8.2");
+                    execPath = await _phpService.GetPHPExecutablePathAsync(EnginePlatform.PocketMinePhpVersion(instance.EngineVersion));
                     arguments = "PocketMine-MP.phar";
                 }
                 else if (instance.EngineType == EngineType.Bedrock)
@@ -87,11 +90,12 @@ namespace PocketMC.Infrastructure.Services
                     execPath = await _javaService.GetJavaExecutablePathAsync(javaVersion);
 
                     // Check for modern Forge/NeoForge unix launch args file
-                    var unixArgsFile = Directory.GetFiles(instance.Path, "unix_args.txt", SearchOption.AllDirectories).FirstOrDefault();
+                    var lib = Path.Combine(instance.Path, "libraries");
+                    var unixArgsFile = Directory.Exists(lib) ? Directory.EnumerateFiles(lib, "unix_args.txt", SearchOption.AllDirectories).FirstOrDefault() : null;
                     if (unixArgsFile != null)
                     {
                         string relativePath = Path.GetRelativePath(instance.Path, unixArgsFile);
-                        arguments = $"{instance.JvmArgs} @{relativePath}";
+                        arguments = $"{instance.JvmArgs} \"@{relativePath}\"";
                     }
                     else
                     {
@@ -104,7 +108,7 @@ namespace PocketMC.Infrastructure.Services
                             .ToList();
 
                         string chosenJar = forgeJars.FirstOrDefault() ?? "server.jar";
-                        arguments = $"{instance.JvmArgs} -jar {chosenJar} nogui";
+                        arguments = $"{instance.JvmArgs} -jar \"{chosenJar}\" nogui";
                     }
                 }
                 else
@@ -112,31 +116,6 @@ namespace PocketMC.Infrastructure.Services
                     string javaVersion = InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(instance.EngineVersion).ToString();
                     execPath = await _javaService.GetJavaExecutablePathAsync(javaVersion);
                     arguments = $"{instance.JvmArgs} -jar server.jar nogui";
-                }
-
-                if (instance.EngineType == EngineType.VanillaJava ||
-                    instance.EngineType == EngineType.Fabric ||
-                    instance.EngineType == EngineType.Paper)
-                {
-                    string jarPath = Path.Combine(instance.Path, "server.jar");
-                    if (!File.Exists(jarPath))
-                    {
-                        _logService.WriteLog(instance.Slug, $"[PocketMC Engine] server.jar is missing. Downloading {instance.EngineType} Minecraft {instance.EngineVersion}...");
-                        if (instance.EngineType == EngineType.VanillaJava)
-                        {
-                            await DownloadVanillaServerJarAsync(instance.EngineVersion, jarPath);
-                        }
-                        else if (instance.EngineType == EngineType.Fabric)
-                        {
-                            await DownloadFabricServerJarAsync(instance.EngineVersion, jarPath);
-                        }
-                        else if (instance.EngineType == EngineType.Paper)
-                        {
-                            await DownloadPaperServerJarAsync(instance.EngineVersion, jarPath);
-                        }
-                        _logService.WriteLog(instance.Slug, "[PocketMC Engine] server.jar downloaded successfully.");
-                    }
-
                 }
 
                 var startInfo = new ProcessStartInfo
@@ -208,115 +187,70 @@ namespace PocketMC.Infrastructure.Services
             }
         }
 
-        private async Task DownloadVanillaServerJarAsync(string mcVersion, string destinationPath)
+        // Windows portable exports intentionally omit host-specific engine binaries. Restore
+        // the selected host payload on first launch without overwriting imported worlds/config.
+        private async Task EnsureEnginePayloadAsync(ServerInstance instance)
         {
-            using var client = new HttpClient();
-            client.DefaultRequestHeaders.Add("User-Agent", "PocketMC-App");
-
-            string manifestUrl = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
-            var manifestStr = await client.GetStringAsync(manifestUrl);
-            using var manifestDoc = JsonDocument.Parse(manifestStr);
-            var versions = manifestDoc.RootElement.GetProperty("versions");
-            
-            string? versionMetaUrl = null;
-            foreach (var version in versions.EnumerateArray())
+            string root = instance.Path;
+            var type = instance.EngineType;
+            var loader = type is EngineType.Forge or EngineType.NeoForge;
+            if (type == EngineType.Bedrock) EnginePlatform.RequireBedrockHost();
+            string name = type switch
             {
-                if (version.GetProperty("id").GetString() == mcVersion)
-                {
-                    versionMetaUrl = version.GetProperty("url").GetString();
-                    break;
-                }
+                EngineType.PocketMine => "PocketMine-MP.phar", EngineType.Bedrock => "bedrock_server",
+                EngineType.Pumpkin => PumpkinProvider.GetExecutableFileName(), _ => "server.jar"
+            };
+            if (loader)
+            {
+                if (File.Exists(Path.Combine(root, "libraries", "unix_args.txt")) ||
+                    (Directory.Exists(Path.Combine(root, "libraries")) && Directory.EnumerateFiles(Path.Combine(root, "libraries"), "unix_args.txt", SearchOption.AllDirectories).Any()) ||
+                    Directory.EnumerateFiles(root, "*.jar").Any(f => Path.GetFileName(f).Contains("forge", StringComparison.OrdinalIgnoreCase) &&
+                        !Path.GetFileName(f).Contains("installer", StringComparison.OrdinalIgnoreCase))) return;
             }
-
-            if (string.IsNullOrEmpty(versionMetaUrl))
-                throw new Exception($"Version {mcVersion} not found in Mojang manifest.");
-
-            var metaStr = await client.GetStringAsync(versionMetaUrl);
-            using var metaDoc = JsonDocument.Parse(metaStr);
-            var serverDownloadUrl = metaDoc.RootElement
-                .GetProperty("downloads")
-                .GetProperty("server")
-                .GetProperty("url")
-                .GetString();
-
-            if (string.IsNullOrEmpty(serverDownloadUrl))
-                throw new Exception($"No server download found for Vanilla {mcVersion}.");
-
-            using var response = await client.GetAsync(serverDownloadUrl, HttpCompletionOption.ResponseHeadersRead);
-            response.EnsureSuccessStatusCode();
-            using var fs = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            await response.Content.CopyToAsync(fs);
-        }
-
-        private async Task DownloadFabricServerJarAsync(string mcVersion, string destinationPath)
-        {
-            using var client = new HttpClient();
-            client.DefaultRequestHeaders.Add("User-Agent", "PocketMC-App");
-
-            string loaderVersion = "0.15.11";
+            else if (File.Exists(Path.Combine(root, name))) return;
+            string staging = Path.Combine(root, $".pocketmc-staging-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(staging);
             try
             {
-                var loadersStr = await client.GetStringAsync("https://meta.fabricmc.net/v2/versions/loader");
-                using var loadersDoc = JsonDocument.Parse(loadersStr);
-                foreach (var item in loadersDoc.RootElement.EnumerateArray())
+                _logService.WriteLog(instance.Slug, $"[PocketMC Engine] Downloading {type} {instance.EngineVersion} for this host…");
+                string artifact = Path.Combine(staging, InstanceUpdatePlanner.ResolveArtifactName(type));
+                await _stager.DownloadServerArtifactAsync(type, instance.EngineVersion, artifact, null, default, instance.LoaderVersion);
+                if (type != EngineType.Bedrock && !loader)
                 {
-                    if (item.GetProperty("stable").GetBoolean())
-                    {
-                        loaderVersion = item.GetProperty("version").GetString() ?? loaderVersion;
-                        break;
-                    }
+                    File.Move(artifact, Path.Combine(root, name), overwrite: false);
+                    return;
+                }
+                var installed = Path.Combine(staging, "payload");
+                Directory.CreateDirectory(installed);
+                if (type == EngineType.Bedrock)
+                {
+                    System.IO.Compression.ZipFile.ExtractToDirectory(artifact, installed);
+                    var binary = Path.Combine(installed, name);
+                    if (!File.Exists(binary)) throw new InvalidDataException("Bedrock archive has no Linux server binary.");
+                    if (OperatingSystem.IsLinux())
+                        File.SetUnixFileMode(binary, File.GetUnixFileMode(binary) | UnixFileMode.UserExecute);
+                }
+                else
+                {
+                    var java = await _javaService.GetJavaExecutablePathAsync(InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(instance.EngineVersion).ToString());
+                    var start = new ProcessStartInfo(java) { WorkingDirectory = installed, UseShellExecute = false };
+                    start.ArgumentList.Add("-Djava.awt.headless=true"); start.ArgumentList.Add("-jar");
+                    start.ArgumentList.Add(artifact); start.ArgumentList.Add("--installServer");
+                    using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start loader installer.");
+                    await child.WaitForExitAsync();
+                    if (child.ExitCode != 0 || (!Directory.EnumerateFiles(installed, "unix_args.txt", SearchOption.AllDirectories).Any() &&
+                        !Directory.EnumerateFiles(installed, "*forge*.jar").Any()))
+                        throw new InvalidDataException("The loader installer did not produce a runnable server.");
+                }
+                foreach (var file in Directory.EnumerateFiles(installed, "*", SearchOption.AllDirectories).OrderBy(p => Path.GetFileName(p) == name))
+                {
+                    var dest = Path.Combine(root, Path.GetRelativePath(installed, file));
+                    if (File.Exists(dest)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    File.Move(file, dest);
                 }
             }
-            catch { }
-
-            string installerVersion = "1.0.1";
-            try
-            {
-                var installersStr = await client.GetStringAsync("https://meta.fabricmc.net/v2/versions/installer");
-                using var installersDoc = JsonDocument.Parse(installersStr);
-                foreach (var item in installersDoc.RootElement.EnumerateArray())
-                {
-                    if (item.GetProperty("stable").GetBoolean())
-                    {
-                        installerVersion = item.GetProperty("version").GetString() ?? installerVersion;
-                        break;
-                    }
-                }
-            }
-            catch { }
-
-            string url = $"https://meta.fabricmc.net/v2/versions/loader/{mcVersion}/{loaderVersion}/{installerVersion}/server/jar";
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
-            response.EnsureSuccessStatusCode();
-            using var fs = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            await response.Content.CopyToAsync(fs);
-        }
-
-        private async Task DownloadPaperServerJarAsync(string mcVersion, string destinationPath)
-        {
-            using var client = new HttpClient();
-            client.DefaultRequestHeaders.Add("User-Agent", "PocketMC-App");
-
-            string url = $"https://api.papermc.io/v2/projects/paper/versions/{mcVersion}";
-            var responseStr = await client.GetStringAsync(url);
-            using var doc = JsonDocument.Parse(responseStr);
-            var builds = doc.RootElement.GetProperty("builds");
-            
-            int maxBuild = 0;
-            foreach (var build in builds.EnumerateArray())
-            {
-                int b = build.GetInt32();
-                if (b > maxBuild) maxBuild = b;
-            }
-
-            if (maxBuild == 0)
-                throw new Exception($"No builds found for Paper version {mcVersion}.");
-
-            string downloadUrl = $"https://api.papermc.io/v2/projects/paper/versions/{mcVersion}/builds/{maxBuild}/downloads/paper-{mcVersion}-{maxBuild}.jar";
-            using var response = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
-            response.EnsureSuccessStatusCode();
-            using var fs = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            await response.Content.CopyToAsync(fs);
+            finally { Directory.Delete(staging, true); }
         }
 
         private async Task ObserveExitAsync(ServerInstance instance, RunningInstanceInfo info)

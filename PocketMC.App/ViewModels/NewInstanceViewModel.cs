@@ -1107,7 +1107,7 @@ namespace PocketMC.App.ViewModels
                             ProgressText = $"Downloading PHP runtime: {p * 100.0:F0}%";
                         });
                     });
-                    await _phpService.ProvisionPHPRuntimeAsync("8.2", phpProgress);
+                    await _phpService.ProvisionPHPRuntimeAsync(EnginePlatform.PocketMinePhpVersion(SelectedVersion), phpProgress);
                     ct.ThrowIfCancellationRequested();
 
                     ProgressText = $"Downloading PocketMine-MP {SelectedVersion} server file...";
@@ -1595,6 +1595,8 @@ namespace PocketMC.App.ViewModels
                 catch { }
             }
 
+            if (!string.IsNullOrWhiteSpace(SelectedLoaderVersion) && SelectedLoaderVersion != "Latest Recommended")
+                forgeVersion = SelectedLoaderVersion;
             if (forgeVersion == "latest")
                 throw new Exception($"Could not find a valid Forge version for Minecraft {mcVersion}.");
 
@@ -1636,6 +1638,8 @@ namespace PocketMC.App.ViewModels
             }
             catch { }
 
+            if (!string.IsNullOrWhiteSpace(SelectedLoaderVersion) && SelectedLoaderVersion != "Latest Recommended")
+                neoforgeVersion = SelectedLoaderVersion;
             if (string.IsNullOrEmpty(neoforgeVersion))
                 throw new Exception($"Could not find a valid NeoForge version for Minecraft {mcVersion}.");
 

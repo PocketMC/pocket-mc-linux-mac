@@ -4,6 +4,9 @@ namespace PocketMC.Infrastructure.Services;
 
 public static class EnginePlatform
 {
+    public static string PocketMinePhpVersion(string? version) =>
+        version?.Trim().TrimStart('v', 'V').Split('.')[0] switch { "4" => "8.0", "6" => "8.3", _ => "8.2" };
+
     public static bool SupportsBedrockHost(bool linux, Architecture architecture)
         => linux && architecture == Architecture.X64;
 

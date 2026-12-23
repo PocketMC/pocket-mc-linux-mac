@@ -63,7 +63,7 @@ namespace PocketMC.App.ViewModels.Settings
                 }
                 else if (_instance.EngineType == EngineType.PocketMine)
                 {
-                    UpdateRuntimeChangeText = "PHP 8.2+ managed runtime";
+                    UpdateRuntimeChangeText = $"PHP {EnginePlatform.PocketMinePhpVersion(value.Id)} managed runtime";
                 }
                 else if (_instance.EngineType == EngineType.Bedrock)
                 {
