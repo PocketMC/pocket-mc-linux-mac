@@ -82,7 +82,9 @@ public partial class MainWindow : Window
 
         try
         {
-            App.Services?.GetService<AccentColorService>()?.ApplyCurrentAccent();
+            var accent = App.Services?.GetService<AccentColorService>();
+            accent?.ObservePlatform(Application.Current?.PlatformSettings);
+            accent?.ApplyCurrentAccent();
             ApplyBackdropFromSettings();
         }
         catch
