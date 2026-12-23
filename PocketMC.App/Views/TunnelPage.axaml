@@ -196,7 +196,7 @@
                         Width="190" Margin="0,4,10,4"/>
               <NumericUpDown Value="{Binding NewTunnelPort, Mode=TwoWay}"
                              Minimum="1" Maximum="65535" FormatString="F0"
-                             Width="120" Margin="0,4,10,4"/>
+                             Width="170" Margin="0,4,10,4"/>
               <Button Content="{loc:Tr 'Quick Create'}"
                       Command="{Binding CreateTunnelCommand}"
                       Classes="secondary"

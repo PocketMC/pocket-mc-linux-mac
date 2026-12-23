@@ -87,6 +87,7 @@ internal static class UiRoutes
                     frame.Save(Path.Combine(dir,$"{route}-{appearance.ToString().ToLowerInvariant()}-{scale}.png"));
                 }
                 Console.WriteLine($"FRAME {appearance} {scale}% {route}");
+                UiControlGeometry.Check(window,page,route,appearance.ToString(),scale,dir);
                 var representative=anchor(page);
                 var point=Reach(window,representative);
                 var all=page.GetVisualDescendants().OfType<Control>().Where(c=>c.IsEffectivelyVisible && c.IsEffectivelyEnabled &&

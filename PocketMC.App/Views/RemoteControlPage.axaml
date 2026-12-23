@@ -57,16 +57,16 @@
 
                             <Separator Height="1" Background="{DynamicResource CardBorderBrush}" Margin="0,2"/>
 
-                            <Grid ColumnDefinitions="140, *" Margin="0,2,0,4">
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" Spacing="6">
+                            <WrapPanel Margin="0,2,0,4">
+                                <StackPanel Width="170" Margin="0,0,16,4" Spacing="6">
                                     <TextBlock Text="{loc:Tr 'Port'}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <NumericUpDown Value="{Binding Port}" Minimum="1" Maximum="65535" FormatString="F0" HorizontalAlignment="Stretch"/>
+                                    <NumericUpDown AutomationProperties.Name="{loc:Tr 'Port'}" MinHeight="36" Value="{Binding Port, Mode=TwoWay}" Minimum="1" Maximum="65535" FormatString="F0" HorizontalAlignment="Stretch"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="6">
+                                <StackPanel Margin="0,0,0,4" Spacing="6">
                                     <TextBlock Text="{loc:Tr 'Access Mode'}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                     <ComboBox ItemsSource="{Binding AccessModes}"
                                               SelectedItem="{Binding SelectedAccessModeOption, Mode=TwoWay}"
-                                              HorizontalAlignment="Left" MinWidth="260">
+                                              HorizontalAlignment="Left" MinWidth="260" MinHeight="36">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate x:DataType="vm:RemoteControlViewModel+RemoteAccessModeOption">
                                                 <TextBlock Text="{Binding Label}"/>
@@ -74,7 +74,7 @@
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
                                 </StackPanel>
-                            </Grid>
+                            </WrapPanel>
 
                             <TextBlock Text="{loc:Tr 'Cloudflare creates a temporary public address. Public access requires an owner password.'}"
                                        TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0"/>

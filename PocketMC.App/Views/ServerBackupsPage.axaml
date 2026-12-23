@@ -149,7 +149,7 @@
                     </Grid>
                     <StackPanel Grid.Row="1" Spacing="4" Margin="16,4,0,0" IsVisible="{Binding IsGoogleDriveEnabled}">
                       <TextBlock Text="{loc:Tr 'Max Cloud Retained Backups'}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                      <NumericUpDown Value="{Binding GoogleDriveRetention}" Minimum="1" Maximum="50" Height="24" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                      <NumericUpDown Value="{Binding GoogleDriveRetention}" Minimum="1" Maximum="50" MinHeight="34" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </StackPanel>
                   </Grid>
                 </Border>
@@ -167,7 +167,7 @@
                     </Grid>
                     <StackPanel Grid.Row="1" Spacing="4" Margin="16,4,0,0" IsVisible="{Binding IsOneDriveEnabled}">
                       <TextBlock Text="{loc:Tr 'Max Cloud Retained Backups'}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                      <NumericUpDown Value="{Binding OneDriveRetention}" Minimum="1" Maximum="50" Height="24" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                      <NumericUpDown Value="{Binding OneDriveRetention}" Minimum="1" Maximum="50" MinHeight="34" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </StackPanel>
                   </Grid>
                 </Border>
@@ -185,7 +185,7 @@
                     </Grid>
                     <StackPanel Grid.Row="1" Spacing="4" Margin="16,4,0,0" IsVisible="{Binding IsDropboxEnabled}">
                       <TextBlock Text="{loc:Tr 'Max Cloud Retained Backups'}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                      <NumericUpDown Value="{Binding DropboxRetention}" Minimum="1" Maximum="50" Height="24" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                      <NumericUpDown Value="{Binding DropboxRetention}" Minimum="1" Maximum="50" MinHeight="34" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </StackPanel>
                   </Grid>
                 </Border>
