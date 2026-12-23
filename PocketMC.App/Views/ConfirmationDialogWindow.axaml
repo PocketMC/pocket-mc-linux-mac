@@ -3,7 +3,7 @@
              xmlns:loc="using:PocketMC.App.Localization"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.ConfirmationDialogWindow"
-        Title="Confirmation"
+        Title="{loc:Tr 'Confirmation'}"
         Width="460" Height="200"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
@@ -17,8 +17,8 @@
       </Border>
 
       <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center">
-        <TextBlock x:Name="TxtTitle" Text="Confirm Action" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-        <TextBlock x:Name="TxtMessage" Text="Are you sure you want to proceed?" FontSize="13" LineHeight="18" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="TxtTitle" Text="{loc:Tr 'Confirm Action'}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+        <TextBlock x:Name="TxtMessage" Text="{loc:Tr 'Are you sure you want to proceed?'}" FontSize="13" LineHeight="18" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
       </StackPanel>
     </Grid>
 

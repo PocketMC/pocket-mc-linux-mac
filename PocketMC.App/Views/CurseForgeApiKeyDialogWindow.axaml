@@ -20,13 +20,13 @@
                    VerticalAlignment="Center"/>
       </StackPanel>
 
-      <TextBlock Text="To search and download mods, modpacks, or worlds from CurseForge, enter your API key from console.curseforge.com."
+      <TextBlock Text="{loc:Tr 'To search and download mods, modpacks, or worlds from CurseForge, enter your API key from console.curseforge.com.'}"
                  TextWrapping="Wrap"
                  FontSize="13"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
 
       <TextBox Name="TxtApiKey"
-               Watermark="Enter CurseForge API Key"
+               Watermark="{loc:Tr 'Enter CurseForge API Key'}"
                PasswordChar="*"/>
 
       <TextBlock Name="TxtError"

@@ -21,7 +21,7 @@
 
     <!-- Message Text -->
     <TextBlock Grid.Row="1" x:Name="TxtMessage"
-               Text="Please wait..."
+               Text="{loc:Tr 'Please wait...'}"
                FontSize="15" FontWeight="SemiBold"
                TextAlignment="Center" TextWrapping="Wrap"
                Foreground="{DynamicResource TextPrimaryBrush}"
@@ -29,7 +29,7 @@
 
     <!-- Detail Text -->
     <TextBlock Grid.Row="2" x:Name="TxtDetail"
-               Text="Working on request..."
+               Text="{loc:Tr 'Working on request...'}"
                FontSize="13" TextAlignment="Center" TextWrapping="Wrap"
                Foreground="{DynamicResource TextSecondaryBrush}"
                Margin="0,0,0,20"/>

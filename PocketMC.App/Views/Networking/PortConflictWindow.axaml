@@ -27,7 +27,7 @@
                       VerticalAlignment="Center"
                       Margin="0,0,12,0"/>
             <TextBlock x:Name="TxtTitle"
-                       Text="Port Conflict Detected"
+                       Text="{loc:Tr 'Port Conflict Detected'}"
                        FontSize="18" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                        VerticalAlignment="Center"

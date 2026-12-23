@@ -22,7 +22,7 @@
 
       <Grid ColumnDefinitions="*, Auto" Margin="42,0,0,0">
         <TextBlock Grid.Column="0"
-                   Text="Live network topology showing public endpoints routed into local instance ports."
+                   Text="{loc:Tr 'Live network topology showing public endpoints routed into local instance ports.'}"
                    FontSize="13"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    TextWrapping="Wrap"
@@ -41,7 +41,7 @@
     <Grid Grid.Row="1">
       <StackPanel IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
         <ProgressBar IsIndeterminate="True" Width="160" Height="6"/>
-        <TextBlock Text="Discovering server ports and active routes..."
+        <TextBlock Text="{loc:Tr 'Discovering server ports and active routes...'}"
                    FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
       </StackPanel>
 
@@ -84,7 +84,7 @@
                                                    Foreground="{DynamicResource AccentPrimaryBrush}"
                                                    VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                  <TextBlock Text="Public Endpoint" FontSize="10" FontWeight="SemiBold"
+                                  <TextBlock Text="{loc:Tr 'Public Endpoint'}" FontSize="10" FontWeight="SemiBold"
                                              Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                   <TextBlock Text="{Binding PublicAddressLabel}" FontSize="12" FontWeight="SemiBold"
                                              Foreground="{DynamicResource TextFillColorPrimaryBrush}"

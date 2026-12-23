@@ -32,7 +32,7 @@
     <ScrollViewer Grid.Row="1" MaxHeight="260" Margin="0,0,0,18" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="10">
         <TextBlock x:Name="TxtMessage"
-                   Text="Dialog message body text goes here."
+                   Text="{loc:Tr 'Dialog message body text goes here.'}"
                    FontSize="13" LineHeight="20"
                    Foreground="{DynamicResource TextSecondaryBrush}"
                    TextWrapping="Wrap"/>
@@ -44,7 +44,7 @@
                 Padding="0"
                 Cursor="Hand"
                 Click="BtnLink_Click">
-          <TextBlock x:Name="TxtLink" Text="More details" Foreground="#3498DB" TextDecorations="Underline" FontSize="13"/>
+          <TextBlock x:Name="TxtLink" Text="{loc:Tr 'More details'}" Foreground="#3498DB" TextDecorations="Underline" FontSize="13"/>
         </Button>
       </StackPanel>
     </ScrollViewer>

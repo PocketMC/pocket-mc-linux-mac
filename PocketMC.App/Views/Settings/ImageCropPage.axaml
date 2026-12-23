@@ -30,7 +30,7 @@
     <Grid Margin="24" RowDefinitions="Auto, *, Auto">
       <StackPanel Grid.Row="0" Margin="0,0,0,16" Spacing="4">
         <TextBlock Text="{loc:Tr 'Crop Server Icon'}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-        <TextBlock Text="Drag the square frame or resize from its bottom-right handle. The output is scaled cleanly to 64x64 pixels for server-icon.png."
+        <TextBlock Text="{loc:Tr 'Drag the square frame or resize from its bottom-right handle. The output is scaled cleanly to 64x64 pixels for server-icon.png.'}"
                    FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
       </StackPanel>
 
@@ -61,7 +61,7 @@
       </Border>
 
       <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12" Margin="0,14,0,0" VerticalAlignment="Center">
-        <TextBlock Text="64x64 Preview:" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13"/>
+        <TextBlock Text="{loc:Tr '64x64 Preview:'}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13"/>
         <Border Width="64" Height="64" BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="#111116" CornerRadius="4">
           <Image x:Name="PreviewImage" Stretch="UniformToFill"/>
         </Border>

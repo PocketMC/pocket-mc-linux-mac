@@ -17,12 +17,12 @@
                 ToolTip.Tip="{loc:Tr 'Back'}">
           <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
         </Button>
-        <TextBlock Text="Java &amp; PHP Runtimes"
+        <TextBlock Text="{loc:Tr 'Java &amp; PHP Runtimes'}"
                    FontSize="24" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    VerticalAlignment="Center"/>
       </StackPanel>
-      <TextBlock Text="Manage the Java &amp; PHP runtimes required to run Minecraft and PocketMine servers."
+      <TextBlock Text="{loc:Tr 'Manage the Java &amp; PHP runtimes required to run Minecraft and PocketMine servers.'}"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                  FontSize="13"/>
     </StackPanel>
@@ -63,7 +63,7 @@
       <StackPanel Spacing="18" Margin="0,0,10,12">
         <!-- Java Runtimes Section -->
         <StackPanel Spacing="10">
-          <TextBlock Text="Java Runtimes"
+          <TextBlock Text="{loc:Tr 'Java Runtimes'}"
                      FontSize="16" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
 
@@ -129,7 +129,7 @@
                               IsVisible="{Binding ShowVerifyButton}"
                               Classes="subtle"
                               Padding="8,6"
-                              ToolTip.Tip="Verify Java runtime binary">
+                              ToolTip.Tip="{loc:Tr 'Verify Java runtime binary'}">
                         <lucide:LucideIcon Kind="ShieldCheck" Size="15" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                       </Button>
 
@@ -138,7 +138,7 @@
                               IsVisible="{Binding ShowDeleteButton}"
                               Classes="subtle"
                               Padding="8,6"
-                              ToolTip.Tip="Delete runtime">
+                              ToolTip.Tip="{loc:Tr 'Delete runtime'}">
                         <lucide:LucideIcon Kind="Trash2" Size="15" Foreground="#EF4444"/>
                       </Button>
                     </StackPanel>
@@ -151,7 +151,7 @@
 
         <!-- PHP Runtimes Section -->
         <StackPanel Spacing="10">
-          <TextBlock Text="PHP Runtimes (PocketMine-MP)"
+          <TextBlock Text="{loc:Tr 'PHP Runtimes (PocketMine-MP)'}"
                      FontSize="16" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
 
@@ -217,7 +217,7 @@
                               IsVisible="{Binding ShowDeleteButton}"
                               Classes="subtle"
                               Padding="8,6"
-                              ToolTip.Tip="Delete PHP runtime">
+                              ToolTip.Tip="{loc:Tr 'Delete PHP runtime'}">
                         <lucide:LucideIcon Kind="Trash2" Size="15" Foreground="#EF4444"/>
                       </Button>
                     </StackPanel>

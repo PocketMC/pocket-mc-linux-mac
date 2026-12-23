@@ -4,7 +4,7 @@
         xmlns:lucide="using:Lucide.Avalonia"
         xmlns:dialogs="using:PocketMC.App.Views.Dialogs"
         x:Class="PocketMC.App.Views.Dialogs.SettingsBackupDialogWindow"
-        Title="Settings Backup &amp; Restore"
+        Title="{loc:Tr 'Settings Backup &amp; Restore'}"
         Width="540" Height="640"
         MinWidth="460" MaxWidth="640"
         MinHeight="450" MaxHeight="780"
@@ -25,7 +25,7 @@
         <TextBlock x:Name="TxtTitle" Text="{loc:Tr 'Backup Settings'}" FontSize="17" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextPrimaryBrush}"/>
         <TextBlock x:Name="TxtSubtitle"
-                   Text="Select configuration categories and credentials to export."
+                   Text="{loc:Tr 'Select configuration categories and credentials to export.'}"
                    FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
       </StackPanel>
     </Grid>
@@ -75,7 +75,7 @@
                             BorderThickness="1"
                             CornerRadius="4"
                             Padding="5,1">
-                      <TextBlock Text="Credentials" FontSize="10" FontWeight="SemiBold" Foreground="#F39C12"/>
+                      <TextBlock Text="{loc:Tr 'Credentials'}" FontSize="10" FontWeight="SemiBold" Foreground="#F39C12"/>
                     </Border>
                   </StackPanel>
                   <TextBlock Text="{Binding Description}" FontSize="11"

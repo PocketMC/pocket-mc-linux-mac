@@ -38,9 +38,9 @@
 
             <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2" Margin="0,0,0,14">
               <TextBlock Text="PocketMC" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-              <TextBlock Text="Local-first Minecraft server manager for Linux and macOS."
+              <TextBlock Text="{loc:Tr 'Local-first Minecraft server manager for Linux and macOS.'}"
                          FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"/>
-              <TextBlock Text="by DS Labs · Selective Digital Studio"
+              <TextBlock Text="{loc:Tr 'by DS Labs · Selective Digital Studio'}"
                          FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
             </StackPanel>
 
@@ -54,19 +54,19 @@
               <Button Command="{Binding OpenGitHubCommand}" Classes="secondary" Margin="0,0,8,8">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <lucide:LucideIcon Kind="Code" Size="14"/>
-                  <TextBlock Text="View on GitHub"/>
+                  <TextBlock Text="{loc:Tr 'View on GitHub'}"/>
                 </StackPanel>
               </Button>
               <Button Command="{Binding OpenWhatsNewCommand}" Classes="primary" Margin="0,0,8,8">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <lucide:LucideIcon Kind="Sparkles" Size="14"/>
-                  <TextBlock Text="What's New"/>
+                  <TextBlock Text="{loc:Tr &quot;What's New&quot;}"/>
                 </StackPanel>
               </Button>
               <Button Command="{Binding OpenStudioCommand}" Classes="secondary" Margin="0,0,8,8">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <lucide:LucideIcon Kind="ExternalLink" Size="14"/>
-                  <TextBlock Text="DS Labs Portfolio"/>
+                  <TextBlock Text="{loc:Tr 'DS Labs Portfolio'}"/>
                 </StackPanel>
               </Button>
             </WrapPanel>
@@ -83,7 +83,7 @@
               <StackPanel Grid.Column="1" Spacing="2">
                 <TextBlock Text="{loc:Tr 'Team &amp; Contributors'}" FontSize="15" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <TextBlock Text="Founders, contributors, helpers, and community supporters"
+                <TextBlock Text="{loc:Tr 'Founders, contributors, helpers, and community supporters'}"
                            FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
               </StackPanel>
             </Grid>
@@ -91,7 +91,7 @@
 
           <StackPanel Spacing="10">
             <!-- Founders -->
-            <TextBlock Text="Founders" FontSize="13" FontWeight="SemiBold"
+            <TextBlock Text="{loc:Tr 'Founders'}" FontSize="13" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextSecondaryBrush}"/>
             <WrapPanel>
               <Button Command="{Binding OpenDivyCommand}" Classes="secondary"
@@ -198,7 +198,7 @@
                       Classes="secondary" Margin="0,0,8,0">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <lucide:LucideIcon Kind="FolderOpen" Size="14"/>
-                  <TextBlock Text="Change Root..."/>
+                  <TextBlock Text="{loc:Tr 'Change Root...'}"/>
                 </StackPanel>
               </Button>
               <Button Grid.Column="2" Command="{Binding OpenDataRootFolderCommand}"

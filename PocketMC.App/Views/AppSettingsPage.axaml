@@ -129,7 +129,7 @@
             <Grid ColumnDefinitions="*, 180">
               <TextBlock Text="{loc:Tr 'Language'}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center"/>
               <ComboBox Grid.Column="1" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}"
-                        AutomationProperties.Name="Language" HorizontalAlignment="Stretch">
+                        AutomationProperties.Name="{loc:Tr 'Language'}" HorizontalAlignment="Stretch">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="loc:LanguageOption"><TextBlock Text="{Binding DisplayName}"/></DataTemplate>
                 </ComboBox.ItemTemplate>

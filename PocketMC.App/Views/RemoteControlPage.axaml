@@ -18,7 +18,7 @@
                     Background="Transparent" BorderThickness="0" Padding="8,4" CornerRadius="6" Cursor="Hand" Margin="0,0,12,0" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Back to Dashboard" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Medium"/>
+                    <TextBlock Text="{loc:Tr 'Back to Dashboard'}" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Medium"/>
                 </StackPanel>
             </Button>
             <TextBlock Grid.Column="1" Text="{loc:Tr 'Remote Control'}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
@@ -188,12 +188,12 @@
                             </Grid>
                             <Separator Height="1" Background="{DynamicResource CardBorderBrush}" Margin="0,2"/>
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Status:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr 'Status:'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                                 <TextBlock Text="{loc:Tr 'Linked'}" FontSize="12" Foreground="#A6E3A1" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding IsDiscordLinked}"/>
                                 <TextBlock Text="{loc:Tr 'Not Linked'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" IsVisible="{Binding IsDiscordNotLinked}"/>
                             </StackPanel>
                             <StackPanel Spacing="8" IsVisible="{Binding IsDiscordNotLinked}">
-                                <TextBlock Text="To link your account, join our Discord server and use the /link command. You'll receive a connect button via DM."
+                                <TextBlock Text="{loc:Tr &quot;To link your account, join our Discord server and use the /link command. You'll receive a connect button via DM.&quot;}"
                                            TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 <Button Command="{Binding JoinDiscordCommand}" Content="{loc:Tr 'Join Discord Server'}" Padding="12,6" CornerRadius="6" HorizontalAlignment="Left" Cursor="Hand"/>
                             </StackPanel>
@@ -264,7 +264,7 @@
 
                                         <Grid ColumnDefinitions="140, *" Margin="0,4,0,0">
                                             <TextBlock Grid.Column="0" Text="{loc:Tr 'Password'}" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                            <TextBox Grid.Column="1" Text="{Binding Password, Mode=TwoWay}" PasswordChar="*" Watermark="Enter new password to update" MaxWidth="280" HorizontalAlignment="Left"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Password, Mode=TwoWay}" PasswordChar="*" Watermark="{loc:Tr 'Enter new password to update'}" MaxWidth="280" HorizontalAlignment="Left"/>
                                         </Grid>
 
                                         <Separator Height="1" Background="{DynamicResource CardBorderBrush}"/>
@@ -280,12 +280,12 @@
 
                                         <Grid ColumnDefinitions="*, *">
                                             <StackPanel Grid.Column="0" Spacing="8">
-                                                <CheckBox IsChecked="{Binding AllowRemoteConsoleCommands}" Content="Allow Console Commands" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <CheckBox IsChecked="{Binding AllowRemotePlayerActions}" Content="Allow Player Actions (Kick / Ban / Op)" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <CheckBox IsChecked="{Binding AllowRemoteServerSettings}" Content="Allow Server Settings Changes" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteConsoleCommands}" Content="{loc:Tr 'Allow Console Commands'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemotePlayerActions}" Content="{loc:Tr 'Allow Player Actions (Kick / Ban / Op)'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteServerSettings}" Content="{loc:Tr 'Allow Server Settings Changes'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Spacing="8">
-                                                <CheckBox IsChecked="{Binding AllowRemoteServerAddons}" Content="Allow Plugin / Mod Management" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteServerAddons}" Content="{loc:Tr 'Allow Plugin / Mod Management'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                 <CheckBox IsChecked="{Binding AllowRemoteFileManager}" IsEnabled="False" Content="File changes (owner only)" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                 <CheckBox IsChecked="{Binding AllowRemoteServerBackups}" Content="Allow Backup Management" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                             </StackPanel>

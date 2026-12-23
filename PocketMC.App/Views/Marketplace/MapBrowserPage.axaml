@@ -86,7 +86,7 @@
         <Button Command="{Binding SearchCommand}" Classes="primary" Padding="14,7" Margin="0,4,0,4">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <lucide:LucideIcon Kind="Search" Size="14"/>
-            <TextBlock Text="Search" VerticalAlignment="Center"/>
+            <TextBlock Text="{loc:Tr 'Search'}" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
       </WrapPanel>
@@ -169,7 +169,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
 
-          <Button Content="Load More Maps"
+          <Button Content="{loc:Tr 'Load More Maps'}"
                   Command="{Binding LoadMoreCommand}"
                   IsVisible="{Binding HasMoreResults}"
                   Classes="secondary"

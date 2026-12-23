@@ -159,7 +159,7 @@
                   Classes.primary="{Binding IsTab7Selected}" Classes.subtle="{Binding !IsTab7Selected}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <lucide:LucideIcon Kind="Terminal" Size="15" VerticalAlignment="Center"/>
-              <TextBlock Text="Configuration" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Configuration'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -201,7 +201,7 @@
 
                   <StackPanel Grid.Column="2" Spacing="4">
                     <TextBlock Text="{loc:Tr 'Instance Description'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    <TextBlock Text="A short note about this instance's purpose or configuration." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr &quot;A short note about this instance's purpose or configuration.&quot;}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBox Text="{Binding General.InstanceDescription, Mode=TwoWay}" Watermark="{loc:Tr 'Testing new mods...'}" Margin="0,4,0,0"/>
                   </StackPanel>
                 </Grid>
@@ -221,7 +221,7 @@
                       </Border>
                       <Button Command="{Binding General.BrowseIconCommand}" Classes="primary"
                               Padding="4" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,-6,-6,0"
-                              ToolTip.Tip="Change Server Icon (Crop to 64x64)">
+                              ToolTip.Tip="{loc:Tr 'Change Server Icon (Crop to 64x64)'}">
                         <lucide:LucideIcon Kind="Pen" Size="12" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
                       </Button>
                     </Grid>
@@ -309,7 +309,7 @@
               <Expander.Header>
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <lucide:LucideIcon Kind="Network" Size="16" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center"/>
-                  <TextBlock Text="Network &amp; Port Configuration" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'Network &amp; Port Configuration'}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
               </Expander.Header>
               <Grid ColumnDefinitions="*, 20, *" Margin="4,8">
@@ -319,14 +319,14 @@
                     <TextBox Text="{Binding General.ServerPort, Mode=TwoWay}"/>
                   </StackPanel>
                   <StackPanel Spacing="4" IsVisible="{Binding HasGeyser}">
-                    <TextBlock Text="Geyser Bedrock UDP Port" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="{loc:Tr 'Geyser Bedrock UDP Port'}" FontSize="13" FontWeight="SemiBold"/>
                     <TextBox Text="{Binding General.GeyserBedrockPort, Mode=TwoWay}"/>
                   </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="10">
                   <StackPanel Spacing="4">
-                    <TextBlock Text="Bind Server IP (Optional)" FontSize="13" FontWeight="SemiBold"/>
-                    <TextBox Text="{Binding General.ServerIp, Mode=TwoWay}" Watermark="0.0.0.0 (All interfaces)"/>
+                    <TextBlock Text="{loc:Tr 'Bind Server IP (Optional)'}" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBox Text="{Binding General.ServerIp, Mode=TwoWay}" Watermark="{loc:Tr '0.0.0.0 (All interfaces)'}"/>
                   </StackPanel>
                 </StackPanel>
               </Grid>
@@ -337,35 +337,35 @@
               <Expander.Header>
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <lucide:LucideIcon Kind="Cpu" Size="16" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center"/>
-                  <TextBlock Text="Memory &amp; JVM Runtime Tuning" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'Memory &amp; JVM Runtime Tuning'}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
               </Expander.Header>
               <StackPanel Spacing="14" Margin="4,8">
                 <Grid ColumnDefinitions="180, *, 90">
-                  <TextBlock Grid.Column="0" Text="Maximum RAM (-Xmx):" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="0" Text="{loc:Tr 'Maximum RAM (-Xmx):'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
                   <Slider Grid.Column="1" Value="{Binding Performance.MaxRam, Mode=TwoWay}" Minimum="512" Maximum="16384" TickFrequency="512" IsSnapToTickEnabled="True" Margin="8,0"/>
                   <TextBlock Grid.Column="2" Text="{Binding Performance.MaxRamDisplay}" FontSize="13" Foreground="{DynamicResource AccentPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                 </Grid>
 
                 <Grid ColumnDefinitions="180, *, 90">
-                  <TextBlock Grid.Column="0" Text="Minimum RAM (-Xms):" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="0" Text="{loc:Tr 'Minimum RAM (-Xms):'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
                   <Slider Grid.Column="1" Value="{Binding Performance.MinRam, Mode=TwoWay}" Minimum="256" Maximum="8192" TickFrequency="256" IsSnapToTickEnabled="True" Margin="8,0"/>
                   <TextBlock Grid.Column="2" Text="{Binding Performance.MinRamDisplay}" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                 </Grid>
 
                 <Border IsVisible="{Binding Performance.ShowRamWarning}" Background="#1AF59E0B" BorderBrush="#55F59E0B" BorderThickness="1" CornerRadius="6" Padding="10">
-                  <TextBlock Text="Warning: Assigned RAM exceeds 85% of detected system memory. Leave headroom for OS stability."
+                  <TextBlock Text="{loc:Tr 'Warning: Assigned RAM exceeds 85% of detected system memory. Leave headroom for OS stability.'}"
                              FontSize="12" Foreground="#F59E0B" TextWrapping="Wrap"/>
                 </Border>
 
                 <Grid ColumnDefinitions="*, Auto">
-                  <TextBox Grid.Column="0" Text="{Binding Performance.JavaPath, Mode=TwoWay}" Watermark="Custom Java executable (optional override)" Margin="0,0,8,0"/>
+                  <TextBox Grid.Column="0" Text="{Binding Performance.JavaPath, Mode=TwoWay}" Watermark="{loc:Tr 'Custom Java executable (optional override)'}" Margin="0,0,8,0"/>
                   <Button Grid.Column="1" Content="{loc:Tr 'Browse...'}" Classes="secondary" Command="{Binding Performance.BrowseJavaCommand}" Padding="14,7"/>
                 </Grid>
 
                 <StackPanel Spacing="4">
-                  <TextBlock Text="Custom JVM Arguments" FontSize="13" FontWeight="SemiBold"/>
-                  <TextBox Text="{Binding Performance.AdvancedJvmArgs, Mode=TwoWay}" Watermark="e.g., -XX:+UseG1GC"/>
+                  <TextBlock Text="{loc:Tr 'Custom JVM Arguments'}" FontSize="13" FontWeight="SemiBold"/>
+                  <TextBox Text="{Binding Performance.AdvancedJvmArgs, Mode=TwoWay}" Watermark="{loc:Tr 'e.g., -XX:+UseG1GC'}"/>
                 </StackPanel>
               </StackPanel>
             </Expander>
@@ -401,7 +401,7 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Command="{Binding VersionUpdates.LoadTargetVersionsCommand}" Classes="secondary" Padding="9" ToolTip.Tip="Refresh versions">
+                    <Button Command="{Binding VersionUpdates.LoadTargetVersionsCommand}" Classes="secondary" Padding="9" ToolTip.Tip="{loc:Tr 'Refresh versions'}">
                       <lucide:LucideIcon Kind="RefreshCw" Size="14"/>
                     </Button>
                   </StackPanel>
@@ -445,11 +445,11 @@
                     <ComboBox ItemsSource="{Binding World.Difficulties}" SelectedItem="{Binding World.Difficulty, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                   </StackPanel>
                   <StackPanel Width="250" Margin="0,0,18,14" Spacing="4">
-                    <TextBlock Text="Maximum Players" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Maximum Players'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBox Text="{Binding World.MaxPlayers, Mode=TwoWay}"/>
                   </StackPanel>
                   <StackPanel Width="250" Margin="0,0,18,14" Spacing="4">
-                    <TextBlock Text="Spawn Protection Radius" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Spawn Protection Radius'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBox Text="{Binding World.SpawnProtection, Mode=TwoWay}"/>
                   </StackPanel>
                 </WrapPanel>
@@ -474,14 +474,14 @@
 
             <Border Classes="card" Padding="20">
               <StackPanel Spacing="10">
-                <TextBlock Text="Security &amp; Environment" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'Security &amp; Environment'}" FontSize="16" FontWeight="SemiBold"/>
                 <WrapPanel>
-                  <ToggleSwitch Content="Online Mode (Mojang Auth)" IsChecked="{Binding World.OnlineMode, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Enforce Whitelist" IsChecked="{Binding World.WhiteList, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Generate Structures" IsChecked="{Binding World.GenerateStructures, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Spawn Monsters" IsChecked="{Binding World.SpawnMonsters, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Spawn Animals" IsChecked="{Binding World.SpawnAnimals, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Force Gamemode" IsChecked="{Binding World.ForceGamemode, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Online Mode (Mojang Auth)'}" IsChecked="{Binding World.OnlineMode, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Enforce Whitelist'}" IsChecked="{Binding World.WhiteList, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Generate Structures'}" IsChecked="{Binding World.GenerateStructures, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Spawn Monsters'}" IsChecked="{Binding World.SpawnMonsters, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Spawn Animals'}" IsChecked="{Binding World.SpawnAnimals, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Force Gamemode'}" IsChecked="{Binding World.ForceGamemode, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                 </WrapPanel>
               </StackPanel>
             </Border>
@@ -489,24 +489,24 @@
             <!-- Bedrock Specific Rules -->
             <Border Classes="card" Padding="20" IsVisible="{Binding IsBedrockSettings}">
               <StackPanel Spacing="12">
-                <TextBlock Text="Bedrock Dedicated Server Options" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'Bedrock Dedicated Server Options'}" FontSize="16" FontWeight="SemiBold"/>
                 <WrapPanel>
                   <StackPanel Width="220" Margin="0,0,18,12" Spacing="4">
-                    <TextBlock Text="IPv6 Port" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'IPv6 Port'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBox Text="{Binding Bedrock.ServerPortV6, Mode=TwoWay}"/>
                   </StackPanel>
                   <StackPanel Width="220" Margin="0,0,18,12" Spacing="4">
-                    <TextBlock Text="Default Permission Level" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Default Permission Level'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ComboBox ItemsSource="{Binding Bedrock.PermissionLevels}" SelectedItem="{Binding Bedrock.DefaultPlayerPermissionLevel, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                   </StackPanel>
                   <StackPanel Width="220" Margin="0,0,18,12" Spacing="4">
-                    <TextBlock Text="Tick Distance" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'Tick Distance'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBox Text="{Binding Bedrock.TickDistance, Mode=TwoWay}"/>
                   </StackPanel>
                 </WrapPanel>
                 <WrapPanel>
                   <ToggleSwitch Content="{loc:Tr 'Allow Cheats'}" IsChecked="{Binding Bedrock.AllowCheats, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Require Texture Packs" IsChecked="{Binding Bedrock.TexturepackRequired, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Require Texture Packs'}" IsChecked="{Binding Bedrock.TexturepackRequired, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                 </WrapPanel>
               </StackPanel>
             </Border>
@@ -540,11 +540,11 @@
                     <TextBox Text="{Binding World.LevelName, Mode=TwoWay}"/>
                   </StackPanel>
                   <StackPanel Width="260" Margin="0,0,18,12" Spacing="4">
-                    <TextBlock Text="World Generation Seed" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'World Generation Seed'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBox Text="{Binding World.Seed, Mode=TwoWay}" Watermark="{loc:Tr 'Leave empty for random'}"/>
                   </StackPanel>
                   <StackPanel Width="260" Margin="0,0,18,12" Spacing="4" IsVisible="{Binding SupportsJavaWorldGenerator}">
-                    <TextBlock Text="World Generator Type" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{loc:Tr 'World Generator Type'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ComboBox ItemsSource="{Binding World.LevelTypes}" SelectedItem="{Binding World.LevelType, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                   </StackPanel>
                 </WrapPanel>
@@ -554,7 +554,7 @@
             <Border Classes="card" Padding="20">
               <StackPanel Spacing="12">
                 <TextBlock Text="{loc:Tr 'File Management'}" FontSize="16" FontWeight="SemiBold"/>
-                <TextBlock Text="Import a new map archive or wipe existing world data to regenerate cleanly." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Import a new map archive or wipe existing world data to regenerate cleanly.'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 <WrapPanel>
                   <Button Content="{Binding World.ImportWorldButtonText}" Command="{Binding World.UploadWorldCommand}"
                           Classes="primary" Padding="14,9" Margin="0,4,10,4" IsVisible="{Binding SupportsWorldImport}"/>
@@ -598,7 +598,7 @@
               <Border Classes="card" Padding="14">
                 <Grid ColumnDefinitions="*, Auto">
                   <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                    <Button Content="Add Plugin JAR" Command="{Binding Addons.AddPluginCommand}" Classes="secondary" Padding="12,7"/>
+                    <Button Content="{loc:Tr 'Add Plugin JAR'}" Command="{Binding Addons.AddPluginCommand}" Classes="secondary" Padding="12,7"/>
                     <Button Content="{loc:Tr 'Browse Marketplace'}" Command="{Binding Addons.BrowseModrinthPluginsCommand}" Classes="primary" Padding="12,7"
                             IsVisible="{Binding Addons.SupportsModrinth}"/>
                     <Button Content="{loc:Tr 'Open Folder'}" Command="{Binding Addons.OpenFolderCommand}" Classes="subtle" Padding="10,7"/>
@@ -708,7 +708,7 @@
                   <RadioButton Content="{loc:Tr 'Behavior Packs'}" IsChecked="{Binding Addons.IsBehaviorPacksTabSelected, Mode=TwoWay}" GroupName="BdsPacks"/>
                   <RadioButton Content="{loc:Tr 'Resource Packs'}" IsChecked="{Binding Addons.IsResourcePacksTabSelected, Mode=TwoWay}" GroupName="BdsPacks" Margin="6,0,0,0"/>
                 </StackPanel>
-                <Button Grid.Column="2" Content="Import Add-on (.mcpack/.mcaddon)" Command="{Binding Addons.ImportBedrockAddonCommand}" Classes="primary" Padding="14,8"/>
+                <Button Grid.Column="2" Content="{loc:Tr 'Import Add-on (.mcpack/.mcaddon)'}" Command="{Binding Addons.ImportBedrockAddonCommand}" Classes="primary" Padding="14,8"/>
               </Grid>
 
               <ItemsControl ItemsSource="{Binding Addons.BehaviorPacks}" IsVisible="{Binding Addons.IsBehaviorPacksTabSelected}">
@@ -798,7 +798,7 @@
                 <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,16,0">
                   <TextBlock Text="{loc:Tr 'Local Storage Destination'}" FontSize="14" FontWeight="SemiBold"/>
                   <Grid ColumnDefinitions="*, Auto, Auto">
-                    <TextBox Grid.Column="0" Text="{Binding Backups.CustomBackupDirectory, Mode=TwoWay}" Watermark="Default: [Server Folder]/backups" IsReadOnly="True" Margin="0,0,8,0"/>
+                    <TextBox Grid.Column="0" Text="{Binding Backups.CustomBackupDirectory, Mode=TwoWay}" Watermark="{loc:Tr 'Default: [Server Folder]/backups'}" IsReadOnly="True" Margin="0,0,8,0"/>
                     <Button Grid.Column="1" Content="{loc:Tr 'Browse'}" Command="{Binding Backups.BrowseBackupDirCommand}" Classes="secondary" Margin="0,0,6,0"/>
                     <Button Grid.Column="2" Content="{loc:Tr 'Reset'}" Command="{Binding Backups.ResetBackupDirCommand}" Classes="secondary"/>
                   </Grid>
@@ -835,7 +835,7 @@
             <Border Classes="card" Padding="16" IsVisible="{Binding CloudBackups, Converter={x:Static ObjectConverters.IsNotNull}}">
               <StackPanel Spacing="10">
                 <TextBlock Text="{loc:Tr 'Cloud Off-site Sync'}" FontSize="14" FontWeight="SemiBold"/>
-                <TextBlock Text="Replicate server backups to connected cloud storage configured in App Settings."
+                <TextBlock Text="{loc:Tr 'Replicate server backups to connected cloud storage configured in App Settings.'}"
                            FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
 
                 <TextBlock Text="{Binding CloudBackups.ProviderStatusMessage}"
@@ -847,7 +847,7 @@
                     <DataTemplate x:DataType="settings:ServerCloudBackupTargetViewModel">
                       <Grid ColumnDefinitions="*, Auto, Auto" Margin="0,0,0,8">
                         <ToggleSwitch Grid.Column="0" Content="{Binding ProviderType}" IsChecked="{Binding IsEnabled, Mode=TwoWay}" OnContent="" OffContent=""/>
-                        <CheckBox Grid.Column="1" Content="Auto-prune" IsChecked="{Binding AutomaticPruningEnabled, Mode=TwoWay}" IsEnabled="{Binding IsEnabled}" Margin="0,0,10,0"/>
+                        <CheckBox Grid.Column="1" Content="{loc:Tr 'Auto-prune'}" IsChecked="{Binding AutomaticPruningEnabled, Mode=TwoWay}" IsEnabled="{Binding IsEnabled}" Margin="0,0,10,0"/>
                         <TextBox Grid.Column="2" Text="{Binding RetentionCount, Mode=TwoWay}" Width="64" IsEnabled="{Binding IsEnabled}"/>
                       </Grid>
                     </DataTemplate>
@@ -915,7 +915,7 @@
 
                         <!-- Label Editor -->
                         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasMetadata}" Margin="0,4,0,0">
-                          <TextBox Text="{Binding Label, Mode=TwoWay}" Watermark="Add a backup label..." Width="240" FontSize="12"/>
+                          <TextBox Text="{Binding Label, Mode=TwoWay}" Watermark="{loc:Tr 'Add a backup label...'}" Width="240" FontSize="12"/>
                           <Button Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Backups.SaveLabelCommand}"
                                   CommandParameter="{Binding}" Classes="secondary" Padding="8,5" ToolTip.Tip="{loc:Tr 'Save label'}">
                             <lucide:LucideIcon Kind="Save" Size="13"/>
@@ -928,7 +928,7 @@
 
                       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
                         <Button Command="{Binding $parent[UserControl].((vm:ServerSettingsViewModel)DataContext).Backups.VerifyIntegrityCommand}"
-                                CommandParameter="{Binding}" Classes="subtle" Padding="8,6" ToolTip.Tip="Verify archive SHA-256">
+                                CommandParameter="{Binding}" Classes="subtle" Padding="8,6" ToolTip.Tip="{loc:Tr 'Verify archive SHA-256'}">
                           <lucide:LucideIcon Kind="ShieldCheck" Size="15"/>
                         </Button>
                         <Button Content="{loc:Tr 'Restore'}"
@@ -955,7 +955,7 @@
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{loc:Tr 'Auto-Restart Engine'}" FontSize="14" FontWeight="SemiBold"/>
-                  <TextBlock Text="Automatically restart the server if it exits unexpectedly." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'Automatically restart the server if it exits unexpectedly.'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding Advanced.EnableAutoRestart, Mode=TwoWay}" OnContent="" OffContent=""/>
               </Grid>
@@ -965,7 +965,7 @@
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{loc:Tr 'Failure Tolerance'}" FontSize="14" FontWeight="SemiBold"/>
-                  <TextBlock Text="Maximum consecutive crash restart attempts." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'Maximum consecutive crash restart attempts.'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
                 <TextBox Grid.Column="1" Text="{Binding Advanced.MaxAutoRestarts, Mode=TwoWay}" Width="84"/>
               </Grid>
@@ -974,8 +974,8 @@
             <Border Classes="card" Padding="16" IsEnabled="{Binding Advanced.EnableAutoRestart}">
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0">
-                  <TextBlock Text="Restart Cooldown (Seconds)" FontSize="14" FontWeight="SemiBold"/>
-                  <TextBlock Text="Delay before attempting recovery start." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'Restart Cooldown (Seconds)'}" FontSize="14" FontWeight="SemiBold"/>
+                  <TextBlock Text="{loc:Tr 'Delay before attempting recovery start.'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
                 <TextBox Grid.Column="1" Text="{Binding Advanced.AutoRestartDelay, Mode=TwoWay}" Width="84"/>
               </Grid>
@@ -986,7 +986,7 @@
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{loc:Tr 'Scheduled Reboot'}" FontSize="14" FontWeight="SemiBold"/>
-                  <TextBlock Text="Periodically reboot to reclaim memory and maintain responsiveness." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'Periodically reboot to reclaim memory and maintain responsiveness.'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding Advanced.EnableScheduledReboot, Mode=TwoWay}" OnContent="" OffContent=""/>
               </Grid>
@@ -1006,8 +1006,8 @@
             <Border Classes="card" Padding="16" IsEnabled="{Binding Advanced.EnableScheduledReboot}">
               <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0">
-                  <TextBlock Text="In-Game Countdown Warning" FontSize="14" FontWeight="SemiBold"/>
-                  <TextBlock Text="Broadcast countdown warning seconds before restart." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                  <TextBlock Text="{loc:Tr 'In-Game Countdown Warning'}" FontSize="14" FontWeight="SemiBold"/>
+                  <TextBlock Text="{loc:Tr 'Broadcast countdown warning seconds before restart.'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
                   <ToggleSwitch IsChecked="{Binding Advanced.ScheduledRebootWarning, Mode=TwoWay}" OnContent="" OffContent=""/>
@@ -1023,17 +1023,17 @@
           <StackPanel Spacing="14" Margin="0,0,8,12">
             <Border Classes="card" Padding="20">
               <StackPanel Spacing="12">
-                <TextBlock Text="Network Protocols &amp; Gameplay Toggles" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'Network Protocols &amp; Gameplay Toggles'}" FontSize="16" FontWeight="SemiBold"/>
                 <WrapPanel>
-                  <ToggleSwitch Content="PvP Combat" IsChecked="{Binding Advanced.Pvp, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Allow Flight" IsChecked="{Binding Advanced.AllowFlight, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'PvP Combat'}" IsChecked="{Binding Advanced.Pvp, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Allow Flight'}" IsChecked="{Binding Advanced.AllowFlight, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                   <ToggleSwitch Content="{loc:Tr 'Enable Command Blocks'}" IsChecked="{Binding Advanced.EnableCommandBlock, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Enable Query" IsChecked="{Binding Advanced.EnableQuery, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
-                  <ToggleSwitch Content="Enable RCON" IsChecked="{Binding Advanced.EnableRcon, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Enable Query'}" IsChecked="{Binding Advanced.EnableQuery, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
+                  <ToggleSwitch Content="{loc:Tr 'Enable RCON'}" IsChecked="{Binding Advanced.EnableRcon, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                 </WrapPanel>
                 <Grid ColumnDefinitions="*, 16, *" IsVisible="{Binding Advanced.EnableRcon}">
-                  <TextBox Grid.Column="0" Text="{Binding Advanced.RconPort, Mode=TwoWay}" Watermark="RCON Port (25575)"/>
-                  <TextBox Grid.Column="2" Text="{Binding Advanced.RconPassword, Mode=TwoWay}" PasswordChar="*" Watermark="RCON Password"/>
+                  <TextBox Grid.Column="0" Text="{Binding Advanced.RconPort, Mode=TwoWay}" Watermark="{loc:Tr 'RCON Port (25575)'}"/>
+                  <TextBox Grid.Column="2" Text="{Binding Advanced.RconPassword, Mode=TwoWay}" PasswordChar="*" Watermark="{loc:Tr 'RCON Password'}"/>
 
                 </Grid>
               </StackPanel>
@@ -1045,15 +1045,15 @@
                 <TextBlock Text="{loc:Tr 'Resource pack URL'}"/>
                 <TextBox Text="{Binding Advanced.ResourcePack, Mode=TwoWay}" Watermark="https://example.org/pack.zip" AutomationProperties.Name="{loc:Tr 'Resource pack URL'}"/>
                 <TextBlock Text="{loc:Tr 'SHA-1 checksum (optional)'}"/>
-                <TextBox Text="{Binding Advanced.ResourcePackSha1, Mode=TwoWay}" Watermark="{loc:Tr '40 hexadecimal characters'}" AutomationProperties.Name="Resource pack SHA-1 checksum"/>
+                <TextBox Text="{Binding Advanced.ResourcePackSha1, Mode=TwoWay}" Watermark="{loc:Tr '40 hexadecimal characters'}" AutomationProperties.Name="{loc:Tr 'Resource pack SHA-1 checksum'}"/>
                 <CheckBox Content="{loc:Tr 'Require players to accept this pack'}" IsChecked="{Binding Advanced.RequireResourcePack, Mode=TwoWay}"/>
               </StackPanel>
             </Border>
 
             <Border Classes="card" Padding="20">
               <StackPanel Spacing="8">
-                <TextBlock Text="Raw server.properties" FontSize="16" FontWeight="SemiBold"/>
-                <TextBlock Text="Direct property snapshot edited alongside structured controls." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Raw server.properties'}" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:Tr 'Direct property snapshot edited alongside structured controls.'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 <TextBox Text="{Binding Advanced.RawPropertiesText, Mode=TwoWay}"
                          AcceptsReturn="True" MinHeight="280"
                          FontFamily="Cascadia Code, JetBrains Mono, Fira Code, Consolas, Menlo, Monospace" FontSize="12"/>
@@ -1070,7 +1070,7 @@
               <Border Classes="card" Padding="20">
                 <StackPanel Spacing="4">
                   <TextBlock Text="{loc:Tr 'Session Summaries'}" FontSize="16" FontWeight="SemiBold"/>
-                  <TextBlock Text="AI-generated summaries of your server play sessions including player activity, warnings, and recommendations."
+                  <TextBlock Text="{loc:Tr 'AI-generated summaries of your server play sessions including player activity, warnings, and recommendations.'}"
                              FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
@@ -1079,7 +1079,7 @@
                 <StackPanel HorizontalAlignment="Center" Spacing="8">
                   <lucide:LucideIcon Kind="Sparkles" Size="32" Foreground="{DynamicResource TextFillColorTertiaryBrush}" HorizontalAlignment="Center"/>
                   <TextBlock Text="{loc:Tr 'No summaries yet'}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                  <TextBlock Text="Generate a session summary from Console or enable Auto-Summarize in App Settings."
+                  <TextBlock Text="{loc:Tr 'Generate a session summary from Console or enable Auto-Summarize in App Settings.'}"
                              FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
@@ -1113,7 +1113,7 @@
 
             <!-- Summary Detail Markdown View -->
             <StackPanel Spacing="12" IsVisible="{Binding Summaries.IsViewingSummary}">
-              <Button Content="Back to Summaries" Command="{Binding Summaries.CloseSummaryCommand}" Classes="secondary" HorizontalAlignment="Left" Padding="12,6"/>
+              <Button Content="{loc:Tr 'Back to Summaries'}" Command="{Binding Summaries.CloseSummaryCommand}" Classes="secondary" HorizontalAlignment="Left" Padding="12,6"/>
               <Border Classes="card" Padding="18">
                 <ContentControl x:Name="SummaryMarkdownHost"/>
               </Border>

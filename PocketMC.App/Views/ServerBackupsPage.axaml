@@ -16,11 +16,11 @@
                 Background="Transparent" BorderThickness="0" Padding="8">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextPrimaryBrush}"/>
-            <TextBlock Text="Back to Dashboard" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium"/>
+            <TextBlock Text="{loc:Tr 'Back to Dashboard'}" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium"/>
           </StackPanel>
         </Button>
         
-        <TextBlock Grid.Column="1" Text="Backups &amp; Restore Manager" 
+        <TextBlock Grid.Column="1" Text="{loc:Tr 'Backups &amp; Restore Manager'}"
                    FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" 
                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
@@ -88,7 +88,7 @@
                   IsEnabled="{Binding SelectedBackup, Converter={x:Static ObjectConverters.IsNotNull}}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <lucide:LucideIcon Kind="ShieldCheck" Size="16" VerticalAlignment="Center"/>
-              <TextBlock Text="Verify Integrity" FontWeight="Medium" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Verify Integrity'}" FontWeight="Medium" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
@@ -106,21 +106,21 @@
           <!-- Local Backups Configuration -->
           <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="12" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="16">
             <StackPanel Spacing="12">
-              <TextBlock Text="Local Storage Settings" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+              <TextBlock Text="{loc:Tr 'Local Storage Settings'}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
               
               <StackPanel Spacing="4">
-                <TextBlock Text="Max Backups to Keep" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Max Backups to Keep'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <NumericUpDown Value="{Binding MaxBackupsToKeep}" Minimum="1" Maximum="100" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
               </StackPanel>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="Custom Backup Folder (Optional)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                <TextBox Text="{Binding CustomBackupDirectory}" Watermark="e.g. /path/to/backups" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
+                <TextBlock Text="{loc:Tr 'Custom Backup Folder (Optional)'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBox Text="{Binding CustomBackupDirectory}" Watermark="{loc:Tr 'e.g. /path/to/backups'}" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
               </StackPanel>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="External Replication Directory" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                <TextBox Text="{Binding ExternalBackupDirectory}" Watermark="e.g. USB or NAS mount path" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
+                <TextBlock Text="{loc:Tr 'External Replication Directory'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBox Text="{Binding ExternalBackupDirectory}" Watermark="{loc:Tr 'e.g. USB or NAS mount path'}" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
               </StackPanel>
             </StackPanel>
           </Border>
@@ -128,13 +128,13 @@
           <!-- Cloud Backups Configuration -->
           <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="12" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="16">
             <StackPanel Spacing="12">
-              <TextBlock Text="Cloud Storage Integration" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+              <TextBlock Text="{loc:Tr 'Cloud Storage Integration'}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
               
               <ToggleSwitch IsChecked="{Binding EnableCloudBackups}" Content="{loc:Tr 'Enable Cloud Backups'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
               
               <StackPanel Spacing="6" IsEnabled="{Binding EnableCloudBackups}">
-                <CheckBox IsChecked="{Binding UploadOnManualBackup}" Content="Upload Manual Backups" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
-                <CheckBox IsChecked="{Binding UploadOnScheduledBackup}" Content="Upload Scheduled Backups" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
+                <CheckBox IsChecked="{Binding UploadOnManualBackup}" Content="{loc:Tr 'Upload Manual Backups'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
+                <CheckBox IsChecked="{Binding UploadOnScheduledBackup}" Content="{loc:Tr 'Upload Scheduled Backups'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
                 
                 <!-- Google Drive Provider -->
                 <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,8,0,0">
@@ -148,7 +148,7 @@
                       </StackPanel>
                     </Grid>
                     <StackPanel Grid.Row="1" Spacing="4" Margin="16,4,0,0" IsVisible="{Binding IsGoogleDriveEnabled}">
-                      <TextBlock Text="Max Cloud Retained Backups" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                      <TextBlock Text="{loc:Tr 'Max Cloud Retained Backups'}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
                       <NumericUpDown Value="{Binding GoogleDriveRetention}" Minimum="1" Maximum="50" Height="24" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </StackPanel>
                   </Grid>
@@ -166,7 +166,7 @@
                       </StackPanel>
                     </Grid>
                     <StackPanel Grid.Row="1" Spacing="4" Margin="16,4,0,0" IsVisible="{Binding IsOneDriveEnabled}">
-                      <TextBlock Text="Max Cloud Retained Backups" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                      <TextBlock Text="{loc:Tr 'Max Cloud Retained Backups'}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
                       <NumericUpDown Value="{Binding OneDriveRetention}" Minimum="1" Maximum="50" Height="24" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </StackPanel>
                   </Grid>
@@ -184,7 +184,7 @@
                       </StackPanel>
                     </Grid>
                     <StackPanel Grid.Row="1" Spacing="4" Margin="16,4,0,0" IsVisible="{Binding IsDropboxEnabled}">
-                      <TextBlock Text="Max Cloud Retained Backups" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                      <TextBlock Text="{loc:Tr 'Max Cloud Retained Backups'}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
                       <NumericUpDown Value="{Binding DropboxRetention}" Minimum="1" Maximum="50" Height="24" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </StackPanel>
                   </Grid>
@@ -195,7 +195,7 @@
           </Border>
 
           <!-- Save settings button -->
-          <Button Command="{Binding SaveSettingsCommand}" Content="Save Configurations" 
+          <Button Command="{Binding SaveSettingsCommand}" Content="{loc:Tr 'Save Configurations'}"
                   Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" CornerRadius="8" 
                   Padding="16,10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
         </StackPanel>

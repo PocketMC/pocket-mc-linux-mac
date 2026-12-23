@@ -53,7 +53,7 @@
             <Button Grid.Column="8" Command="{Binding SearchCommand}" Classes="primary" Padding="14,8">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <lucide:LucideIcon Kind="Search" Size="15" VerticalAlignment="Center"/>
-                <TextBlock Text="Search" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Text="{loc:Tr 'Search'}" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
           </Grid>
@@ -62,7 +62,7 @@
         <!-- Search Results -->
         <Border Grid.Row="1" Classes="card" Padding="14">
           <Grid RowDefinitions="Auto, *">
-            <TextBlock Grid.Row="0" Text="Catalog Results" FontSize="15" FontWeight="SemiBold"
+            <TextBlock Grid.Row="0" Text="{loc:Tr 'Catalog Results'}" FontSize="15" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,10"/>
 
             <ListBox Grid.Row="1" ItemsSource="{Binding SearchResults}" SelectedItem="{Binding SelectedResult}"
@@ -110,7 +110,7 @@
                                 IsVisible="{Binding IsInstalled}">
                           <StackPanel Orientation="Horizontal" Spacing="4">
                             <lucide:LucideIcon Kind="RefreshCw" Size="14" VerticalAlignment="Center"/>
-                            <TextBlock Text="Reinstall" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
+                            <TextBlock Text="{loc:Tr 'Reinstall'}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
                           </StackPanel>
                         </Button>
                       </Panel>
@@ -136,7 +136,7 @@
       <!-- RIGHT SIDE: Installed Addons -->
       <Border Grid.Column="1" Classes="card" Padding="14">
         <Grid RowDefinitions="Auto, *">
-          <TextBlock Grid.Row="0" Text="Installed Addons" FontSize="15" FontWeight="SemiBold"
+          <TextBlock Grid.Row="0" Text="{loc:Tr 'Installed Addons'}" FontSize="15" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,10"/>
 
           <ListBox Grid.Row="1" ItemsSource="{Binding InstalledAddons}" SelectedItem="{Binding SelectedInstalledAddon}"

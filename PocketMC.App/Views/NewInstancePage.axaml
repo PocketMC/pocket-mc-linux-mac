@@ -92,7 +92,7 @@
 
               <StackPanel Spacing="4">
                 <TextBlock Text="{loc:Tr 'Description / MOTD'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                <TextBox Text="{Binding Description, Mode=TwoWay}" Watermark="A Minecraft server powered by PocketMC"/>
+                <TextBox Text="{Binding Description, Mode=TwoWay}" Watermark="{loc:Tr 'A Minecraft server powered by PocketMC'}"/>
               </StackPanel>
 
               <StackPanel Spacing="4">

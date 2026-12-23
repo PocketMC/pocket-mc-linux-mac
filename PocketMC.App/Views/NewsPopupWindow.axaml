@@ -4,7 +4,7 @@
         xmlns:views="using:PocketMC.App.Views"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.NewsPopupWindow"
-        Title="PocketMC Announcement"
+        Title="{loc:Tr 'PocketMC Announcement'}"
         Width="700"
         MinWidth="520"
         MaxWidth="780"
@@ -23,11 +23,11 @@
         <lucide:LucideIcon Kind="Megaphone" Size="18" Foreground="#E67E22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Border>
       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="PocketMC Announcement"
+        <TextBlock Text="{loc:Tr 'PocketMC Announcement'}"
                    FontSize="17"
                    FontWeight="SemiBold"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-        <TextBlock Text="Important update from PocketMC"
+        <TextBlock Text="{loc:Tr 'Important update from PocketMC'}"
                    FontSize="12"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
       </StackPanel>
@@ -50,7 +50,7 @@
       <Button Content="{loc:Tr 'Dismiss'}"
               Click="BtnClose_Click"
               Classes="secondary"/>
-      <Button Content="Got It, Mark as Read"
+      <Button Content="{loc:Tr 'Got It, Mark as Read'}"
               Click="BtnAcknowledge_Click"
               Classes="primary"/>
     </StackPanel>

@@ -37,7 +37,7 @@
                          MaxLength="64"
                          CornerRadius="6"
                          Padding="10,8"
-                         Watermark="e.g. survival-server"/>
+                         Watermark="{loc:Tr 'e.g. survival-server'}"/>
                 <TextBlock x:Name="TxtNameError"
                            Foreground="#EF4444" FontSize="11"
                            IsVisible="False"

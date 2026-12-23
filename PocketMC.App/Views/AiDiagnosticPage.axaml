@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.AiDiagnosticPage"
@@ -15,10 +16,10 @@
                 Background="Transparent" BorderThickness="0" Padding="8">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <lucide:LucideIcon Kind="ArrowLeft" Size="16" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-            <TextBlock Text="Back to Console" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock Text="{loc:Tr 'Back to Console'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
-        <TextBlock Grid.Column="1" Text="AI Crash &amp; Log Diagnostics" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="{loc:Tr 'AI Crash &amp; Log Diagnostics'}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <TextBlock Grid.Column="2" Text="{Binding SelectedInstance.Name, StringFormat='Instance: {0}'}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" FontSize="12" VerticalAlignment="Center"/>
       </Grid>
     </Border>
@@ -29,27 +30,27 @@
       <!-- LEFT PANEL: AI Settings -->
       <Border Grid.Column="0" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="16" Margin="0,0,12,0" VerticalAlignment="Top">
         <StackPanel Spacing="14">
-          <TextBlock Text="AI Settings" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+          <TextBlock Text="{loc:Tr 'AI Settings'}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
           
           <!-- Provider Dropdown -->
           <StackPanel Spacing="4">
-            <TextBlock Text="Select AI Provider" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <TextBlock Text="{loc:Tr 'Select AI Provider'}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             <ComboBox ItemsSource="{Binding Providers}" SelectedItem="{Binding SelectedProvider}" 
                       HorizontalAlignment="Stretch" Height="36"/>
           </StackPanel>
 
           <!-- Model -->
           <StackPanel Spacing="4">
-            <TextBlock Text="Model Selection" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <TextBlock Text="{loc:Tr 'Model Selection'}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             <AutoCompleteBox ItemsSource="{Binding Models}" Text="{Binding CustomModelName, Mode=TwoWay}"
                              FilterMode="Contains" HorizontalAlignment="Stretch" Height="36"/>
           </StackPanel>
 
           <!-- API Key -->
           <StackPanel Spacing="4">
-            <TextBlock Text="API Key (Optional Override)" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <TextBlock Text="{loc:Tr 'API Key (Optional Override)'}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             <TextBox Text="{Binding CustomApiKey}" PasswordChar="●"
-                     Watermark="Enter API key..." Height="36"/>
+                     Watermark="{loc:Tr 'Enter API key...'}" Height="36"/>
           </StackPanel>
           
           <!-- Privacy notice -->
@@ -57,9 +58,9 @@
             <StackPanel Spacing="4">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <lucide:LucideIcon Kind="ShieldCheck" Size="14" Foreground="#27ae60"/>
-                <TextBlock Text="Privacy Guard Active" FontSize="11" FontWeight="SemiBold" Foreground="#2ecc71"/>
+                <TextBlock Text="{loc:Tr 'Privacy Guard Active'}" FontSize="11" FontWeight="SemiBold" Foreground="#2ecc71"/>
               </StackPanel>
-              <TextBlock Text="Before log transmission, all IPv4/IPv6 addresses and local system folders are automatically redacted. Player usernames remain intact." 
+              <TextBlock Text="{loc:Tr 'Before log transmission, all IPv4/IPv6 addresses and local system folders are automatically redacted. Player usernames remain intact.'}"
                          FontSize="10" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
             </StackPanel>
           </Border>
@@ -70,7 +71,7 @@
                   Padding="0,12" HorizontalContentAlignment="Center" CornerRadius="8">
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
               <lucide:LucideIcon Kind="Sparkles" Size="16" Foreground="White"/>
-              <TextBlock Text="Analyze Server Log" Foreground="White" FontWeight="SemiBold"/>
+              <TextBlock Text="{loc:Tr 'Analyze Server Log'}" Foreground="White" FontWeight="SemiBold"/>
             </StackPanel>
           </Button>
         </StackPanel>
@@ -79,7 +80,7 @@
       <!-- RIGHT PANEL: Report View -->
       <Border Grid.Column="1" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="16" VerticalAlignment="Stretch">
         <Grid RowDefinitions="Auto, *">
-          <TextBlock Grid.Row="0" Text="Troubleshooting Diagnosis" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,12"/>
+          <TextBlock Grid.Row="0" Text="{loc:Tr 'Troubleshooting Diagnosis'}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,12"/>
           
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <Panel>
@@ -87,14 +88,14 @@
               <StackPanel Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Center" 
                           IsVisible="{Binding ShowInitialState}">
                 <lucide:LucideIcon Kind="Sparkles" Size="48" Foreground="{DynamicResource TextFillColorTertiaryBrush}" HorizontalAlignment="Center"/>
-                <TextBlock Text="Select a provider and click 'Analyze Server Log' to query diagnostic advice." 
+                <TextBlock Text="{loc:Tr &quot;Select a provider and click 'Analyze Server Log' to query diagnostic advice.&quot;}"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13" TextAlignment="Center"/>
               </StackPanel>
 
               <!-- State 2: Loading -->
               <StackPanel Spacing="16" VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="{Binding IsLoading}">
                 <ProgressBar IsIndeterminate="True" Width="200" Height="4" HorizontalAlignment="Center"/>
-                <TextBlock Text="Consulting AI expert (Scrubbing logs, analyzing stack traces...)" 
+                <TextBlock Text="{loc:Tr 'Consulting AI expert (Scrubbing logs, analyzing stack traces...)'}"
                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" FontSize="13" FontWeight="Medium" TextAlignment="Center"/>
               </StackPanel>
 
@@ -104,7 +105,7 @@
                 <StackPanel Spacing="8">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <lucide:LucideIcon Kind="ShieldAlert" Size="18" Foreground="#e74c3c" VerticalAlignment="Center"/>
-                    <TextBlock Text="Analysis Failed" FontWeight="Bold" Foreground="#e74c3c" VerticalAlignment="Center" FontSize="14"/>
+                    <TextBlock Text="{loc:Tr 'Analysis Failed'}" FontWeight="Bold" Foreground="#e74c3c" VerticalAlignment="Center" FontSize="14"/>
                   </StackPanel>
                   <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
                 </StackPanel>

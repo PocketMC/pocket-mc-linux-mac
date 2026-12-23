@@ -16,10 +16,10 @@
             <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
           </Button>
           <StackPanel VerticalAlignment="Center" Spacing="2">
-            <TextBlock Text="Internet Tunnels"
+            <TextBlock Text="{loc:Tr 'Internet Tunnels'}"
                        FontSize="24" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            <TextBlock Text="Expose server ports to the internet securely via Playit.gg"
+            <TextBlock Text="{loc:Tr 'Expose server ports to the internet securely via Playit.gg'}"
                        FontSize="13"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           </StackPanel>
@@ -66,7 +66,7 @@
                   VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <lucide:LucideIcon Kind="Activity" Size="14"/>
-              <TextBlock Text="View Network Status" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'View Network Status'}" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
         </Grid>
@@ -140,14 +140,14 @@
                   <TextBlock Text="{loc:Tr 'Setup Agent'}" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
-              <Button Command="{Binding OpenConsoleCommand}" Classes="secondary" Padding="10,7" ToolTip.Tip="Agent Console">
+              <Button Command="{Binding OpenConsoleCommand}" Classes="secondary" Padding="10,7" ToolTip.Tip="{loc:Tr 'Agent Console'}">
                 <lucide:LucideIcon Kind="Terminal" Size="15"/>
               </Button>
               <Button Command="{Binding UnlinkAccountCommand}"
                       IsVisible="{Binding IsLinked}"
                       Classes="subtle"
                       Padding="10,7"
-                      ToolTip.Tip="Unlink Playit Account">
+                      ToolTip.Tip="{loc:Tr 'Unlink Playit Account'}">
                 <lucide:LucideIcon Kind="Unlink" Size="15" Foreground="#EF4444"/>
               </Button>
             </StackPanel>
@@ -189,7 +189,7 @@
           <Border Classes="card-secondary" Padding="12" IsEnabled="{Binding !IsCreatingTunnel}">
             <WrapPanel VerticalAlignment="Center">
               <TextBox Text="{Binding NewTunnelName, Mode=TwoWay}"
-                       Watermark="Tunnel name (e.g. my-smp)"
+                       Watermark="{loc:Tr 'Tunnel name (e.g. my-smp)'}"
                        Width="210" Margin="0,4,10,4"/>
               <ComboBox ItemsSource="{Binding TunnelTypes}"
                         SelectedItem="{Binding NewTunnelType, Mode=TwoWay}"
@@ -197,7 +197,7 @@
               <NumericUpDown Value="{Binding NewTunnelPort, Mode=TwoWay}"
                              Minimum="1" Maximum="65535" FormatString="F0"
                              Width="120" Margin="0,4,10,4"/>
-              <Button Content="Quick Create"
+              <Button Content="{loc:Tr 'Quick Create'}"
                       Command="{Binding CreateTunnelCommand}"
                       Classes="secondary"
                       Padding="14,7" Margin="0,4,0,4"/>
@@ -264,7 +264,7 @@
                               Command="{Binding DeleteCommand}"
                               Classes="secondary"
                               Padding="7" Margin="0,0,6,0"
-                              ToolTip.Tip="Delete tunnel">
+                              ToolTip.Tip="{loc:Tr 'Delete tunnel'}">
                         <lucide:LucideIcon Kind="Trash2" Size="14" Foreground="#EF4444"/>
                       </Button>
 
