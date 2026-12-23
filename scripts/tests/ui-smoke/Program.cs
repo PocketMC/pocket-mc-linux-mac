@@ -148,6 +148,7 @@ try
     shell.RequestBackdropRefresh();
     PumpUntil(() => !shell.IsWallpaperActive && !layer.IsVisible && layer.Source == null);
     Check(true, "real window reloads a replaced local wallpaper and detaches it when disabled");
+    if (args.Contains("--dialogs")) UiDialogs.Run(window, settings, themes, screenshotDir);
     if (matrix) UiRoutes.Run(window, dashboard, shell, settings, themes, screenshotDir, host.Services);
     var viewport = window.ClientSize;
     window.Close();
