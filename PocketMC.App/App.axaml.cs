@@ -62,8 +62,11 @@ namespace PocketMC.App
 
                 if (desktop.MainWindow != null)
                 {
+                    bool firstDisplay = true;
                     desktop.MainWindow.Loaded += async (s, e) =>
                     {
+                        if (!firstDisplay) return; // Restoring a hidden window must not hide it again.
+                        firstDisplay = false;
                         SplashWindow.CloseSplash();
                         if (desktop.MainWindow is MainWindow && settingsService.Settings.StartMinimizedToTray)
                         {
@@ -103,7 +106,7 @@ namespace PocketMC.App
                 }
 
                 // RemoteDashboardStartup owns listener/tunnel restoration. Merely
-                // having a paired Playit account does not opt the user into hosting.
+                // having a paired Playit account does not request game-agent autostart.
 
 
             }

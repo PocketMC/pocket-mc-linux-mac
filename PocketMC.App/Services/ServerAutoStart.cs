@@ -10,6 +10,7 @@ public sealed class ServerAutoStart(ISettingsService settings, IInstanceService 
 {
     private readonly CancellationTokenSource _stop = new();
     private Task _work = Task.CompletedTask;
+    public Task StartupComplete => _work;
     public Task StartAsync(CancellationToken cancellationToken)
     {
         if (!settings.Settings.HasCompletedInitialSetup || cancellationToken.IsCancellationRequested) return Task.CompletedTask;

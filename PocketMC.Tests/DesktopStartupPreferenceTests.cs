@@ -28,7 +28,7 @@ public sealed class DesktopStartupPreferenceTests
         var lifecycle = new RecordingRemoteLifecycle();
         using var auto = new ServerAutoStart(settings,instances,lifecycle,NullLogger<ServerAutoStart>.Instance);
         await auto.StartAsync(CancellationToken.None);
-        await Task.Delay(100);
+        await auto.StartupComplete.WaitAsync(TimeSpan.FromSeconds(5));
         await auto.StopAsync(CancellationToken.None);
         Assert.Equal(new[] { "start:automatic" }, lifecycle.Calls);
     }
