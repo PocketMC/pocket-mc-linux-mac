@@ -28,6 +28,7 @@ internal static class UiRoutes
         var fixtureWorld = Path.Combine(card.Instance.Path, "Garden");
         Directory.CreateDirectory(fixtureWorld);
         File.WriteAllBytes(Path.Combine(fixtureWorld, "level.dat"), new byte[] {1});
+        settings.Settings.Language = "en"; settings.Save();
         LocalizationService.Instance.SetLanguage("en");
         foreach (var appearance in new[] { ThemeMode.Light, ThemeMode.Dark })
         foreach (var scale in new[] { 100, 150, 200 })
