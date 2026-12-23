@@ -11,6 +11,18 @@ namespace PocketMC.Tests;
 public class RuntimeManagementParityTests
 {
     [Fact]
+    public void ProvidersNeverSubstituteIncompatibleArchitecture()
+    {
+        Assert.Equal("x64", JavaService.AdoptiumArchitecture(Architecture.X64));
+        Assert.Equal("aarch64", JavaService.AdoptiumArchitecture(Architecture.Arm64));
+        Assert.Throws<PlatformNotSupportedException>(() => JavaService.AdoptiumArchitecture(Architecture.X86));
+        Assert.Throws<PlatformNotSupportedException>(() => PHPService.ResolveDownloadSpec("8.2", false, Architecture.Arm));
+        Assert.Equal(new[] { "pumpkin-X64-macOS" }, PumpkinProvider.GetAssetNameCandidates(OSPlatform.OSX, Architecture.X64));
+        Assert.Equal(new[] { "pumpkin-ARM64-macOS" }, PumpkinProvider.GetAssetNameCandidates(OSPlatform.OSX, Architecture.Arm64));
+        Assert.Equal(new[] { "pumpkin-X64-Linux" }, PumpkinProvider.GetAssetNameCandidates(OSPlatform.Linux, Architecture.X64));
+    }
+
+    [Fact]
     public async Task PHPService_ResolveDownloadSpecAndManageDirectory_SupportsPm4AndPm5Versions()
     {
         var pm4Linux = PHPService.ResolveDownloadSpec("8.0", isMacOs: false, Architecture.X64);

@@ -146,6 +146,12 @@ namespace PocketMC.Infrastructure.Services
             return false;
         }
 
+        public static string AdoptiumArchitecture(Architecture architecture) => architecture switch
+        {
+            Architecture.X64 => "x64", Architecture.Arm64 => "aarch64",
+            _ => throw new PlatformNotSupportedException($"Automatic JDK provisioning is not available for {architecture}.")
+        };
+
         public async Task ProvisionJavaRuntimeAsync(string version, IProgress<double>? progress = null)
         {
             if (await IsJavaRuntimeInstalledAsync(version))
@@ -155,7 +161,7 @@ namespace PocketMC.Infrastructure.Services
             }
 
             string os = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "mac" : "linux";
-            string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "aarch64" : "x64";
+            string arch = AdoptiumArchitecture(RuntimeInformation.OSArchitecture);
 
             string downloadUrl = $"https://api.adoptium.net/v3/binary/latest/{version}/ga/{os}/{arch}/jdk/hotspot/normal/eclipse";
             var downloadsDir = _settingsService.GetDownloadsDirectory();

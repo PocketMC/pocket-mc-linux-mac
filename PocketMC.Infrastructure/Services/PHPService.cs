@@ -107,9 +107,12 @@ namespace PocketMC.Infrastructure.Services
         public static PhpDownloadSpec ResolveDownloadSpec(string version, bool isMacOs, Architecture arch)
         {
             string os = isMacOs ? "MacOS" : "Linux";
-            string archName = isMacOs && arch == Architecture.Arm64
-                ? "arm64"
-                : (!isMacOs && arch == Architecture.Arm64 ? "aarch64" : "x86_64");
+            string archName = arch switch
+            {
+                Architecture.X64 => "x86_64",
+                Architecture.Arm64 => isMacOs ? "arm64" : "aarch64",
+                _ => throw new PlatformNotSupportedException($"Automatic PocketMine PHP provisioning is not available for {arch}.")
+            };
 
             bool isLegacyPm4 = string.Equals(version, "8.0", StringComparison.OrdinalIgnoreCase) ||
                                string.Equals(version, "8.1", StringComparison.OrdinalIgnoreCase);
