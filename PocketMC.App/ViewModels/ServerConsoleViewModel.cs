@@ -314,6 +314,7 @@ namespace PocketMC.App.ViewModels
             ReloadLogs();
             UpdateCrashedState();
             InitializeAiSummaryState();
+            _completionPlayers = Array.Empty<string>(); DismissSuggestions();
             _ = RefreshPlayerStatusAsync();
         }
 
@@ -440,6 +441,37 @@ namespace PocketMC.App.ViewModels
             if (string.IsNullOrWhiteSpace(cmd)) return;
             CommandInput = cmd;
             _ = SendCommandAsync();
+        }
+
+        private IReadOnlyList<string> _completionPlayers = Array.Empty<string>();
+        private CommandAutocompleteResult _completion = CommandAutocompleteResult.Empty;
+        public IReadOnlyList<CommandSuggestionItem> Suggestions => _completion.Suggestions;
+        public string? CompletionUsage => _completion.UsageSyntax;
+        public bool ShowSuggestions => _completion.ShouldShowPopup;
+        [ObservableProperty] private int _suggestionIndex = -1;
+        partial void OnCommandInputChanged(string value) => RefreshSuggestions();
+        private void SetSuggestions(CommandAutocompleteResult completion)
+        {
+            _completion = completion;
+            OnPropertyChanged(nameof(Suggestions)); OnPropertyChanged(nameof(CompletionUsage));
+            OnPropertyChanged(nameof(ShowSuggestions));
+            SuggestionIndex = Suggestions.Count == 0 ? -1 : 0;
+        }
+        public void DismissSuggestions() => SetSuggestions(CommandAutocompleteResult.Empty);
+        public void RefreshSuggestions(bool includeAll = false) => SetSuggestions(SelectedInstance == null || !IsServerOnline
+            ? CommandAutocompleteResult.Empty : CommandAutocompleteService.GetSuggestions(CommandInput, SelectedInstance.EngineType.ToString(), _completionPlayers, includeAll));
+        public bool MoveSuggestion(int step)
+        {
+            if (!ShowSuggestions || Suggestions.Count == 0) return false;
+            SuggestionIndex = (SuggestionIndex + step + Suggestions.Count) % Suggestions.Count;
+            return true;
+        }
+        public int? AcceptSuggestion(CommandSuggestionItem? item = null)
+        {
+            if (item == null && SuggestionIndex >= 0 && SuggestionIndex < Suggestions.Count) item = Suggestions[SuggestionIndex];
+            if (item == null) return null;
+            var (text, caret) = CommandAutocompleteService.ApplySuggestion(CommandInput, _completion, item);
+            CommandInput = text; DismissSuggestions(); return caret;
         }
 
         public string CycleHistory(bool up)
@@ -898,21 +930,19 @@ namespace PocketMC.App.ViewModels
                 return;
             }
 
-            int count = _onlinePlayerCount;
+            var instance = SelectedInstance;
+            IReadOnlyList<string>? players = null;
             if (_playerService != null)
             {
-                try
-                {
-                    var online = await _playerService.GetOnlinePlayersAsync(SelectedInstance);
-                    count = online.Count;
-                    _onlinePlayerCount = count;
-                }
-                catch
-                {
-                }
+                try { players = await _playerService.GetOnlinePlayersAsync(instance); } catch { }
             }
-
-            PostToUi(() => PlayerStatusText = $"{count} / {SelectedInstance.MaxPlayers}");
+            PostToUi(() =>
+            {
+                if (SelectedInstance?.Id != instance.Id) return;
+                if (players != null) { _completionPlayers = players; _onlinePlayerCount = players.Count; }
+                PlayerStatusText = $"{_onlinePlayerCount} / {instance.MaxPlayers}";
+                if (ShowSuggestions) RefreshSuggestions();
+            });
         }
 
         private static void PostToUi(Action action)

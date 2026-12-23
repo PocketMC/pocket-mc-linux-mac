@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:PocketMC.App.Localization"
+             xmlns:cmd="using:PocketMC.Infrastructure.Services"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.ServerConsolePage"
@@ -263,8 +264,23 @@
     </Grid>
 
     <!-- Row 3: COMMAND INPUT BAR -->
-    <Grid Grid.Row="3" ColumnDefinitions="*, Auto" Margin="0,12,0,0">
-      <TextBox Grid.Column="0" Name="CommandTextBox"
+    <Grid Grid.Row="3" RowDefinitions="Auto,Auto" ColumnDefinitions="*, Auto" Margin="0,12,0,0">
+      <StackPanel Grid.ColumnSpan="2" IsVisible="{Binding ShowSuggestions}" Margin="0,0,0,6">
+        <TextBlock Text="{Binding CompletionUsage}" FontSize="12" FontWeight="SemiBold" Margin="6,0,0,4"/>
+        <ListBox ItemsSource="{Binding Suggestions}" SelectedIndex="{Binding SuggestionIndex, Mode=TwoWay}" MaxHeight="120">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="cmd:CommandSuggestionItem">
+              <Button Padding="2" Click="OnSuggestionClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding DisplayText}" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Description}" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </StackPanel>
+      <TextBox Grid.Row="1" Grid.Column="0" Name="CommandTextBox"
                Text="{Binding CommandInput, Mode=TwoWay}"
                Watermark="{loc:Tr 'Type a server command (e.g., list, say Hello)...'}"
                Padding="14,10" FontSize="13" CornerRadius="6"
@@ -272,7 +288,7 @@
                IsEnabled="{Binding IsServerOnline}"
                KeyDown="OnCommandBoxKeyDown"/>
 
-      <Button Grid.Column="1" Command="{Binding SendCommandCommand}" Classes="primary"
+      <Button Grid.Row="1" Grid.Column="1" Command="{Binding SendCommandCommand}" Classes="primary"
               Margin="10,0,0,0" Padding="20,10" IsEnabled="{Binding IsServerOnline}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="Send" Size="14" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" VerticalAlignment="Center"/>
