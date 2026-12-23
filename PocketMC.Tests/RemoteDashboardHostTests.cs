@@ -240,6 +240,26 @@ public class RemoteDashboardHostTests
             Assert.Equal(HttpStatusCode.OK, putFileRes.StatusCode);
             Assert.Equal("eula=false\n", File.ReadAllText(Path.Combine(inst.Path, "eula.txt")));
 
+            var upload = Guid.NewGuid().ToString("N");
+            async Task<HttpResponseMessage> Chunk(int index, int total, string body)
+            {
+                using var form = new MultipartFormDataContent();
+                form.Add(new StringContent(""), "path");
+                form.Add(new StringContent("sample.txt"), "fileName");
+                form.Add(new StringContent(upload), "uploadId");
+                form.Add(new StringContent(index.ToString()), "chunkIndex");
+                form.Add(new StringContent(total.ToString()), "totalChunks");
+                form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(body)), "chunk", "sample.txt");
+                return await httpClient.PostAsync($"/api/instances/{inst.Id}/files/upload/chunk", form);
+            }
+            var destination = Path.Combine(instDir, "sample.txt");
+            await File.WriteAllTextAsync(destination, "original");
+            using (var started = await Chunk(0, 2, "hello ")) Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+            Assert.Equal("original", await File.ReadAllTextAsync(destination));
+            using (var wrongSequence = await Chunk(1, 3, "ignored")) Assert.Equal(HttpStatusCode.Conflict, wrongSequence.StatusCode);
+            using (var completed = await Chunk(1, 2, "world")) Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+            Assert.Equal("hello world", await File.ReadAllTextAsync(destination));
+
             // Stop host
             await host.StopAsync(CancellationToken.None);
             Assert.False(host.IsRunning);

@@ -48,6 +48,7 @@ public sealed class RemoteDashboardHost : IHostedService
     private readonly ConcurrentDictionary<Guid, bool> _activeBackups = new();
     private const string SessionCookie = "PocketMCRemoteAuth";
     private readonly RemoteDashboardSessions _sessions = new();
+    private readonly RemoteChunkUploads _uploads = new();
     private bool _publicBound;
     private readonly SemaphoreSlim _startGate = new(1, 1);
 
@@ -778,6 +779,36 @@ public sealed class RemoteDashboardHost : IHostedService
         });
 
         // ---------------------------------------------------------
+        api.MapPost("/instances/{instanceId}/files/upload/chunk", async (HttpContext context, string instanceId) =>
+        {
+            bool Authorized() => SignedInAccess(context)?.Owner == true && _settingsService.Settings.RemoteControl.AllowRemoteFileManager;
+            if (!Authorized()) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound();
+            if (!context.Request.HasFormContentType) return Results.BadRequest();
+            var limit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+            const int maxRequest = RemoteChunkUploads.MaxChunk + 64 * 1024;
+            if (context.Request.ContentLength > maxRequest) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = maxRequest;
+            var form = await context.Request.ReadFormAsync(context.RequestAborted);
+            var name = form["fileName"].ToString();
+            var directory = form["path"].ToString();
+            if (string.IsNullOrWhiteSpace(name) || name.Contains('/') || name.Contains('\\') ||
+                !Guid.TryParseExact(form["uploadId"], "N", out var uploadId) ||
+                !int.TryParse(form["chunkIndex"], out var index) || !int.TryParse(form["totalChunks"], out var count) ||
+                form.Files.Count != 1 || form.Files.GetFile("chunk") is not { } chunk)
+                return Results.BadRequest(new { error = "Invalid chunk metadata." });
+            string relative = Path.Combine(directory, name);
+            if (!CanAccessRemoteFile(context, relative)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            using var operation = await _operations.AcquireAsync(instance.Path, cancellationToken: context.RequestAborted);
+            var result = await _uploads.AcceptAsync(instance.Id, instance.Path, relative, context.Request.Cookies[SessionCookie]!,
+                uploadId, index, count, chunk, Authorized, context.RequestAborted);
+            if (index + 1 == count && result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK })
+                _auditLogService.Log(context.Connection.RemoteIpAddress?.ToString(), "file.upload", instance.Id, relative);
+            return result;
+        });
+
+        // ---------------------------------------------------------
         // Backups
         // ---------------------------------------------------------
         api.MapGet("/instances/{instanceId}/backups", async (HttpContext context, string instanceId) =>
@@ -947,6 +978,7 @@ public sealed class RemoteDashboardHost : IHostedService
             await _app.DisposeAsync();
             _app = null;
         }
+        await _uploads.ClearAsync();
     }
 
     private async Task<ServerInstance?> ResolveInstanceAsync(string instanceIdOrSlug)
