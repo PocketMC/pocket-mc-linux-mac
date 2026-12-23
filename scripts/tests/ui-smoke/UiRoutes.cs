@@ -36,7 +36,7 @@ internal static class UiRoutes
             theme.ApplyTheme(appearance);
             settings.Settings.UiScaling = scale; shell.RefreshUiScaling();
             CheckRoute<DashboardView>("dashboard", () => shell.NavigateDashboardCommand.Execute(null),
-                view => view.GetVisualDescendants().OfType<Button>().Single(x => x.Command == dash.NewInstanceCommand));
+                view => view.GetVisualDescendants().OfType<Button>().First(x => x.IsEffectivelyVisible && x.Command == dash.NewInstanceCommand));
             CheckRoute<NewInstancePage>("create-server", () => dash.NewInstanceCommand.Execute(null),
                 view => view.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark == "my-survival-server"));
             CheckRoute<ServerConsolePage>("console", () => dash.OpenConsoleCommand.Execute(card),
