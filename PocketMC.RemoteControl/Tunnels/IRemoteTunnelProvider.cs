@@ -8,6 +8,11 @@ public interface IRemoteTunnelProvider
     string DisplayName { get; }
     
     Task<bool> StartAsync();
+    Task<bool> StartAsync(System.Threading.CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return StartAsync();
+    }
     Task StopAsync();
     Task<string> GetStatusAsync();
 }

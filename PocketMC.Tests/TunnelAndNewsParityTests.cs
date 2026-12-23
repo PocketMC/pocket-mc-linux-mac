@@ -93,6 +93,20 @@ public class TunnelAndNewsParityTests
     }
 
     [Fact]
+    public void RestorePublicDashboardRequiresFreshExplicitOptInAndCurrentCredentials()
+    {
+        var remote = new RemoteControlSettings { Enabled = true, AccessMode = RemoteAccessMode.CloudflaredQuickTunnel, PasswordHash = "fixture" };
+        Assert.False(PocketMC.RemoteControl.Hosting.RemoteDashboardStartup.ShouldRestorePublicLink(remote));
+        remote.RestoreCloudflareDashboardOnLaunch = true;
+        Assert.True(PocketMC.RemoteControl.Hosting.RemoteDashboardStartup.ShouldRestorePublicLink(remote));
+        remote.RequireAuthentication = false;
+        Assert.False(PocketMC.RemoteControl.Hosting.RemoteDashboardStartup.ShouldRestorePublicLink(remote));
+        remote.RequireAuthentication = true;
+        remote.AccessMode = RemoteAccessMode.LanOnly;
+        Assert.False(PocketMC.RemoteControl.Hosting.RemoteDashboardStartup.ShouldRestorePublicLink(remote));
+    }
+
+    [Fact]
     public void PlayitAssets_ArePinnedDaemonBuildsForAllSupportedPlatforms()
     {
         var mac = PlayitHttpsTunnelProvider.ResolveDownloadSpec(OSPlatform.OSX, Architecture.Arm64)!;

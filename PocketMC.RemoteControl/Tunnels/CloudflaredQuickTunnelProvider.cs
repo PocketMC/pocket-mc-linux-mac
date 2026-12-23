@@ -35,9 +35,11 @@ public class CloudflaredQuickTunnelProvider : IRemoteTunnelProvider
         _httpClient = new HttpClient();
     }
 
-    public async Task<bool> StartAsync()
+    public Task<bool> StartAsync() => StartAsync(CancellationToken.None);
+
+    public async Task<bool> StartAsync(CancellationToken cancellationToken)
     {
-        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var remote = _settingsService.Settings.RemoteControl;
@@ -46,7 +48,7 @@ public class CloudflaredQuickTunnelProvider : IRemoteTunnelProvider
                 return false;
             if (IsRunning) return true;
             _publicUrl = "";
-            var binPath = await DownloadBinaryAsync().ConfigureAwait(false);
+            var binPath = await DownloadBinaryAsync(cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrEmpty(binPath)) return false;
             var port = _settingsService.Settings.RemoteControl.Port;
             var startInfo = new ProcessStartInfo(binPath)
@@ -69,9 +71,11 @@ public class CloudflaredQuickTunnelProvider : IRemoteTunnelProvider
             try
             {
                 _processManager.StartProcess(startInfo);
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                deadline.CancelAfter(TimeSpan.FromSeconds(15));
                 var exit = _processManager.WaitForExitAsync(deadline.Token);
                 await Task.WhenAny(ready.Task, exit).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!ready.Task.IsCompletedSuccessfully || !_processManager.IsRunning)
                 {
                     RecordStatus("Agent exited or timed out before providing a dashboard address.");
@@ -148,7 +152,7 @@ public class CloudflaredQuickTunnelProvider : IRemoteTunnelProvider
         return new CloudflaredDownloadSpec(string.Empty, IsTarGz: false);
     }
 
-    private async Task<string> DownloadBinaryAsync()
+    private async Task<string> DownloadBinaryAsync(CancellationToken cancellationToken)
     {
         var binDir = Path.Combine(_settingsService.GetSettingsDirectory(), "bin");
         Directory.CreateDirectory(binDir);
@@ -166,7 +170,7 @@ public class CloudflaredQuickTunnelProvider : IRemoteTunnelProvider
         string binPath = Path.Combine(binDir, "cloudflared");
         if (!File.Exists(binPath))
         {
-            var response = await _httpClient.GetAsync(spec.Url);
+            using var response = await _httpClient.GetAsync(spec.Url, cancellationToken);
             if (!response.IsSuccessStatusCode) return string.Empty;
 
             if (spec.IsTarGz)
@@ -175,7 +179,7 @@ public class CloudflaredQuickTunnelProvider : IRemoteTunnelProvider
                 string extractDir = Path.Combine(binDir, $"cf-extract-{Guid.NewGuid():N}");
                 try
                 {
-                    byte[] bytes = await response.Content.ReadAsByteArrayAsync();
+                    byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
                     await File.WriteAllBytesAsync(tempArchive, bytes);
                     SafeZipExtractor.ExtractTarGz(tempArchive, extractDir);
 
@@ -196,7 +200,7 @@ public class CloudflaredQuickTunnelProvider : IRemoteTunnelProvider
             }
             else
             {
-                byte[] bytes = await response.Content.ReadAsByteArrayAsync();
+                byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
                 await File.WriteAllBytesAsync(binPath, bytes);
             }
 

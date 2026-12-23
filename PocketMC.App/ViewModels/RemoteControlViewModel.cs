@@ -78,7 +78,13 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
     private int _port;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCloudflareMode))]
     private RemoteAccessMode _accessMode;
+
+    public bool IsCloudflareMode => AccessMode == RemoteAccessMode.CloudflaredQuickTunnel;
+
+    [ObservableProperty]
+    private bool _restoreCloudflareDashboardOnLaunch;
 
     [ObservableProperty]
     private bool _requireAuthentication;
@@ -180,6 +186,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         _requireAuthentication = remote.RequireAuthentication;
         _username = remote.Username;
         _accessMode = remote.AccessMode;
+        _restoreCloudflareDashboardOnLaunch = remote.RestoreCloudflareDashboardOnLaunch;
 
         _isDiscordLinked = !string.IsNullOrEmpty(_settingsService.Settings.DiscordUserId);
         _enableDiscordNotifications = _settingsService.Settings.EnableDiscordNotifications;
@@ -245,6 +252,12 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
             SaveAndRestart();
             break;
         }
+    }
+
+    partial void OnRestoreCloudflareDashboardOnLaunchChanged(bool value)
+    {
+        _settingsService.Settings.RemoteControl.RestoreCloudflareDashboardOnLaunch = value;
+        _settingsService.Save();
     }
 
     partial void OnPortChanged(int value)

@@ -74,7 +74,7 @@ public class RemoteTunnelManager
             return RemoteTunnelStartResult.Failed($"Remote tunnel provider '{providerId}' is not available.");
         }
 
-        bool started = await provider.StartAsync();
+        bool started = await provider.StartAsync(cancellationToken);
         if (!started)
         {
             return RemoteTunnelStartResult.Failed($"Tunnel provider '{provider.DisplayName}' failed to start.");

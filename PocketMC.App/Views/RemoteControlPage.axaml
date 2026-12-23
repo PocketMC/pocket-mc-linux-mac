@@ -49,7 +49,7 @@
                             <Grid ColumnDefinitions="*, Auto">
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{loc:Tr 'Enable Remote Control'}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="{loc:Tr 'Starts a local web dashboard secured by paired device tokens.'}"
+                                    <TextBlock Text="{loc:Tr 'Manage your servers in a browser. Start with local network access.'}"
                                                TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,24,0"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding IsEnabled}"/>
@@ -76,8 +76,10 @@
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock Text="{loc:Tr 'Cloudflare Quick Tunnel creates a temporary public URL. Anyone with the URL can reach the login/pairing page. Keep pairing disabled unless you are actively pairing a device.'}"
+                            <TextBlock Text="{loc:Tr 'Cloudflare creates a temporary public address. Public access requires an owner password.'}"
                                        TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0"/>
+                            <CheckBox IsVisible="{Binding IsCloudflareMode}" IsChecked="{Binding RestoreCloudflareDashboardOnLaunch}"
+                                      Content="Reconnect this public Cloudflare link when PocketMC starts"/>
                             <TextBlock Text="{loc:Tr 'PlayIt HTTPS tunnels require PlayIt Premium. Stop Remote Link disables the dedicated PocketMC Remote Control tunnel.'}"
                                        TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0"/>
 

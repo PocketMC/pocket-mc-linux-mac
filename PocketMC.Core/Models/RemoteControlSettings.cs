@@ -5,6 +5,8 @@ namespace PocketMC.Core.Models;
 public class RemoteControlSettings
 {
     public bool Enabled { get; set; } = false;
+    // Absent from legacy profiles, so upgrading never silently exposes a public dashboard.
+    public bool RestoreCloudflareDashboardOnLaunch { get; set; }
     public int Port { get; set; } = 49152;
     public RemoteAccessMode AccessMode { get; set; } = RemoteAccessMode.LanOnly;
     public bool AllowRemoteConsoleCommands { get; set; } = false;
