@@ -1,6 +1,22 @@
 # PocketMC UI/UX Visual & Behavioral Verification Report
 
-This document records the visual alignment, design system tokens, and interactive behavior verifications performed to ensure PocketMC Linux & macOS precisely matches the PocketMC Windows reference implementation.
+This is a design inventory and a reproducible smoke-test guide, not a native macOS/Linux visual sign-off. A matching page name or passing view-model test does not prove that a person can use a control. The original Windows reference for this review is `PocketMC/pocket-mc-windows@34a6c38`.
+
+## Reproduce the desktop UI smoke
+
+From the repository root with the .NET 8 SDK:
+
+```sh
+dotnet run --project scripts/tests/ui-smoke/UiSmoke.csproj -- /tmp/pocketmc-frames
+```
+
+This opens the production Avalonia MainWindow with real DI, local instance storage and a disposable settings directory; it drives the dashboard and Settings under the off-screen Skia renderer. It does **not** start Minecraft or sign in to providers. Check its exit status, not just whether PNGs exist. Omit the final path to run without writing images.
+
+- `dashboard-en.png` and `dashboard-show-all.png`: the same demo profile with its archived server hidden, then shown by clicking **Show All**.
+- `settings-zh-CN.png` and `dashboard-zh-CN.png`: the same shell after changing the saved language without restarting.
+- Clipboard ownership, OS-native file/folder pickers, screen-reader labels and focus order, actual Linux/X11/Wayland compositors and macOS Retina/window controls still need native-host verification. Off-screen PNGs are not evidence for those.
+- Compare actual device captures with `docs/assets/screenshots/screenshot-dashboard.png` in the pinned Windows repository. Follow the same route with one running/stopped server, default and reduced sizes, a second display where available, and a keyboard-only pass.
+
 
 ---
 
@@ -21,9 +37,9 @@ This document records the visual alignment, design system tokens, and interactiv
 
 ## 2. Shell & Window Chrome Verification
 
-- **Window Sizing & Backdrop:** `MinWidth="1024"`, `MinHeight="680"`, `Width="1100"`, `Height="740"`. Skia-based blurred wallpaper layer and tint overlays replicate Windows backdrop aesthetics.
+- **Window Sizing & Backdrop:** `MinWidth="1024"`, `MinHeight="680"`, `Width="1160"`, `Height="760"`. Desktop working-area limits take precedence on smaller displays; wallpaper/tint layers approximate the Windows backdrop.
 - **Top Update Banner:** Positioned at the top above the navigation rail. Displays indeterminate spinner, progress bar, status message, "Restart to update" primary button, and dismiss action.
-- **Navigation Rail:** Sized to `240px` width.
+- **Navigation Rail:** 224 logical units expanded, 56 collapsed.
   * Main Menu: Dashboard (Ctrl+1), Tunnel (Ctrl+2), Remote Control (Ctrl+3), News (Ctrl+7 with unread badge `#C42B1C`).
   * Footer Menu: Settings (Ctrl+5), Runtimes (Ctrl+4), About (Ctrl+6).
 - **TitleBar Context:** Server name pill with live status dot and bullet separator (`Text="  •  "`) displayed on detail view navigation.
@@ -38,9 +54,9 @@ This document records the visual alignment, design system tokens, and interactiv
 - **Empty State:** Centered card with `CornerRadius="16"`, circular package badge, "No instances found" header, subtitle, and "Create Instance" button.
 - **Instance Cards:**
   * Header: Server Name, Pin icon, Minecraft version badge, Engine type badge, Cross-play badge, Simple Voice Chat badge, Description, and live Status indicator.
-  * Context Menu: Pin/Unpin, Copy Crash Report, Open Folder, Export Instance, Delete Instance.
+  * Context Menu: Pin/Unpin, Hide/Show, Open Console, Manage Players, Export Instance, Copy Crash Report, Open Folder, Delete Instance.
   * Metadata Grid: 3-column `UniformGrid` displaying `Last Played` (or `Uptime`), `Created`, and `Platform`.
-  * Metrics Grid: 3-column `UniformGrid` displaying `CPU`, `RAM`, and `PLAYERS` button (navigates to player management).
+  * Metrics Grid: 3-column `UniformGrid` displaying `CPU`, `RAM`, and `PLAYERS` count (player management is a separate action).
   * Connections Block: Dynamic display of Primary Tunnel IP, LAN IP, and Bedrock Numeric / Hostname tunnels with one-click copy buttons.
   * Action Buttons (Stopped): 2x2 grid containing `Start` (Primary), `Logs` (Secondary), `Files` (Secondary), `Settings` (Secondary).
   * Action Buttons (Running): 2x2 grid containing `Stop` / `Abort` (Danger), `Restart` (Secondary), `Console` (Primary), `Settings` (Secondary).
@@ -52,7 +68,7 @@ This document records the visual alignment, design system tokens, and interactiv
 - **Top Header:** Back button, "Create a New Instance" title, "Import Modpack" (with BETA badge), and "Import Instance" button.
 - **Left Column (Identity & Software):**
   * Server Name and Description input fields.
-  * Server Type ComboBox supporting Vanilla, Paper, Fabric, Forge, NeoForge, Bedrock (BDS), Pocketmine (PHP), and Pumpkin.
+  * Server Type ComboBox supporting Vanilla, Paper, Fabric, Forge, NeoForge, official Bedrock (Linux x64 only), PocketMine (PHP), and Pumpkin.
   * Minecraft Version ComboBox with asynchronous provider lookup and "Show Snapshots" toggle.
   * Cross-play CheckBox ("Enable Cross-play (Geyser + Floodgate)").
 - **Right Column (World & Gameplay Settings):**
@@ -74,7 +90,7 @@ This document records the visual alignment, design system tokens, and interactiv
 
 ---
 
-## 6. Test Suite & Verification Results
+## 6. Historical baseline (not the current platform gate)
 
 ```
 Test run for D:\Projects\PocketMC\pocket-mc-linux-mac\PocketMC.Tests\bin\Release\net8.0\PocketMC.Tests.dll (.NETCoreApp,Version=v8.0)
@@ -83,7 +99,4 @@ A total of 1 test files matched the specified pattern.
 Passed!  - Failed:     0, Passed:   212, Skipped:     0, Total:   212, Duration: 34 s - PocketMC.Tests.dll (net8.0)
 ```
 
-- Total Tests: 212
-- Passing: 212
-- Failing: 0
-- Skipped: 0
+This archived result was produced on a Windows host. It does not verify native Linux/macOS packaging or the current branch. Run the current unit and desktop smoke suites on the commit being tested.
