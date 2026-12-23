@@ -38,6 +38,13 @@ public static class JavaDataPackLibrary
         return packs.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ThenByDescending(p => p.Enabled).ToArray();
     }
 
+    public static (DataPackLocalMetadata Meta, DataPackInnerIdentity Identity, DataPackCompatibilityResult Compatibility) Describe(ServerInstance server,JavaDataPack pack)
+    {
+        string path=Target(World(server),pack.Enabled?Active:Disabled,pack.Name);
+        var meta=DataPackMetadataReader.Read(path,pack.IsDirectory);
+        return(meta,DataPackMetadataReader.ReadInnerIdentity(path,pack.IsDirectory),DataPackMetadataReader.CheckCompatibility(meta,server.EngineVersion));
+    }
+
     public static async Task ImportAsync(ServerInstance instance, string source, CancellationToken ct = default)
     {
         using var gate = await new InstanceOperationCoordinator().AcquireAsync(instance.Path, requiresStopped: true, ct);

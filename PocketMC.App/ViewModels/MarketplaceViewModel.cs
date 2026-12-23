@@ -963,7 +963,7 @@ public partial class MarketplaceViewModel : ObservableObject
                 if (_dialogService != null)
                 {
                     var response = await _dialogService.ShowDialogAsync("Install data pack?",
-                        $"Install {itemVM.Hit.Title} and its required Java data packs into {targetInstance.Name}? Additional companion types will be listed for your approval.",
+                        $"Install {itemVM.Hit.Title} and its required Java data packs into {targetInstance.Name}? Required disabled packs will be enabled. Extra companion types will be listed for your approval.",
                         DialogType.Question, showCancel: true);
                     if (response != DialogResult.Yes && response != DialogResult.Ok) { StatusText = "Installation cancelled."; return; }
                 }

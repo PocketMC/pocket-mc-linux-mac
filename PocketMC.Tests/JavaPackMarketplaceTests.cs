@@ -149,6 +149,22 @@ public sealed class JavaPackMarketplaceTests : IDisposable
     }
 
     [Fact]
+    public async Task RepairReenablesRequiredPackButPreservesDisabledRoot()
+    {
+        var fx=new ModrinthFixture();using var http=new HttpClient(fx);var market=new JavaDataPackMarketplace(http);
+        var server=new ServerInstance{Path=serverRoot,EngineType=EngineType.Paper,EngineVersion="1.21.4"};
+        var api=new ModrinthService(http);await market.InstallAsync(server,api,"root");
+        var dep=JavaDataPackLibrary.List(server).Single(x=>x.Name=="dependency.zip");
+        await JavaDataPackLibrary.SetEnabledAsync(server,dep,false);
+        await market.InstallAsync(server,api,"root"); Assert.True(JavaDataPackLibrary.List(server).Single(x=>x.Name=="dependency.zip").Enabled);
+        var primary=JavaDataPackLibrary.List(server).Single(x=>x.Name=="root.zip");
+        await JavaDataPackLibrary.SetEnabledAsync(server,primary,false);
+        await JavaDataPackLibrary.SetEnabledAsync(server,dep,false);
+        await market.InstallAsync(server,api,"root");
+        Assert.All(JavaDataPackLibrary.List(server),x=>Assert.False(x.Enabled));
+    }
+
+    [Fact]
     public async Task WindowsInstanceManifestCanIdentifyUpdateAndRemovePacksWithoutTouchingUnrelatedEntries()
     {
         var transport = new ModrinthFixture();using var http=new HttpClient(transport);

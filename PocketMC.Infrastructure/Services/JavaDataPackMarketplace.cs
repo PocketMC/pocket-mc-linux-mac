@@ -12,7 +12,7 @@ public sealed record ManagedDataPack(string Provider, string Project, string Ver
 public sealed class JavaDataPackMarketplace(HttpClient http)
 {
     public async Task<int> InstallAsync(ServerInstance instance, IAddonProvider provider, string projectId, CancellationToken ct = default,
-        string? approvedVersion = null, Func<IReadOnlyList<PackCompanion>,Task<bool>>? approveCompanions = null)
+        string? approvedVersion = null, Func<IReadOnlyList<PackCompanion>,Task<bool>>? approveCompanions = null,string? pinnedRootVersion = null)
     {
         string world = JavaDataPackLibrary.World(instance);
         var graph = new Dictionary<string, MarketplaceVersion>(StringComparer.OrdinalIgnoreCase);
@@ -76,7 +76,7 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
             visiting.Remove(project);
         }
 
-        await Visit(projectId, null, 0);
+        await Visit(projectId, pinnedRootVersion, 0);
         if (approvedVersion != null && graph[projectId].Id != approvedVersion)
             throw new InvalidOperationException("The available version changed. Check for updates again.");
         var companions = graph.Where(g=>kinds[g.Key]!=PackComponent.DataPack).Select(g=>new PackCompanion(kinds[g.Key],g.Value.ProjectTitle,g.Value.FileName)).ToArray();
@@ -85,6 +85,8 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
         using var operation = await new InstanceOperationCoordinator().AcquireAsync(instance.Path, true, ct);
         var known=PackProvenance.Read(instance,world);
         var changedRecords=new List<ManagedDataPack>();
+        var rootRecord=known.FirstOrDefault(r=>r.Provider==provider.Name && r.Project==projectId);
+        bool rootEnabled=rootRecord==null || !File.Exists(JavaDataPackLibrary.Target(world,"datapacks.disabled",rootRecord.FileName));
         if (incompatible.Overlaps(graph.Keys) || known.Any(p => p.Provider == provider.Name && incompatible.Contains(p.Project)))
             throw new InvalidDataException("A requested data pack declares an incompatible installed dependency.");
         string staging = Path.Combine(instance.Path, ".pocketmc-pack-install-" + Guid.NewGuid().ToString("N"));
@@ -124,7 +126,18 @@ public sealed class JavaDataPackMarketplace(HttpClient http)
                     {
                         if (!await MatchesAsync(oldPath, record.Hash, record.HashType, ct))
                             throw new IOException("The installed file was modified outside PocketMC. Back it up before updating.");
-                        if (record.Version == v.Id && record.FileName == v.FileName && record.Hash.Equals(v.Hash, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (record.Version == v.Id && await MatchesAsync(oldPath,v.Hash!,v.HashType!,ct))
+                        {
+                            if(rootEnabled && pair.Key!=projectId && oldPath==wasDisabled)
+                            {
+                                // Stage a copy, then journal removal and installation. Moving the original directly would bypass rollback.
+                                string reenabled=JavaDataPackLibrary.Target(world,"datapacks",record.FileName);
+                                if(Directory.Exists(reenabled)||File.Exists(reenabled)) throw new IOException("Cannot enable required pack: destination exists.");
+                                string copy=Path.Combine(staging,"reenable-"+Guid.NewGuid().ToString("N"));File.Copy(oldPath,copy);
+                                transfers.Add(new(null,Path.GetRelativePath(instance.Path,oldPath)));transfers.Add(new(copy,Path.GetRelativePath(instance.Path,reenabled)));
+                            }
+                            continue;
+                        }
                         if (approvedVersion == null) throw new IOException("Update this installed data pack through Check for updates first.");
                     }
                 }

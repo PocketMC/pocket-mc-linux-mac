@@ -129,6 +129,54 @@ public partial class SettingsAddonsVM
         await ChangeJavaPackAsync(instance, () => JavaDataPackLibrary.SetEnabledAsync(instance, item, !item.Enabled), item.Enabled ? "Data pack disabled." : "Data pack enabled.");
     }
 
+    [ObservableProperty] private string _javaPackDetails="";
+    partial void OnSelectedJavaDataPackChanged(JavaDataPack? value) => _ = LoadJavaPackDetailsAsync(value);
+    private async Task LoadJavaPackDetailsAsync(JavaDataPack? pack)
+    {
+        JavaPackDetails="";
+        if(pack==null || _instance is not {} target) return;
+        try
+        {
+            var description=await Task.Run(()=>
+            {
+                var(meta,id,compat)=JavaDataPackLibrary.Describe(target,pack);
+                var source=JavaDataPackMarketplace.FindTracked(target,pack);
+                var lines=new[]{meta.Description,
+                    source==null ? "Local pack; source unverified." : $"{source.Provider} · {source.Project} · {source.Version}",
+                    compat.IsIncompatible ? compat.Reason : meta.MinecraftVersionRange == null ? null : "Minecraft: "+meta.MinecraftVersionRange,
+                    id.RequiredDependencies.Count==0 ? null : "Required: "+string.Join(", ",id.RequiredDependencies),
+                    id.OptionalDependencies.Count==0 ? null : "Optional: "+string.Join(", ",id.OptionalDependencies)};
+                return string.Join("\n",lines.Where(t=>!string.IsNullOrWhiteSpace(t)));
+            });
+            if(ReferenceEquals(target,_instance)&&ReferenceEquals(pack,SelectedJavaDataPack)) JavaPackDetails=description;
+        }catch(Exception ex){if(ReferenceEquals(target,_instance)&&ReferenceEquals(pack,SelectedJavaDataPack)) JavaPackDetails=ex.Message;}
+    }
+
+    [RelayCommand]
+    private async Task ReviewSelectedPackDependenciesAsync()
+    {
+        if(_instance is not {} target || SelectedJavaDataPack is not {} pack || !CanChangeJavaPacks()) return;
+        try
+        {
+            var local=JavaDataPackMarketplace.FindTracked(target,pack);
+            if(local==null)
+            {
+                var consent=await _dialogService.ShowDialogAsync("Identify local pack?", "Look up its checksum on Modrinth to find the exact version's dependencies? The file is not uploaded.",DialogType.Question,showCancel:true);
+                if(consent is not (DialogResult.Yes or DialogResult.Ok) || !ReferenceEquals(target,_instance)) return;
+            }
+            Type type=local?.Provider=="CurseForge"?typeof(CurseForgeService):typeof(ModrinthService);
+            var provider=App.Services?.GetService(type) as IAddonProvider ?? throw new InvalidOperationException("Provider unavailable.");
+            var http=App.Services?.GetService(typeof(System.Net.Http.HttpClient)) as System.Net.Http.HttpClient ?? throw new InvalidOperationException("Marketplace unavailable.");
+            var api=new JavaDataPackMarketplace(http);
+            var(identified,_)=await api.CheckUpdateAsync(target,pack,provider);
+            if(!ReferenceEquals(target,_instance)) return;
+            var choice=await _dialogService.ShowDialogAsync("Repair required packs?", $"Keep {pack.Name} at its installed version and install the required packs. If this pack is enabled, disabled requirements will be re-enabled. Extra mods, plugins and resource packs need separate approval.",DialogType.Question,showCancel:true);
+            if(choice is not (DialogResult.Yes or DialogResult.Ok)) return;
+            await ChangeJavaPackAsync(target,()=>api.InstallAsync(target,provider,identified.Project,pinnedRootVersion:identified.Version,
+                approveCompanions:deps=>PackCompanionConfirmation.AskAsync(_dialogService,deps)),"Required data packs are ready.");
+        }catch(Exception ex){if(ReferenceEquals(target,_instance)) JavaPackMessage=ex.Message;}
+    }
+
     [RelayCommand]
     private async Task UpdateAllJavaPacksAsync()
     {
