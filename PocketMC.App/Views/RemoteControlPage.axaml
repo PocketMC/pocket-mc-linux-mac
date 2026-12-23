@@ -197,6 +197,14 @@
                                            TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 <Button Command="{Binding JoinDiscordCommand}" Content="{loc:Tr 'Join Discord Server'}" Padding="12,6" CornerRadius="6" HorizontalAlignment="Left" Cursor="Hand"/>
                             </StackPanel>
+                            <TextBlock Text="{loc:Tr 'If the bot link only opened this screen, copy its link address from Discord and paste it here. Keep the link private.'}"
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBox PasswordChar="●" Text="{Binding DiscordLinkInput, Mode=TwoWay}" Watermark="{loc:Tr 'Paste private PocketMC connection link'}" MaxLength="8192"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Command="{Binding LinkDiscordCommand}" Content="{loc:Tr 'Review link'}"/>
+                                <Button Command="{Binding UnlinkDiscordCommand}" Content="{loc:Tr 'Forget link'}" IsVisible="{Binding IsDiscordLinked}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding DiscordStatus}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             <TextBlock Text="{loc:Tr 'Send an automatic Direct Message via your PocketMC Discord Bot when the remote control URL gets generated.'}"
                                        TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsDiscordLinked}"/>
                         </StackPanel>

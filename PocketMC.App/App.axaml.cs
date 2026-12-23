@@ -37,6 +37,7 @@ namespace PocketMC.App
 
                 var dispatcher = Avalonia.Threading.Dispatcher.UIThread;
                 string? pendingRoute = PocketMC.App.Services.DesktopActivation.SelectRoute(desktop.Args);
+                string? pendingDiscord = PocketMC.App.Services.DesktopActivation.ConsumeAssociation(desktop.Args);
                 bool DisplayRoute()
                 {
                     if (pendingRoute == null || desktop.MainWindow?.DataContext is not ViewModels.MainWindowViewModel vm) return false;
@@ -44,7 +45,14 @@ namespace PocketMC.App
                     switch (pendingRoute)
                     {
                         case "dashboard": vm.NavigateDashboard(); break;
-                        case "remote": vm.NavigateRemoteControl(); break;
+                        case "remote":
+                            vm.NavigateRemoteControl();
+                            if (pendingDiscord is string privateLink && vm.CurrentViewModel is ViewModels.RemoteControlViewModel remote)
+                            {
+                                pendingDiscord = null;
+                                dispatcher.Post(() => { _ = remote.ConfirmDiscordAssociationAsync(privateLink); });
+                            }
+                            break;
                         case "settings": vm.NavigateSettings(); break;
                         case "tunnel": vm.NavigateTunnel(); break;
                         case "runtimes": vm.NavigateRuntimes(); break;
@@ -52,11 +60,13 @@ namespace PocketMC.App
                         case "about": vm.NavigateAbout(); break;
                     }
                     pendingRoute = null;
+                    pendingDiscord = null;
                     return true;
                 }
                 void Activate(IEnumerable<string> args)
                 {
                     pendingRoute = PocketMC.App.Services.DesktopActivation.SelectRoute(args);
+                    pendingDiscord = args.FirstOrDefault(PocketMC.RemoteControl.Services.DiscordAssociationService.IsAssociationLink);
                     if (!DisplayRoute()) RestoreMainWindow();
                 }
                 if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activation)

@@ -1,9 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using PocketMC.Core.Models;
@@ -21,9 +16,8 @@ public sealed class RemoteControlCoordinator
     private readonly RemoteTunnelManager _tunnelManager;
     private readonly LocalNetworkAddressService _localNetworkAddressService;
     private readonly INotificationService? _notificationService;
-    private readonly HttpClient _httpClient;
+    private readonly DiscordAssociationService? _discord;
     private string? _lastNotifiedTunnelUrl;
-    private string? _lastNotifiedUrl;
     private string? _lastTunnelError;
 
     public RemoteControlCoordinator(
@@ -32,14 +26,14 @@ public sealed class RemoteControlCoordinator
         RemoteTunnelManager? tunnelManager = null,
         LocalNetworkAddressService? localNetworkAddressService = null,
         INotificationService? notificationService = null,
-        HttpClient? httpClient = null)
+        DiscordAssociationService? discord = null)
     {
         _settingsService = settingsService;
         _dashboardHost = dashboardHost;
         _tunnelManager = tunnelManager ?? new RemoteTunnelManager(Array.Empty<IRemoteTunnelProvider>(), settingsService);
         _localNetworkAddressService = localNetworkAddressService ?? new LocalNetworkAddressService();
         _notificationService = notificationService;
-        _httpClient = httpClient ?? new HttpClient();
+        _discord = discord;
     }
 
     public RemoteDashboardStatus GetStatus()
@@ -142,61 +136,8 @@ public sealed class RemoteControlCoordinator
         return result;
     }
 
-    public async Task NotifyDiscordOfRemoteControlUrlAsync(string publicUrl)
-    {
-        var settings = _settingsService.Settings;
-        if (!settings.EnableDiscordNotifications || string.IsNullOrEmpty(settings.DiscordUserId) || string.IsNullOrEmpty(settings.DiscordApiKey))
-        {
-            return;
-        }
-
-        if (_lastNotifiedUrl == publicUrl)
-        {
-            return;
-        }
-
-        var candidateUrls = new List<string>();
-        if (!string.IsNullOrEmpty(settings.DiscordApiUrl))
-        {
-            candidateUrls.Add(settings.DiscordApiUrl);
-        }
-
-        if (candidateUrls.Count == 0)
-        {
-            return;
-        }
-
-        var payload = new
-        {
-            user_id = settings.DiscordUserId,
-            message = $"Hey! Your PocketMC Remote Control Dashboard is now online at: {publicUrl}"
-        };
-
-        var jsonString = JsonSerializer.Serialize(payload);
-
-        foreach (var url in candidateUrls)
-        {
-            try
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Post, $"{url.TrimEnd('/')}/send-dm")
-                {
-                    Content = new StringContent(jsonString, Encoding.UTF8, "application/json")
-                };
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.DiscordApiKey);
-
-                var response = await _httpClient.SendAsync(request);
-                if (response.IsSuccessStatusCode)
-                {
-                    _lastNotifiedUrl = publicUrl;
-                    break;
-                }
-            }
-            catch
-            {
-                // Ignore failure and try the next fallback URL
-            }
-        }
-    }
+    public Task NotifyDiscordOfRemoteControlUrlAsync(string publicUrl) =>
+        _discord == null ? Task.CompletedTask : _discord.SendDashboardAsync(publicUrl);
 
     public Task StopTunnelAsync(CancellationToken cancellationToken = default)
     {

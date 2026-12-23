@@ -19,3 +19,8 @@ Changing the setting back to off and saving stops future reports, discards the l
 ## What still requires real devices or accounts
 
 Linux tests use loopback HTTP, a simulated provider, temporary profiles, and fake telemetry transport. They do not prove real Playit Premium provisioning, third-party account sign-in/backup/revoke, a second device joining a published game server, macOS Gatekeeper/Keychain or native execution on both Mac architectures. Rehearse with a disposable world and a test-owned cloud account. Do not share account tokens, provider claim codes, or production backup archives in bug reports.
+
+### Discord association
+Join the PocketMC Discord and use the bot’s `/link` command. The desktop client asks you to confirm the recipient’s numeric Discord ID and the PocketMC bot host before it requests the role. A first-launch link or native macOS activation can show this prompt. A second Linux process forwards only the page name (never the private link); paste the bot link into the masked field on Remote Control instead.
+
+Dashboard DMs are a separate opt-in after linking. Forget link stops future DMs from this device; it does not remove your Discord role. New link tokens use the platform credential store and are not in exported settings. Reconnect old imported links on the new device. Only the two bot origins shipped in `pocketmc.yml` are recognized; redirects and external origins are not followed. Offline tests use a fake publisher. Verifying the real Discord role and a real dashboard DM on each shipped desktop platform requires an explicitly authorized test account.

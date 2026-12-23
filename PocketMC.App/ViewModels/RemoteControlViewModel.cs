@@ -17,6 +17,7 @@ using PocketMC.Infrastructure.Configuration;
 using PocketMC.RemoteControl.Models;
 using PocketMC.RemoteControl.Services;
 using QRCoder;
+using PocketMC.App.Localization;
 
 namespace PocketMC.App.ViewModels;
 
@@ -54,6 +55,9 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
     private readonly RemoteAuthenticationService _authService;
     private readonly LocalNetworkAddressService _networkAddressService;
     private readonly IDialogService? _dialogService;
+    private readonly DiscordAssociationService? _discord;
+    [ObservableProperty] private string _discordLinkInput = string.Empty;
+    [ObservableProperty] private string _discordStatus = string.Empty;
     private CancellationTokenSource? _statusCts;
     private bool _isRestarting;
     private bool _restartPending;
@@ -183,10 +187,11 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         RemoteControlCoordinator coordinator,
         RemoteAuthenticationService authService,
         LocalNetworkAddressService networkAddressService,
-        IDialogService? dialogService = null, IInstanceService? instanceService = null)
+        IDialogService? dialogService = null, IInstanceService? instanceService = null, DiscordAssociationService? discord = null)
     {
         _settingsService = settingsService;
         _instanceService = instanceService;
+        _discord = discord;
         _coordinator = coordinator;
         _authService = authService;
         _networkAddressService = networkAddressService;
@@ -206,8 +211,10 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         _accessMode = remote.AccessMode;
         _restoreCloudflareDashboardOnLaunch = remote.RestoreCloudflareDashboardOnLaunch;
 
-        _isDiscordLinked = !string.IsNullOrEmpty(_settingsService.Settings.DiscordUserId);
-        _enableDiscordNotifications = _settingsService.Settings.EnableDiscordNotifications;
+        _isDiscordLinked = discord?.IsLinked == true;
+        if (!_isDiscordLinked && !string.IsNullOrEmpty(_settingsService.Settings.DiscordUserId))
+            _discordStatus = L.T("Reconnect using /link to authorize this device.");
+        _enableDiscordNotifications = _isDiscordLinked && _settingsService.Settings.EnableDiscordNotifications;
 
         if (remote.Users != null)
         {
@@ -708,6 +715,51 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         {
             await desktop.MainWindow.Clipboard.SetTextAsync(text);
         }
+    }
+
+    [RelayCommand]
+    private Task LinkDiscordAsync()
+    {
+        var input = DiscordLinkInput.Trim();
+        DiscordLinkInput = string.Empty;
+        return ConfirmDiscordAssociationAsync(input);
+    }
+
+    public async Task ConfirmDiscordAssociationAsync(string input)
+    {
+        if (_discord == null || _dialogService == null) return;
+        var result = await _discord.LinkAsync(input, async (userId, host) =>
+            await _dialogService.ShowDialogAsync(L.T("Authorize Discord link?"),
+                L.F("Ask {0} to assign the PocketMC role to Discord account {1}? Only continue if this is your account. Dashboard direct messages stay off until you choose to enable them.", host, userId),
+                DialogType.Question, primaryButtonText: L.T("Link this account"), secondaryButtonText: L.T("Cancel")) == DialogResult.Yes);
+        IsDiscordLinked = _discord.IsLinked;
+        EnableDiscordNotifications = IsDiscordLinked && _settingsService.Settings.EnableDiscordNotifications;
+        DiscordStatus = result switch
+        {
+            DiscordLinkResult.Linked => L.T("Account linked. You can now turn on dashboard direct messages."),
+            DiscordLinkResult.Declined => L.T("Link cancelled. Your account settings did not change."),
+            DiscordLinkResult.Invalid => L.T("Not a valid PocketMC bot link. Get a fresh link with /link."),
+            DiscordLinkResult.Busy => L.T("Another Discord account action is in progress."),
+            DiscordLinkResult.LocalSaveFailed => L.T("The bot accepted the role, but this device could not save the new link."),
+            _ => L.T("Could not complete the link. Check your connection and get a fresh /link if needed.")
+        };
+    }
+
+    [RelayCommand]
+    private async Task UnlinkDiscordAsync()
+    {
+        if (_discord == null || _dialogService == null) return;
+        if (await _dialogService.ShowDialogAsync(L.T("Forget Discord link?"),
+            L.T("Stop dashboard messages and remove this device’s saved connection? Your role on Discord will not change."),
+            DialogType.Question, primaryButtonText: L.T("Forget link"), secondaryButtonText: L.T("Cancel")) != DialogResult.Yes) return;
+        try
+        {
+            await _discord.UnlinkAsync();
+            IsDiscordLinked = false;
+            EnableDiscordNotifications = false;
+            DiscordStatus = L.T("Discord link removed from this device.");
+        }
+        catch { DiscordStatus = L.T("Could not save the change. Your link has not been removed."); }
     }
 
     [RelayCommand]

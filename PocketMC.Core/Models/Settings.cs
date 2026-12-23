@@ -94,7 +94,8 @@ namespace PocketMC.Core.Models
         }
         public string? DiscordUserId { get; set; }
         public string? DiscordApiUrl { get; set; }
-        public string? DiscordApiKey { get; set; }
+        public string? DiscordApiKey { get; set; } // Legacy profiles only; new links use the platform secret store.
+        public Guid? DiscordCredentialId { get; set; }
         public bool EnableDiscordNotifications { get; set; } = true;
         public bool EnableServerOnlineNotifications { get; set; } = true;
         public bool EnableAgentConnectNotifications { get; set; } = true;

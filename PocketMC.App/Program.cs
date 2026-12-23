@@ -63,7 +63,7 @@ namespace PocketMC.App
                 .LogToTrace();
 
         public static IHostBuilder CreateHostBuilder(string[] args) =>
-            Host.CreateDefaultBuilder(args)
+            Host.CreateDefaultBuilder(DesktopActivation.HostArguments(args))
                 .ConfigureServices((hostContext, services) =>
                 {
                     // Existing infrastructure services
@@ -164,6 +164,8 @@ namespace PocketMC.App
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.PlayitDashboardLink>();
                     services.AddSingleton<PlayitStatusService>();
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.RemoteTunnelManager>();
+                    services.AddSingleton(sp => new PocketMC.RemoteControl.Services.DiscordAssociationService(
+                        sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<ISecretStore>()));
                     services.AddSingleton<PocketMC.RemoteControl.Services.RemoteControlCoordinator>();
 
                     services.AddSingleton<INativeMetricsProvider, PocketMC.Platform.Metrics.NativeMetricsProvider>();

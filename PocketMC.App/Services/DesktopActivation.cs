@@ -18,6 +18,25 @@ public static class DesktopActivation
         }
         return null;
     }
+    public static string[] HostArguments(IEnumerable<string>? args) =>
+        (args ?? []).Where(value => !value.StartsWith("pocketmc:", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    // Only the primary GUI consumes private association data. Redact its managed argument list
+    // afterwards; a second launch deliberately never transfers this query across processes.
+    public static string? ConsumeAssociation(string[]? args)
+    {
+        string? first = null;
+        if (args == null) return null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("pocketmc:", StringComparison.OrdinalIgnoreCase)) continue;
+            if (first == null && PocketMC.RemoteControl.Services.DiscordAssociationService.IsAssociationLink(args[i]))
+                first = args[i];
+            args[i] = ForwardableArguments([args[i]]).FirstOrDefault() ?? string.Empty;
+        }
+        return first;
+    }
+
     public static string[] ForwardableArguments(IEnumerable<string>? args) =>
         SelectRoute(args) is string route ? ["pocketmc://" + route] : [];
 }
