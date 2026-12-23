@@ -311,6 +311,7 @@ namespace PocketMC.App.ViewModels
 
         private async Task PollOnceAsync()
         {
+            if(_disposed)return;
             _pollCount++;
             var agent=_playitClient.HasPartnerConnection()?_playitClient.GetAgentId():null;
             if(agent!=_lastAgent || _pollCount%15==1)
@@ -337,7 +338,8 @@ namespace PocketMC.App.ViewModels
                     }
                     catch { /* Process might be starting or stopping */ }
 
-                    MetricsVm.ApplyLiveMetrics(card, pgid, playerCount);
+                    // Native process queries stay off the UI thread. Only bindable state moves back.
+                    var metric=_metricsProvider.GetProcessMetrics(pgid);
 
                     // Sync tunnels
                     string? javaTunnel = null;
@@ -353,7 +355,7 @@ namespace PocketMC.App.ViewModels
                         lanAddress = $"{localIp}:{port}";
                     }
 
-                    card.UpdateVoiceChatTunnel(null,null);
+                    string? voiceAddress=null, voiceNumeric=null;
                     if (!string.IsNullOrWhiteSpace(agent))
                     {
                         var match = _routes.Find(agent,port,card.Instance.EngineType is EngineType.Bedrock or EngineType.PocketMine?"minecraft-bedrock":"minecraft-java");
@@ -378,16 +380,22 @@ namespace PocketMC.App.ViewModels
                         if (voiceDetect.IsDetected && voiceDetect.Port > 0)
                         {
                             var voiceMatch = _routes.Find(agent,voiceDetect.Port,"mc-simple-voice-chat");
-                            card.UpdateVoiceChatTunnel(voiceMatch?.PublicAddress, voiceMatch?.NumericAddress);
+                            voiceAddress=voiceMatch?.PublicAddress;voiceNumeric=voiceMatch?.NumericAddress;
                         }
                     }
 
-                    card.IsTunnelResolving = !string.IsNullOrEmpty(agent) && string.IsNullOrEmpty(javaTunnel);
-                    card.UpdateTunnels(javaTunnel, numericTunnel, bedrockTunnel, bedrockNumericTunnel, lanAddress);
+                    Dispatcher.UIThread.Post(()=>
+                    {
+                        if(_disposed || !ListVm.AllInstances.Contains(card))return;
+                        MetricsVm.ApplyMetrics(card,metric.CpuPercent,metric.MemoryBytes/(1024d*1024d),playerCount);
+                        card.IsTunnelResolving=!string.IsNullOrEmpty(agent) && string.IsNullOrEmpty(javaTunnel);
+                        card.UpdateTunnels(javaTunnel,numericTunnel,bedrockTunnel,bedrockNumericTunnel,lanAddress);
+                        card.UpdateVoiceChatTunnel(voiceAddress,voiceNumeric);
+                    });
                 }
                 else
                 {
-                    card.NotifyUptimeChanged();
+                    Dispatcher.UIThread.Post(()=>{if(!_disposed && ListVm.AllInstances.Contains(card))card.NotifyUptimeChanged();});
                 }
             }
         }
