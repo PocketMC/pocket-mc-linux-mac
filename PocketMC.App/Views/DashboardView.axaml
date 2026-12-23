@@ -203,22 +203,22 @@
                         <Border Background="#1E10B981" BorderBrush="#4010B981" BorderThickness="1" CornerRadius="4" Padding="6,2"
                                 Margin="0,0,4,4"
                                 IsVisible="{Binding ShowCrossPlayBadge}" ToolTip.Tip="{Binding CrossPlayBadgeTooltip}">
-                          <TextBlock Text="{Binding CrossPlayBadgeText}" FontSize="11" Foreground="#34D399" FontWeight="SemiBold"/>
+                          <TextBlock Text="{Binding CrossPlayBadgeText}" FontSize="11" Foreground="{DynamicResource SystemFillColorSuccessBrush}" FontWeight="SemiBold"/>
                         </Border>
                         <Border Background="#1E3B82F6" BorderBrush="#403B82F6" BorderThickness="1" CornerRadius="4" Padding="6,2"
                                 Margin="0,0,4,4"
                                 IsVisible="{Binding ShowVoiceChatBadge}" ToolTip.Tip="{Binding VoiceChatBadgeTooltip}">
-                          <TextBlock Text="{Binding VoiceChatBadgeText}" FontSize="11" Foreground="#60A5FA" FontWeight="SemiBold"/>
+                          <TextBlock Text="{Binding VoiceChatBadgeText}" FontSize="11" Foreground="{DynamicResource VoiceBadgeTextBrush}" FontWeight="SemiBold"/>
                         </Border>
                         <Border Background="#1EA855F7" BorderBrush="#40A855F7" BorderThickness="1" CornerRadius="4" Padding="6,2"
                                 Margin="0,0,4,4"
                                 IsVisible="{Binding IsImportedFromModpack}" ToolTip.Tip="{Binding ModpackBadgeTooltip}">
-                          <TextBlock Text="{Binding ModpackBadgeText}" FontSize="11" Foreground="#C084FC" FontWeight="SemiBold"/>
+                          <TextBlock Text="{Binding ModpackBadgeText}" FontSize="11" Foreground="{DynamicResource ModpackBadgeTextBrush}" FontWeight="SemiBold"/>
                         </Border>
                         <Border Background="#2AEF4444" BorderBrush="#60EF4444" BorderThickness="1" CornerRadius="4" Padding="6,2"
                                 Margin="0,0,4,4"
                                 IsVisible="{Binding HasPortIssue}" ToolTip.Tip="{Binding PortIssueTooltip}">
-                          <TextBlock Text="{Binding PortIssueBadgeText}" FontSize="11" Foreground="#F87171" FontWeight="SemiBold"/>
+                          <TextBlock Text="{Binding PortIssueBadgeText}" FontSize="11" Foreground="{DynamicResource SystemFillColorCriticalBrush}" FontWeight="SemiBold"/>
                         </Border>
                       </WrapPanel>
 
@@ -230,7 +230,7 @@
                         <Ellipse Width="8" Height="8" Fill="{Binding StatusBrush}" VerticalAlignment="Center"
                                  IsVisible="{Binding !IsBusy}"/>
                         <TextBlock Text="{Binding StatusLabel}" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="{Binding StatusBrush}" VerticalAlignment="Center"/>
+                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding RestartCountdownText}" FontSize="11"
                                    Foreground="{DynamicResource SystemFillColorCautionBrush}"
                                    IsVisible="{Binding IsRestartCountdownActive}" VerticalAlignment="Center"/>

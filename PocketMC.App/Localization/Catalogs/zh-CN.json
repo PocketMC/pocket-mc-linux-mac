@@ -2203,6 +2203,7 @@
     "Reset zoom to 100%": "将界面缩放重置为 100%",
     "Available worlds": "可用的世界",
     "Choose an existing world": "选择已有世界",
-    "World Folder / Level Name": "世界文件夹 / 存档名称"
+    "World Folder / Level Name": "世界文件夹 / 存档名称",
+    "System RAM: {0:0.0} / {1:0.0} GB": "系统内存：{0:0.0} / {1:0.0} GB"
   }
 }

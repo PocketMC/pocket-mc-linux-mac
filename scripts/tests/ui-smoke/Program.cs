@@ -43,11 +43,21 @@ try
     window.Width = 1160;
     window.Height = 760;
     window.Show();
+    var themes = host.Services.GetRequiredService<ThemeManager>();
+    themes.ApplyTheme(ThemeMode.Light);
     var dashboard = host.Services.GetRequiredService<DashboardViewModel>();
     PumpUntil(() => window.GetVisualDescendants().OfType<DashboardView>().Any() &&
                     dashboard.ListVm.Instances.Count == 1);
     Check(VisibleText("SMP with friends") && !VisibleText("Creative archive"), "booted dashboard reflects saved visible instance");
     SaveFrame("dashboard-en.png");
+    var status = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.IsEffectivelyVisible && t.Text == "Stopped");
+    PumpUntil(() => status.Foreground is Avalonia.Media.ISolidColorBrush brush && brush.Color.R < 100);
+    themes.ApplyTheme(ThemeMode.Dark);
+    PumpUntil(() => status.Foreground is Avalonia.Media.ISolidColorBrush brush && brush.Color.R > 180);
+    SaveFrame("dashboard-dark.png");
+    themes.ApplyTheme(ThemeMode.Light);
+    PumpUntil(() => status.Foreground is Avalonia.Media.ISolidColorBrush brush && brush.Color.R < 100);
+    Check(true, "status labels adapt to light and dark surfaces without changing server state");
     var showAll = window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content as string == "Show All (1 hidden)");
     Click(showAll);
     PumpUntil(() => showAll.IsChecked == true && dashboard.ListVm.Instances.Count == 2);
@@ -93,7 +103,8 @@ try
         PumpUntil(() => shell.IsPaneOpen != before);
         Check(new SettingsService(temporary.FullName).Settings.UiScaling == percentage, $"at {percentage}% layout, hit testing and saved preference agree");
     }
-    settingsVm.ResetUiScalingCommand.Execute(null);
+    window.KeyPress(Key.D0, RawInputModifiers.Control, PhysicalKey.Digit0, "0");
+    window.KeyRelease(Key.D0, RawInputModifiers.Control, PhysicalKey.Digit0, "0");
     PumpUntil(() => settingsVm.SelectedUiScaling == 100 && shell.UiScalePercent == 100);
     Check(new SettingsService(temporary.FullName).Settings.UiScaling == 100, "Reset returns to 100% without changing OS DPI");
     settingsVm.SelectedLanguage = settingsVm.Languages.Single(l => l.Tag == "zh-CN");

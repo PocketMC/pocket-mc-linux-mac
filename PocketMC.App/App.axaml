@@ -61,6 +61,8 @@
 
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="VoiceBadgeTextBrush" Color="#184892"/>
+                    <SolidColorBrush x:Key="ModpackBadgeTextBrush" Color="#6B21A8"/>
                     <!-- Standard Avalonia Tokens (WPF-UI Light translucent layering) -->
                     <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#EEF3F5F8"/>
                     <SolidColorBrush x:Key="CardBackgroundBrush" Color="#B3FFFFFF"/>
@@ -101,6 +103,8 @@
                 </ResourceDictionary>
 
                 <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="VoiceBadgeTextBrush" Color="#83BBFF"/>
+                    <SolidColorBrush x:Key="ModpackBadgeTextBrush" Color="#D2A4FF"/>
                     <!-- Standard Avalonia Tokens (WPF-UI Dark frosted translucency over blurred wallpaper) -->
                     <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#E61E1E20"/>
                     <SolidColorBrush x:Key="CardBackgroundBrush" Color="#0FFFFFFF"/>

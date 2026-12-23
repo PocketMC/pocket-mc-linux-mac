@@ -15,6 +15,12 @@
         MinWidth="1024" MinHeight="680" Width="1160" Height="760">
 
   <Window.Styles>
+    <Style Selector="TextBlock.memory-status">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.memory-status.pressure">
+      <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
+    </Style>
     <Style Selector="Button.nav-item">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -162,7 +168,7 @@
                          VerticalAlignment="Center"/>
               <Ellipse Width="7" Height="7" Fill="{Binding TitleBarStatusColor}" VerticalAlignment="Center"/>
               <TextBlock Text="{Binding TitleBarStatusText}"
-                         Foreground="{Binding TitleBarStatusColor}"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
                          FontSize="12"
                          FontWeight="SemiBold"
                          VerticalAlignment="Center"/>
@@ -181,7 +187,7 @@
                   IsVisible="{Binding IsGlobalHealthVisible}"
                   VerticalAlignment="Center">
             <TextBlock Text="{Binding GlobalHealthStatusText}"
-                       Foreground="{Binding GlobalHealthStatusColor}"
+                       Classes="memory-status" Classes.pressure="{Binding IsMemoryUnderPressure}"
                        FontSize="11"
                        FontWeight="Medium"
                        VerticalAlignment="Center"/>

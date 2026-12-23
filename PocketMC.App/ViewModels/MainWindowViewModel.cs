@@ -42,7 +42,7 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
     private string? _globalHealthStatusText = "System RAM: Calculating...";
 
     [ObservableProperty]
-    private string _globalHealthStatusColor = "#D4D4D8";
+    private bool _isMemoryUnderPressure;
 
     [ObservableProperty]
     private bool _isGlobalHealthVisible = true;
@@ -205,8 +205,9 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
 
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                GlobalHealthStatusText = $"System RAM: {usedGb:0.0} / {totalGb:0.0} GB";
-                GlobalHealthStatusColor = isHighUsage ? "#C42B1C" : "#D4D4D8";
+                if (_disposed) return;
+                GlobalHealthStatusText = Localization.L.F("System RAM: {0:0.0} / {1:0.0} GB", usedGb, totalGb);
+                IsMemoryUnderPressure = isHighUsage;
             });
         }
         catch
