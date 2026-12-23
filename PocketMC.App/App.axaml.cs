@@ -56,6 +56,10 @@ namespace PocketMC.App
                     desktop.MainWindow = Services.GetRequiredService<MainWindow>();
                 }
 
+                var dispatcher = Avalonia.Threading.Dispatcher.UIThread;
+                Services.GetRequiredService<PocketMC.Core.Services.ISingleInstanceService>()
+                    .StartListening(_ => dispatcher.Post(RestoreMainWindow));
+
                 if (desktop.MainWindow != null)
                 {
                     desktop.MainWindow.Loaded += async (s, e) =>

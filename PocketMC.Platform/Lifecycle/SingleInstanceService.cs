@@ -1,9 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,167 +12,127 @@ namespace PocketMC.Platform.Lifecycle;
 
 public sealed class SingleInstanceService : ISingleInstanceService
 {
-    private readonly string _socketPath;
+    private const int MaxRequestBytes = 4096;
+    private readonly string _ipcDir;
     private readonly ILogger<SingleInstanceService>? _logger;
-    private Socket? _listenerSocket;
-    private CancellationTokenSource? _cts;
-    private bool _isFirstInstance;
+    private FileStream? _lease;
+    private readonly CancellationTokenSource _stop = new();
+    private Task? _listener;
     private bool _disposed;
-
-    public bool IsFirstInstance => _isFirstInstance;
+    public bool IsFirstInstance => _lease != null;
 
     public SingleInstanceService(string? customSocketPath = null, ILogger<SingleInstanceService>? logger = null)
     {
-        _socketPath = customSocketPath ?? GetDefaultSocketPath();
+        _ipcDir = (customSocketPath ?? GetDefaultSocketPath()) + ".ipc";
         _logger = logger;
     }
 
-    public static string GetDefaultSocketPath()
-    {
-        string username = Environment.UserName;
-        if (string.IsNullOrWhiteSpace(username))
-        {
-            username = "default";
-        }
-
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            return Path.Combine(Path.GetTempPath(), $"pocketmc_{username}.sock");
-        }
-
-        return $"/tmp/pocketmc_{username}.sock";
-    }
+    // Per-user path, deliberately not /tmp/<predictable-user>. Kept under the old
+    // method name for API compatibility. No dependency on a desktop session bus.
+    public static string GetDefaultSocketPath() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "pocketmc", "activation");
 
     public bool TryAcquireLock()
     {
-        if (_disposed) return false;
-
-        // Try to connect to existing socket
-        try
-        {
-            if (File.Exists(_socketPath))
-            {
-                using var testClient = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-                var endpoint = new UnixDomainSocketEndPoint(_socketPath);
-                testClient.Connect(endpoint);
-
-                // Existing instance is alive
-                _isFirstInstance = false;
-                return false;
-            }
-        }
-        catch
-        {
-            // Socket exists on disk but connection failed — stale socket from previous crash.
-            // Clean it up.
-            try
-            {
-                if (File.Exists(_socketPath))
-                {
-                    File.Delete(_socketPath);
-                }
-            }
-            catch
-            {
-                // Best effort
-            }
-        }
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_lease != null) return true;
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(_ipcDir);
+        else Directory.CreateDirectory(_ipcDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if ((File.GetAttributes(_ipcDir) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Refusing a linked activation directory.");
+        if (!OperatingSystem.IsWindows() && ((int)File.GetUnixFileMode(_ipcDir) & 63) != 0)
+            throw new IOException("PocketMC's activation directory is not private to this account.");
 
         try
         {
-            _listenerSocket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            var endpoint = new UnixDomainSocketEndPoint(_socketPath);
-            _listenerSocket.Bind(endpoint);
-            _listenerSocket.Listen(5);
-
-            _isFirstInstance = true;
+            // The OS releases this advisory lock, including after a crash; never
+            // unlink a lock file a competing process might already have opened.
+            _lease = new FileStream(Path.Combine(_ipcDir, "owner.lock"), FileMode.OpenOrCreate,
+                                    FileAccess.ReadWrite, FileShare.None);
             return true;
         }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning(ex, "Failed to bind single instance socket '{Path}'.", _socketPath);
-            _isFirstInstance = false;
-            return false;
-        }
+        catch (IOException) { return false; }
     }
 
     public void StartListening(Action<string[]> onArgumentsReceived)
     {
-        if (!_isFirstInstance || _listenerSocket == null || _disposed)
+        if (!IsFirstInstance || _disposed || _listener != null) return;
+        var token = _stop.Token;
+        _listener = Task.Run(async () =>
         {
-            return;
-        }
-
-        _cts = new CancellationTokenSource();
-        var token = _cts.Token;
-
-        Task.Run(async () =>
-        {
-            while (!token.IsCancellationRequested && !_disposed)
+            using var signal = new SemaphoreSlim(0, 1);
+            void Signal() { try { signal.Release(); } catch (SemaphoreFullException) { } catch (ObjectDisposedException) { } }
+            FileSystemWatcher? watcher = null;
+            try
             {
-                try
+                watcher = new FileSystemWatcher(_ipcDir, "*.request") { NotifyFilter = NotifyFilters.FileName };
+                watcher.Renamed += (_, _) => Signal();
+                watcher.Created += (_, _) => Signal();
+                watcher.Error += (_, _) => Signal();
+                watcher.EnableRaisingEvents = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                _logger?.LogDebug(ex, "Falling back to polling for local activations.");
+            }
+
+            using (watcher)
+            {
+                while (!token.IsCancellationRequested)
                 {
-                    var client = await _listenerSocket.AcceptAsync(token);
-                    _ = HandleClientAsync(client, onArgumentsReceived, token);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    if (_disposed) break;
-                    _logger?.LogDebug(ex, "Error accepting client on single-instance socket.");
+                    try
+                    {
+                        foreach (var path in Directory.EnumerateFiles(_ipcDir, "*.request"))
+                        {
+                            if (token.IsCancellationRequested) break;
+                            try
+                            {
+                                var info = new FileInfo(path);
+                                if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length > MaxRequestBytes ||
+                                    DateTime.UtcNow - info.LastWriteTimeUtc > TimeSpan.FromSeconds(30)) continue;
+                                var args = JsonSerializer.Deserialize<string[]>(await File.ReadAllBytesAsync(path, token));
+                                if (args is { Length: <= 16 }) onArgumentsReceived(args);
+                            }
+                            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+                            { _logger?.LogDebug(ex, "Ignoring unreadable local activation."); }
+                            finally { try { File.Delete(path); } catch (IOException) { } }
+                        }
+                        await signal.WaitAsync(watcher == null ? TimeSpan.FromMilliseconds(300) : TimeSpan.FromSeconds(2), token);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _logger?.LogDebug(ex, "Local activation directory temporarily unavailable.");
+                        await Task.Delay(300, token);
+                    }
                 }
             }
         }, token);
     }
 
-    private static async Task HandleClientAsync(Socket client, Action<string[]> onArgumentsReceived, CancellationToken token)
-    {
-        using (client)
-        {
-            try
-            {
-                using var stream = new NetworkStream(client, ownsSocket: false);
-                using var reader = new StreamReader(stream, Encoding.UTF8);
-
-                string? json = await reader.ReadLineAsync(token);
-                if (!string.IsNullOrWhiteSpace(json))
-                {
-                    var args = JsonSerializer.Deserialize<string[]>(json);
-                    if (args != null)
-                    {
-                        onArgumentsReceived(args);
-                    }
-                }
-            }
-            catch
-            {
-                // Client communication failed
-            }
-        }
-    }
-
     public async Task<bool> SendArgumentsToExistingInstanceAsync(string[] args)
     {
+        if (_disposed || IsFirstInstance || args.Length > 16) return false;
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(args);
+        if (bytes.Length > MaxRequestBytes) return false;
+        string stage = Path.Combine(_ipcDir, Guid.NewGuid().ToString("N") + ".tmp");
+        string request = Path.ChangeExtension(stage, ".request");
         try
         {
-            using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            var endpoint = new UnixDomainSocketEndPoint(_socketPath);
-            await client.ConnectAsync(endpoint);
-
-            using var stream = new NetworkStream(client, ownsSocket: false);
-            using var writer = new StreamWriter(stream, Encoding.UTF8) { AutoFlush = true };
-
-            string json = JsonSerializer.Serialize(args);
-            await writer.WriteLineAsync(json);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning(ex, "Failed to send arguments to existing PocketMC instance.");
+            await File.WriteAllBytesAsync(stage, bytes);
+            File.Move(stage, request); // Listener sees either the entire payload or none.
+            for (var i = 0; i < 100; i++)
+            {
+                if (!File.Exists(request)) return true;
+                await Task.Delay(40);
+            }
             return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { _logger?.LogDebug(ex, "Could not hand off activation."); return false; }
+        finally
+        {
+            try { File.Delete(stage); File.Delete(request); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -281,22 +239,13 @@ MimeType=x-scheme-handler/pocketmc;
         if (_disposed) return;
         _disposed = true;
 
-        try
+        _stop.Cancel();
+        try { _listener?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
+        finally
         {
-            _cts?.Cancel();
-            _cts?.Dispose();
-            _listenerSocket?.Close();
-            _listenerSocket?.Dispose();
-            _listenerSocket = null;
-
-            if (_isFirstInstance && File.Exists(_socketPath))
-            {
-                File.Delete(_socketPath);
-            }
-        }
-        catch
-        {
-            // Best effort cleanup
+            _lease?.Dispose();
+            _lease = null;
+            _stop.Dispose();
         }
     }
 }

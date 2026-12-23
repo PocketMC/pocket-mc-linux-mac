@@ -28,6 +28,14 @@ namespace PocketMC.App
             // 1. Initialize and configure the Generic Host
             using var host = CreateHostBuilder(args).Build();
 
+            // Acquire ownership before opening server ports or touching running worlds.
+            var instance = host.Services.GetRequiredService<ISingleInstanceService>();
+            if (!instance.TryAcquireLock())
+            {
+                // Do not queue raw command lines or account-link tokens on disk.
+                return instance.SendArgumentsToExistingInstanceAsync([]).GetAwaiter().GetResult() ? 0 : 1;
+            }
+
             // 2. Start the hosted background services (non-blocking)
             host.Start();
 
