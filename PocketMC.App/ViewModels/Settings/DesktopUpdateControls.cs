@@ -34,7 +34,7 @@ public partial class DesktopUpdateControls(UpdateService checker,DesktopUpdatePa
             {
                 var old=_staged;
                 _staged=await packages.StageAsync(latest.LatestVersionTag,DesktopUpdatePackage.CurrentRid!,new Progress<double>(p=>Percent=p),token);
-                if(old!=null) packages.Discard(old);
+                if(old!=null) TryDiscard(old);
             }
             Percent=100;
             Message=OperatingSystem.IsLinux() ? $"{_staged.Tag} verified. Installation requires your confirmation and stopped servers." :
@@ -68,10 +68,17 @@ public partial class DesktopUpdateControls(UpdateService checker,DesktopUpdatePa
             }
             await RunInstalledHelperAsync(operation);
             Message=rollback?"Previous launcher restored. Quit and reopen PocketMC.":"Updated launcher is ready. Quit and reopen PocketMC.";
-            if(!rollback && _staged!=null){packages.Discard(_staged);_staged=null;}
+            if(!rollback && _staged!=null){TryDiscard(_staged);_staged=null;}
         }
         catch(Exception e){Message=$"Application change not completed: {e.Message}";}
         finally{Busy=false;}
+    }
+
+    private void TryDiscard(StagedDesktopUpdate staged)
+    {
+        // The launcher was already switched or a verified replacement has been staged.
+        // A cleanup failure must not falsely report an installation failure.
+        try{packages.Discard(staged);}catch(IOException){}catch(UnauthorizedAccessException){}
     }
 
     private static async Task RunInstalledHelperAsync(string[] operation)

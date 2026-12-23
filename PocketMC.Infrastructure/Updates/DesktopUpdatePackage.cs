@@ -24,7 +24,7 @@ public sealed class DesktopUpdatePackage(HttpClient http,string? publicKey,strin
         using var reader=new StreamReader(stream);
         return reader.ReadToEnd().Trim();
     }
-    public bool HasPublisherKey=>!string.IsNullOrWhiteSpace(publicKey);
+    public bool HasPublisherKey=>publicKey?.TrimStart().StartsWith("-----BEGIN PUBLIC KEY-----",StringComparison.Ordinal)==true;
     private const string ReleaseRoot="https://github.com/PocketMC/pocket-mc-linux-mac/releases/download/";
     private const long MaxPackageSize=1024L*1024*1024;
     private const string ManifestName="pocketmc-update-v1.json";
@@ -87,12 +87,13 @@ public sealed class DesktopUpdatePackage(HttpClient http,string? publicKey,strin
     private static async Task VerifyStreamAsync(Stream input,Stream? destination,VerifiedAsset asset,IProgress<double>? progress,CancellationToken token)
     {
         using var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        byte[] buf=new byte[128*1024]; long total=0; int n;
+        byte[] buf=new byte[128*1024]; long total=0; double lastPercent=-1; int n;
         while((n=await input.ReadAsync(buf,token).ConfigureAwait(false))!=0)
         {
             total+=n; if(total>asset.Size)throw new InvalidDataException("Update larger than the signed size.");
             sha.AppendData(buf,0,n); if(destination!=null)await destination.WriteAsync(buf.AsMemory(0,n),token).ConfigureAwait(false);
-            progress?.Report(100d*total/asset.Size);
+            double percent=100d*total/asset.Size;
+            if(percent>=lastPercent+0.5 || total==asset.Size){progress?.Report(percent);lastPercent=percent;}
         }
         if(total!=asset.Size || !CryptographicOperations.FixedTimeEquals(sha.GetHashAndReset(),Convert.FromHexString(asset.Digest)))
             throw new InvalidDataException("Update package did not match its signed size and checksum.");
