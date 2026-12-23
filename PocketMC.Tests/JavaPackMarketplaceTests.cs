@@ -40,6 +40,7 @@ public sealed class JavaPackMarketplaceTests : IDisposable
     private sealed class ModrinthFixture(bool invalidDependency = false, bool resource = false) : HttpMessageHandler
     {
         public List<string> Reads = new();
+        public bool Updated { get; set; }
         private readonly Dictionary<string,byte[]> files = new() { ["root"] = Pack("root", false), ["dependency"] = Pack("dependency", invalidDependency) };
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -53,10 +54,10 @@ public sealed class JavaPackMarketplaceTests : IDisposable
             if (parts.Length == 3 && parts[1] == "project")
                 return Json(new { id = parts[2], slug = parts[2], title = parts[2], project_type = resource ? "resourcepack" : "datapack" });
             string project = parts[1] == "version" ? "dependency" : parts[2];
-            var version = new { id = project + "-v", project_id = project, name = project, loaders = new[] { "datapack" },
+            var version = new { id = project + ((Updated && project == "root") ? "-v2" : "-v"), project_id = project, name = project, loaders = new[] { "datapack" },
                 game_versions = new[] { "1.21.4" }, version_type = "release",
                 dependencies = project == "root" ? new[] { new { project_id = "dependency", version_id = "dependency-v", dependency_type = "required" }} : [],
-                files = new[] { new { filename = project + ".zip", url = "https://cdn.modrinth.com/files/" + project, primary = true,
+                files = new[] { new { filename = project + ((Updated && project == "root") ? "-2.zip" : ".zip"), url = "https://cdn.modrinth.com/files/" + project, primary = true,
                      hashes = new { sha512 = Convert.ToHexString(SHA512.HashData(files[project])).ToLowerInvariant(), sha1 = Convert.ToHexString(SHA1.HashData(files[project])).ToLowerInvariant() } } } };
             return parts[1] == "version" ? Json(version) : Json(new[] { version });
         }
@@ -120,6 +121,44 @@ public sealed class JavaPackMarketplaceTests : IDisposable
         Assert.Equal("https://cdn.modrinth.com/files/root", url);
         Assert.Equal(40, checksum?.Length);
         Assert.Empty(Directory.EnumerateFileSystemEntries(serverRoot));
+    }
+
+    [Fact]
+    public async Task TrackedUpdateChangesFileNameButKeepsDisabledStateAndNeverOverwritesModifiedBytes()
+    {
+        var transport = new ModrinthFixture();
+        using var http = new HttpClient(transport);
+        var instance = new ServerInstance { Path = serverRoot,EngineType=EngineType.Paper,EngineVersion="1.21.4" };
+        var api = new ModrinthService(http);
+        var market = new JavaDataPackMarketplace(http);
+        await market.InstallAsync(instance,api,"root");
+        var orig = JavaDataPackLibrary.List(instance).Single(x=>x.Name=="root.zip");
+        await JavaDataPackLibrary.SetEnabledAsync(instance,orig,false);
+        transport.Updated = true;
+        var disabled = JavaDataPackLibrary.List(instance).Single(x=>x.Name=="root.zip");
+        var (prior,now) = await market.CheckUpdateAsync(instance,disabled,api);
+        Assert.NotEqual(prior.Version,now.Id);
+        await market.InstallAsync(instance,api,"root",approvedVersion:now.Id);
+        Assert.DoesNotContain(JavaDataPackLibrary.List(instance),x=>x.Name=="root.zip");
+        Assert.Contains(JavaDataPackLibrary.List(instance),x=>x.Name=="root-2.zip"&&!x.Enabled);
+        string path = Path.Combine(serverRoot,"world","datapacks.disabled","root-2.zip");
+        await File.AppendAllTextAsync(path, "user edit");
+        var before = await File.ReadAllBytesAsync(path);
+        await Assert.ThrowsAsync<IOException>(()=>market.InstallAsync(instance,api,"root",approvedVersion:now.Id));
+        Assert.Equal(before,await File.ReadAllBytesAsync(path));
+    }
+
+    [Fact]
+    public async Task DifferentFilenameCannotDuplicateInstalledPackIdentity()
+    {
+        var transport = new ModrinthFixture();
+        using var http = new HttpClient(transport);
+        var server = new ServerInstance { Path=serverRoot,EngineType=EngineType.Paper,EngineVersion="1.21.4" };
+        await new JavaDataPackMarketplace(http).InstallAsync(server,new ModrinthService(http),"root");
+        var copy=Path.Combine(serverRoot,"renamed.zip");
+        File.Copy(Path.Combine(serverRoot,"world","datapacks","root.zip"),copy);
+        await Assert.ThrowsAsync<IOException>(()=>JavaDataPackLibrary.ImportAsync(server,copy));
+        Assert.Equal(2,JavaDataPackLibrary.List(server).Count);
     }
 
     [Fact]

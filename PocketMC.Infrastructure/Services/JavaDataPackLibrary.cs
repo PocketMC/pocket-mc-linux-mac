@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 using PocketMC.Core.Models;
+using PocketMC.Infrastructure.Marketplace;
 
 namespace PocketMC.Infrastructure.Services;
 
@@ -53,10 +54,25 @@ public static class JavaDataPackLibrary
             await using (var output = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
                 await input.CopyToAsync(output, ct);
             await ValidateArchiveAsync(stage, ct);
+            DisallowDuplicateIdentity(instance, stage);
             ct.ThrowIfCancellationRequested();
             File.Move(stage, destination);
         }
         finally { if (File.Exists(stage)) File.Delete(stage); }
+    }
+
+    internal static void DisallowDuplicateIdentity(ServerInstance instance, string candidate, string? exceptFile = null)
+    {
+        var source = DataPackMetadataReader.ReadInnerIdentity(candidate, false);
+        string world = World(instance);
+        foreach (var installed in List(instance))
+        {
+            string path = Target(world, installed.Enabled ? Active : Disabled, installed.Name);
+            if (path == exceptFile) continue;
+            var identity = DataPackMetadataReader.ReadInnerIdentity(path, installed.IsDirectory);
+            if (DataPackMetadataReader.AreSamePackIdentity(source, identity, out var why))
+                throw new IOException($"This pack already exists as “{installed.Name}” ({why}). Nothing was overwritten.");
+        }
     }
 
     internal static async Task ValidateArchiveAsync(string path, CancellationToken ct)

@@ -73,6 +73,34 @@ public partial class SettingsAddonsVM
     }
 
     [RelayCommand]
+    private async Task CheckJavaDataPackUpdateAsync()
+    {
+        if (_instance is not { } instance || SelectedJavaDataPack is not { } item || !CanChangeJavaPacks()) return;
+        try
+        {
+            var http = App.Services?.GetService(typeof(System.Net.Http.HttpClient)) as System.Net.Http.HttpClient;
+            if (http == null) throw new InvalidOperationException("Marketplace not available.");
+            var source = JavaDataPackMarketplace.FindTracked(instance,item);
+            if (source == null)
+            {
+                var consent = await _dialogService.ShowDialogAsync("Identify local pack?", "Look up this file's checksum on Modrinth? The file isn't uploaded.", DialogType.Question, showCancel:true);
+                if (consent is not (DialogResult.Yes or DialogResult.Ok)) return;
+            }
+            Type kind = source?.Provider == "CurseForge" ? typeof(CurseForgeService) : typeof(ModrinthService);
+            var provider = App.Services?.GetService(kind) as IAddonProvider ?? throw new InvalidOperationException("Provider unavailable.");
+            var market = new JavaDataPackMarketplace(http);
+            var (installed, latest) = await market.CheckUpdateAsync(instance,item,provider);
+            if (!ReferenceEquals(instance,_instance)) return;
+            if (installed.Version == latest.Id) { JavaPackMessage = $"{item.Name} is up to date."; return; }
+            var answer = await _dialogService.ShowDialogAsync("Update data pack?",
+                $"Replace “{item.Name}” with “{latest.FileName}” from {provider.Name}? Its enabled/disabled state will be kept.", DialogType.Question, showCancel:true);
+            if (answer is not (DialogResult.Yes or DialogResult.Ok)) return;
+            await ChangeJavaPackAsync(instance, () => market.InstallAsync(instance,provider,installed.Project,approvedVersion:latest.Id), "Data pack updated.");
+        }
+        catch (Exception ex) { if (ReferenceEquals(instance,_instance)) JavaPackMessage=ex.Message; }
+    }
+
+    [RelayCommand]
     private async Task RemoveJavaDataPackAsync()
     {
         if (_instance is not { } instance || SelectedJavaDataPack is not { } item || !CanChangeJavaPacks()) return;
