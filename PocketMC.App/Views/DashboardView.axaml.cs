@@ -12,12 +12,24 @@ namespace PocketMC.App.Views
             InitializeComponent();
         }
 
-        private void ToggleHidden_OnClick(object? sender, RoutedEventArgs e)
+        private void InstanceMenu_OnOpening(object? sender, System.EventArgs e)
         {
-            // Flyouts have their own popup tree: don't look up a dashboard ancestor there.
-            if (sender is MenuItem { DataContext: InstanceCardViewModel card } &&
-                DataContext is DashboardViewModel vm && vm.ToggleHiddenCommand.CanExecute(card))
-                vm.ToggleHiddenCommand.Execute(card);
+            // A popup has its own visual root. Keep the clicked card as CommandParameter;
+            // resolve its commands from the dashboard that owns the flyout, not its presenter.
+            if (sender is not MenuFlyout flyout || DataContext is not DashboardViewModel vm) return;
+            foreach (var item in flyout.Items.OfType<MenuItem>())
+                item.Command = item.Tag switch
+                {
+                    nameof(vm.TogglePinCommand) => vm.TogglePinCommand,
+                    nameof(vm.ToggleHiddenCommand) => vm.ToggleHiddenCommand,
+                    nameof(vm.OpenConsoleCommand) => vm.OpenConsoleCommand,
+                    nameof(vm.OpenPlayersCommand) => vm.OpenPlayersCommand,
+                    nameof(vm.ExportInstanceCommand) => vm.ExportInstanceCommand,
+                    nameof(vm.CopyCrashReportCommand) => vm.CopyCrashReportCommand,
+                    nameof(vm.OpenFolderCommand) => vm.OpenFolderCommand,
+                    nameof(vm.DeleteInstanceCommand) => vm.DeleteInstanceCommand,
+                    _ => null,
+                };
         }
 
         private void InstanceCard_OnKeyDown(object? sender, KeyEventArgs e)

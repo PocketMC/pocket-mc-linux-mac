@@ -55,6 +55,27 @@ try
     SaveFrame("dashboard-show-all.png");
     Click(showAll);
     PumpUntil(() => dashboard.ListVm.Instances.Count == 1);
+    var options = window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Flyout is MenuFlyout);
+    Click(options);
+    var flyout = (MenuFlyout)options.Flyout!;
+    PumpUntil(() => flyout.IsOpen && flyout.Items.OfType<MenuItem>().Any(i => i.Header as string == "Hide Instance"));
+    var visibleCard = dashboard.ListVm.Instances.Single();
+    var menuItems = flyout.Items.OfType<MenuItem>().ToList();
+    Check(menuItems.All(i => ReferenceEquals(i.DataContext, visibleCard)), "popup items belong to the selected card");
+    Check(menuItems.Count == 8 && menuItems.All(i => i.Command != null && ReferenceEquals(i.CommandParameter, visibleCard)), "all eight popup actions have dashboard commands and the clicked card");
+    Click(menuItems.Single(i => i.Header as string == "Pin to Top"));
+    PumpUntil(() => visibleCard.IsPinned && !flyout.IsOpen);
+    Check(store.ListInstancesAsync().GetAwaiter().GetResult().Single(x => x.Name == visibleCard.Name).IsPinned, "clicking Pin persists the selected card");
+    options = window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Flyout is MenuFlyout);
+    Click(options);
+    flyout = (MenuFlyout)options.Flyout!;
+    PumpUntil(() => flyout.IsOpen);
+    menuItems = flyout.Items.OfType<MenuItem>().ToList();
+    Click(menuItems.Single(i => i.Header as string == "Hide Instance"));
+    PumpUntil(() => dashboard.ListVm.Instances.Count == 0 && !flyout.IsOpen);
+    Check(VisibleText("All servers are hidden"), "opening instance options and clicking Hide shows recoverable empty state");
+    Click(showAll);
+    PumpUntil(() => dashboard.ListVm.Instances.Count == 2);
     // Switch the selected language through the real Settings VM save path.
     var shell = (MainWindowViewModel)window.DataContext!;
     shell.NavigateSettingsCommand.Execute(null);
@@ -77,11 +98,12 @@ try
         .Any(t => t.IsEffectivelyVisible && t.Text == text);
     void Click(Control control)
     {
-        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
+        var top = TopLevel.GetTopLevel(control) ?? throw new InvalidOperationException("Unattached control");
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), top);
         if (point == null) throw new InvalidOperationException("Unattached checkbox");
-        window.MouseMove(point.Value);
-        window.MouseDown(point.Value, MouseButton.Left);
-        window.MouseUp(point.Value, MouseButton.Left);
+        top.MouseMove(point.Value);
+        top.MouseDown(point.Value, MouseButton.Left);
+        top.MouseUp(point.Value, MouseButton.Left);
     }
     void SaveFrame(string name)
     {

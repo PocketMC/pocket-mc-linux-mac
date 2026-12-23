@@ -242,29 +242,29 @@
                             AutomationProperties.Name="{loc:Tr 'Instance options'}" ToolTip.Tip="{loc:Tr 'Instance Options'}">
                       <lucide:LucideIcon Kind="EllipsisVertical" Size="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
                       <Button.Flyout>
-                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="InstanceMenu_OnOpening">
                           <MenuItem Header="{Binding PinMenuHeader}"
-                                    Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).TogglePinCommand}"
+                                    Tag="TogglePinCommand"
                                     CommandParameter="{Binding}"/>
-                          <MenuItem Header="{Binding VisibilityMenuHeader}" Click="ToggleHidden_OnClick"/>
+                          <MenuItem Header="{Binding VisibilityMenuHeader}" Tag="ToggleHiddenCommand" CommandParameter="{Binding}"/>
                           <MenuItem Header="{loc:Tr 'Open Console'}"
-                                    Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).OpenConsoleCommand}"
+                                    Tag="OpenConsoleCommand"
                                     CommandParameter="{Binding}"/>
                           <MenuItem Header="{loc:Tr 'Manage Players'}"
-                                    Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).OpenPlayersCommand}"
+                                    Tag="OpenPlayersCommand"
                                     CommandParameter="{Binding}"/>
                           <MenuItem Header="{loc:Tr 'Export Instance'}"
-                                    Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).ExportInstanceCommand}"
+                                    Tag="ExportInstanceCommand"
                                     CommandParameter="{Binding}"/>
                           <MenuItem Header="{loc:Tr 'Copy Crash Report'}"
-                                    Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).CopyCrashReportCommand}"
+                                    Tag="CopyCrashReportCommand"
                                     CommandParameter="{Binding}"/>
                           <MenuItem Header="{loc:Tr 'Open Folder'}"
-                                    Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).OpenFolderCommand}"
+                                    Tag="OpenFolderCommand"
                                     CommandParameter="{Binding}"/>
                           <Separator/>
                           <MenuItem Header="{loc:Tr 'Delete Instance'}" Foreground="#F87171"
-                                    Command="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).DeleteInstanceCommand}"
+                                    Tag="DeleteInstanceCommand"
                                     CommandParameter="{Binding}"/>
                         </MenuFlyout>
                       </Button.Flyout>
