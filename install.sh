@@ -177,8 +177,8 @@ if [ "$OS" = "Linux" ]; then
   mv -Tf "$linkstage/pocketmc" "$BIN_DIR/pocketmc"
   rmdir "$linkstage"
 
-  # Copy / Download icon for launcher
-  RAW_ICON_URL="https://raw.githubusercontent.com/$REPO/main/docs/assets/branding/logo.png"
+  # Use artwork from the same version; never fetch mutable main branch artwork.
+  RAW_ICON_URL="https://raw.githubusercontent.com/$REPO/$LATEST_TAG/docs/assets/branding/logo.png"
   if [ -f "$PAYLOAD/Assets/logo_highres.png" ]; then
     cp "$PAYLOAD/Assets/logo_highres.png" "$ICON_DIR/pocketmc.png"
   else

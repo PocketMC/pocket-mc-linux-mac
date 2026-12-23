@@ -23,3 +23,9 @@ Linux distro support needs recorded distro/version and display system; an Ubuntu
 run does not prove all distributions. Signed / notarized builds and in-app update
 installation require independent end-to-end evidence. Keep world data and credentials
 outside any uploaded traces, test fixtures or logs.
+
+## Platform prerequisites
+
+- Linux packages start with Debian 12/13 and Ubuntu 22.04/24.04 as **test targets**, not proven support. The DEB includes Avalonia's X11/font runtime dependencies, not development packages. Confirm package installation and actual GUI launch on a clean desktop for each claimed release ([Avalonia Linux packaging](https://docs.avaloniaui.net/docs/deployment/linux)).
+- Both the original Windows project and the first cross-platform port target .NET 8. Microsoft's [support table](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) lists 10 November 2026 as end of support. A self-contained binary carries this runtime; replacing a system SDK does not update the installed app. Retarget to a supported runtime, rerun the real package + game matrix, and reissue self-contained bundles before calling this a supported production release.
+- Linux scripted install/upgrade/uninstall fixtures: `bash scripts/tests/install-preserves-data.sh`. This creates only a fake home and synthetic package. A real previous-release upgrade and native OS smoke are separate gates.

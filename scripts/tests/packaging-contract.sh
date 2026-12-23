@@ -19,6 +19,9 @@ if command -v dpkg-deb >/dev/null; then
     bash scripts/build-deb.sh "$rid" 1.0.0 "$pub"
     deb="pocketmc_1.0.0_${arch}.deb"
     [[ $(dpkg-deb -f "$deb" Architecture) == "$arch" ]]
+    deps=$(dpkg-deb -f "$deb" Depends)
+    for required in libx11-6 libice6 libsm6 libfontconfig1; do [[ $deps == *"$required"* ]]; done
+    [[ $deps != *-dev* ]]
     dpkg-deb -x "$deb" "$dest"
     read -r entry _ < <(sed -n 's/^Exec=//p' "$dest/usr/share/applications/pocketmc.desktop")
     [[ $entry == /usr/bin/pocketmc && -L "$dest$entry" ]]

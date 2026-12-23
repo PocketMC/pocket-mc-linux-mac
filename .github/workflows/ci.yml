@@ -44,3 +44,10 @@ jobs:
 
       - name: Test
         run: dotnet test PocketMC.sln -c Debug --no-build --no-restore
+
+
+      - name: Verify Unix packaging contracts without installing or publishing
+        shell: bash
+        run: |
+          bash scripts/tests/packaging-contract.sh
+          bash scripts/tests/install-preserves-data.sh

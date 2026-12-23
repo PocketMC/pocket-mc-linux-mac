@@ -100,6 +100,8 @@ jobs:
       - name: Package Release Archive (tar.gz)
         if: steps.check_channel.outputs.skip == 'false' && matrix.archive_ext == 'tar.gz'
         run: |
+          mkdir -p publish/Assets
+          cp PocketMC.App/Assets/logo_highres.png publish/Assets/
           tar -czf PocketMC-${{ matrix.rid }}.tar.gz -C publish .
 
       - name: Package Linux Debian Package (.deb)

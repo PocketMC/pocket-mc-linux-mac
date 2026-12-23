@@ -53,7 +53,7 @@ Version: ${VERSION}
 Section: games
 Priority: optional
 Architecture: ${DEB_ARCH}
-Depends: libc6 (>= 2.27), libgcc-s1, libicu-dev | libicu74 | libicu72 | libicu70 | libicu66, libssl-dev | libssl3 | libssl1.1
+Depends: libc6, libgcc-s1, libstdc++6, zlib1g, ca-certificates, tzdata, libgssapi-krb5-2, libx11-6, libice6, libsm6, libfontconfig1, libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3
 Maintainer: DS Labs <contact@pocketmc.net>
 Description: PocketMC Desktop Server Manager
  A modern native desktop application for managing Minecraft Java,
