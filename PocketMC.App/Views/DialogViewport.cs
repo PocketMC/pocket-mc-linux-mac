@@ -37,10 +37,15 @@ internal static class DialogViewport
         var target = new Size(Math.Min(w * factor, availableWidth), Math.Min(h * factor, availableHeight));
         window.MinWidth = Math.Min(window.MinWidth, target.Width);
         window.MinHeight = Math.Min(window.MinHeight, target.Height);
+        window.MaxWidth = Math.Max(window.MinWidth, Math.Min(availableWidth, window.MaxWidth * factor));
+        window.MaxHeight = Math.Max(window.MinHeight, Math.Min(availableHeight, window.MaxHeight * factor));
         window.SizeToContent = SizeToContent.Manual;
         window.Width = target.Width; window.Height = target.Height;
         window.Content = null;
-        var body = new Grid { MinWidth = w, MinHeight = h, Width = w, Height = h };
+        // First reflow into the usable monitor height (e.g. backup list keeps its own scrolling).
+        // Only use an outer scrollbar below a readable minimum rather than scaling a clipped bitmap.
+        var minBodyW = Math.Min(w,360); var minBodyH = Math.Min(h,260);
+        var body = new Grid { MinWidth = minBodyW, MinHeight = minBodyH, Width = Math.Max(minBodyW,target.Width/factor), Height = Math.Max(minBodyH,target.Height/factor) };
         body.Children.Add(content);
         var zoom = new LayoutTransformControl { LayoutTransform = new ScaleTransform(factor, factor), Child = body };
         var viewport = new ScrollViewer
@@ -52,8 +57,8 @@ internal static class DialogViewport
         {
             if (change.NewSize.Width > 0 && change.NewSize.Height > 0)
             {
-                body.Width = Math.Max(w, Math.Floor(change.NewSize.Width / factor));
-                body.Height = Math.Max(h, Math.Floor(change.NewSize.Height / factor));
+                body.Width = Math.Max(minBodyW, Math.Floor(change.NewSize.Width / factor));
+                body.Height = Math.Max(minBodyH, Math.Floor(change.NewSize.Height / factor));
             }
         };
         window.Content = viewport;
