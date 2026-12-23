@@ -13,9 +13,13 @@ echo "==> Packaging macOS DMG for ${RID} (v${VERSION})..."
 
 case "$RID" in osx-arm64|osx-x64) ;; *) echo "Unsupported RID: $RID" >&2; exit 1;; esac
 [[ -f "$PUBLISH_DIR/PocketMC.App" ]] || { echo "Missing published PocketMC.App" >&2; exit 1; }
-for tool in hdiutil codesign ditto plutil sips iconutil lipo; do command -v "$tool" >/dev/null || { echo "Missing macOS tool: $tool" >&2; exit 1; }; done
+for tool in hdiutil codesign ditto plutil sips iconutil lipo otool python3; do command -v "$tool" >/dev/null || { echo "Missing macOS tool: $tool" >&2; exit 1; }; done
 case "$RID" in osx-arm64) cpu=arm64;; osx-x64) cpu=x86_64;; esac
 lipo -verify_arch "$cpu" "$PUBLISH_DIR/PocketMC.App"
+# The artifact's own native libraries determine its technical minimum; this
+# does not make older macOS versions maintained or tested.
+min_macos=$(python3 "$(dirname "$0")/macos-minimum-version.py" "$cpu" "$PUBLISH_DIR")
+echo "Native Mach-O deployment floor ($cpu): macOS $min_macos"
 
 TMP_BUILD_DIR=$(mktemp -d /tmp/pocketmc-dmg.XXXXXX)
 trap 'rm -rf "${TMP_BUILD_DIR}"' EXIT
@@ -55,7 +59,7 @@ cat <<EOF > "${APP_DIR}/Contents/Info.plist"
     <key>CFBundleVersion</key>
     <string>${VERSION}</string>
     <key>LSMinimumSystemVersion</key>
-    <string>10.15</string>
+    <string>${min_macos}</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>CFBundleURLTypes</key>

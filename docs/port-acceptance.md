@@ -59,3 +59,11 @@ and reselects the exact previous executable. No sudo, network fetches, enabling
 updates on system-wide/DEB installs, or changing a macOS trust setting. Linux needs
 the system Python 3 runtime to use this helper; other installs use their platform
 installer. Test the *whole* signed-update UI through the updater separately.
+
+
+The macOS packager reads the selected CPU's deployment target from each native
+Mach-O binary with `lipo` and `otool`, and uses the highest value in the app
+plist. That number only describes what the build linked against; it is not a
+claim that the app was tested there or that its .NET runtime is still serviced.
+Record tested hardware and OS versions separately. See the
+[.NET 8 supported OS history](https://github.com/dotnet/core/blob/main/release-notes/8.0/supported-os.md).

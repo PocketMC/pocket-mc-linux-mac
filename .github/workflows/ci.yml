@@ -49,6 +49,7 @@ jobs:
       - name: Verify Unix packaging contracts without installing or publishing
         shell: bash
         run: |
+          python3 scripts/tests/macos-minimum-version.py
           bash scripts/tests/packaging-contract.sh
           bash scripts/tests/install-preserves-data.sh
           bash scripts/tests/login-item-uninstall.sh
