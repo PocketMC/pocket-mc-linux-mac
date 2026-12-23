@@ -39,6 +39,35 @@ namespace PocketMC.Tests
     public class ServerConsoleViewModelTests
     {
         [Fact]
+        public async Task SelectingArchivedSessionMakesConsoleReadOnlyAndLeavesCurrentLogUntouched()
+        {
+            var dir=Directory.CreateTempSubdirectory("pocket-console-choice-");
+            try
+            {
+                var logs=Directory.CreateDirectory(Path.Combine(dir.FullName,"logs"));
+                File.WriteAllText(Path.Combine(logs.FullName,"pocketmc-last-session.log"),"previous session\n");
+                var i=new ServerInstance { Name="Server",Slug="example",Path=dir.FullName, EngineType=EngineType.Bedrock };
+                var instances=new FakeInstanceService(); instances.Instances.Add(i);
+                var source=new FakeConsoleLogService(); source.Logs.Add("current");
+                var runner=new FakeProcessRunner(); runner.RunningInfo[i.Slug]=(1,"Running");
+                using var vm=new ServerConsoleViewModel(instances,source,runner);
+                vm.Initialize(i); vm.CommandInput="allowl";
+                Assert.Contains(vm.Suggestions,s=>s.DisplayText=="allowlist");
+                Assert.NotNull(vm.AcceptSuggestion()); Assert.StartsWith("allowlist",vm.CommandInput);
+                Assert.Contains("Previous session",vm.SessionChoices);
+                vm.SelectedSession="Previous session"; Assert.False(vm.CanSendToLive);
+                vm.CommandInput="ignored"; await vm.SendCommandCommand.ExecuteAsync(null);
+                Assert.Equal("ignored",vm.CommandInput);
+                for(var n=0;n<50 && !vm.LogLines.Any(l=>l.Text=="previous session");n++)
+                { await Task.Delay(10); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }
+                Assert.Contains(vm.LogLines,l=>l.Text=="previous session");
+                source.TriggerLogReceived(i.Slug,"new live line");
+                Assert.DoesNotContain(vm.LogLines,l=>l.Text=="new live line");
+                vm.SelectedSession="Latest session"; Assert.True(vm.CanSendToLive);
+                Assert.Contains(vm.LogLines,l=>l.Text=="current");
+            } finally { dir.Delete(true); }
+        }
+        [Fact]
         public void ServerConsoleViewModel_ReceivesLogsForSelectedInstance()
         {
             var instService = new FakeInstanceService();
@@ -99,6 +128,7 @@ namespace PocketMC.Tests
             var logService = new FakeConsoleLogService();
             var processRunner = new FakeProcessRunner();
 
+            processRunner.RunningInfo[inst.Slug]=(1,"Running");
             using var vm = new ServerConsoleViewModel(instService, logService, processRunner);
             vm.SelectedInstance = inst;
 

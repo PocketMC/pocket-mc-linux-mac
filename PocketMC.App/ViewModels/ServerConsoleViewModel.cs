@@ -104,6 +104,7 @@ namespace PocketMC.App.ViewModels
         [NotifyPropertyChangedFor(nameof(IsReadOnlySessionLog))]
         [NotifyPropertyChangedFor(nameof(StatusText))]
         [NotifyPropertyChangedFor(nameof(StatusDotBrush))]
+        [NotifyPropertyChangedFor(nameof(CanSendToLive))]
         private bool _isServerOnline;
 
         [ObservableProperty]
@@ -141,7 +142,8 @@ namespace PocketMC.App.ViewModels
         private string _aiMarkdown = string.Empty;
 
         public GridLength AiPanelWidth => IsAiPanelOpen ? new GridLength(390) : new GridLength(0);
-        public bool IsReadOnlySessionLog => !IsServerOnline && !string.Equals(ServerState, "Starting", StringComparison.OrdinalIgnoreCase);
+        public bool CanSendToLive => IsServerOnline && IsLatestSession;
+        public bool IsReadOnlySessionLog => !IsLatestSession || (!IsServerOnline && !string.Equals(ServerState, "Starting", StringComparison.OrdinalIgnoreCase));
         public bool IsCrashBannerVisible => IsCrashed && !_crashBannerDismissed;
 
         public string StatusText => ServerState switch
@@ -282,7 +284,7 @@ namespace PocketMC.App.ViewModels
         [RelayCommand]
         public async Task CopyLogsAsync()
         {
-            var textToCopy = LogLines.Count > 0
+            var textToCopy = LogLines.Count > 0 || !IsLatestSession || !string.IsNullOrWhiteSpace(SearchQuery)
                 ? string.Join(Environment.NewLine, LogLines.Select(l => l.Text))
                 : string.Join(Environment.NewLine, _consoleLogService.GetLogs(SelectedInstance?.Slug ?? string.Empty));
 
@@ -309,6 +311,7 @@ namespace PocketMC.App.ViewModels
 
         partial void OnSelectedInstanceChanged(ServerInstance? value)
         {
+            _diskLines=Array.Empty<string>(); SelectedSession="Latest session"; RefreshSessions(); _ = LoadSelectedSessionAsync();
             _crashBannerDismissed = false;
             IsResourceWarningVisible = false;
             ReloadLogs();
@@ -336,6 +339,35 @@ namespace PocketMC.App.ViewModels
             _ => true
         };
 
+        [ObservableProperty] private IReadOnlyList<string> _sessionChoices = new[] { "Latest session" };
+        [ObservableProperty] private string? _selectedSession = "Latest session";
+        private IReadOnlyList<string> _diskLines = Array.Empty<string>();
+        private int _sessionGeneration;
+        public bool IsLatestSession => SelectedSession is null or "Latest session";
+        partial void OnSelectedSessionChanged(string? value)
+        {
+            OnPropertyChanged(nameof(IsLatestSession)); OnPropertyChanged(nameof(CanSendToLive)); OnPropertyChanged(nameof(IsReadOnlySessionLog)); DismissSuggestions();
+            _diskLines=Array.Empty<string>(); ReloadLogs(); _ = LoadSelectedSessionAsync();
+        }
+        private void RefreshSessions()
+        {
+            try { SessionChoices=SelectedInstance == null ? new[]{"Latest session"} : ConsoleLogHistoryService.GetAvailableSessions(SelectedInstance.Path); }
+            catch(IOException){ SessionChoices=new[]{"Latest session"}; }
+            catch(UnauthorizedAccessException){ SessionChoices=new[]{"Latest session"}; }
+            if(SelectedSession==null || !SessionChoices.Contains(SelectedSession)) SelectedSession="Latest session";
+        }
+        private async Task LoadSelectedSessionAsync()
+        {
+            int generation=++_sessionGeneration;
+            var instance=SelectedInstance;
+            var selection=SelectedSession;
+            if (instance==null || string.IsNullOrWhiteSpace(instance.Path) || selection==null || (IsLatestSession && _consoleLogService.GetLogs(instance.Slug).Count>0)) return;
+            IReadOnlyList<string> lines;
+            try { lines=await ConsoleLogHistoryService.LoadChoiceAsync(instance.Path,selection); }
+            catch(IOException){ return; } catch(UnauthorizedAccessException){ return; }
+            PostToUi(()=> { if (_sessionGeneration==generation && SelectedInstance?.Id==instance.Id && SelectedSession==selection) { _diskLines=lines; ReloadLogs(); } });
+        }
+
         private void ReloadLogs()
         {
             LogLines.Clear();
@@ -345,7 +377,8 @@ namespace PocketMC.App.ViewModels
                 return;
             }
 
-            var allLogs = _consoleLogService.GetLogs(SelectedInstance.Slug);
+            var allLogs = IsLatestSession ? _consoleLogService.GetLogs(SelectedInstance.Slug) : _diskLines;
+            if (IsLatestSession && allLogs.Count == 0) allLogs = _diskLines;
             ConsoleLogLevel prevLevel = ConsoleLogLevel.Info;
             foreach (var log in allLogs)
             {
@@ -364,12 +397,13 @@ namespace PocketMC.App.ViewModels
 
         private void OnLogReceived(string slug, string line)
         {
-            if (SelectedInstance != null && SelectedInstance.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase))
+            if (IsLatestSession && SelectedInstance != null && SelectedInstance.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase))
             {
                 if (string.IsNullOrWhiteSpace(SearchQuery) || ConsoleLogFilter.MatchesSearch(line, SearchQuery, IsRegexEnabled))
                 {
                     void AddLine()
                     {
+                        if (!IsLatestSession || SelectedInstance?.Slug != slug) return;
                         var prevLevel = LogLines.Count > 0 ? LogLines[^1].Level : ConsoleLogLevel.Info;
                         var logLine = new LogLine(line, prevLevel);
                         if (MatchesFilter(logLine.Level))
@@ -394,7 +428,7 @@ namespace PocketMC.App.ViewModels
 
         private async Task SendCommandAsync()
         {
-            if (string.IsNullOrWhiteSpace(CommandInput) || SelectedInstance == null) return;
+            if (!CanSendToLive || string.IsNullOrWhiteSpace(CommandInput) || SelectedInstance == null) return;
 
             var cmd = CommandInput.Trim();
             if (cmd.StartsWith('/'))
@@ -458,7 +492,7 @@ namespace PocketMC.App.ViewModels
             SuggestionIndex = Suggestions.Count == 0 ? -1 : 0;
         }
         public void DismissSuggestions() => SetSuggestions(CommandAutocompleteResult.Empty);
-        public void RefreshSuggestions(bool includeAll = false) => SetSuggestions(SelectedInstance == null || !IsServerOnline
+        public void RefreshSuggestions(bool includeAll = false) => SetSuggestions(SelectedInstance == null || !CanSendToLive
             ? CommandAutocompleteResult.Empty : CommandAutocompleteService.GetSuggestions(CommandInput, SelectedInstance.EngineType.ToString(), _completionPlayers, includeAll));
         public bool MoveSuggestion(int step)
         {
@@ -1017,6 +1051,9 @@ namespace PocketMC.App.ViewModels
             {
                 Dispatcher.UIThread.Post(() =>
                 {
+                    RefreshSessions();
+                    if (!IsLatestSession) return;
+                    _sessionGeneration++; _diskLines=Array.Empty<string>();
                     LogLines.Clear();
                     LogEntryCount = 0;
                 });
