@@ -15,11 +15,13 @@ namespace PocketMC.Infrastructure.Services
     public class InstanceService : IInstanceService
     {
         private readonly ISettingsService _settingsService;
+        private readonly TelemetryActionQueue? _usage;
         private readonly string _registryPath;
         private readonly List<ServerInstance> _cache = new();
 
-        public InstanceService(ISettingsService settingsService)
+        public InstanceService(ISettingsService settingsService, TelemetryActionQueue? usage = null)
         {
+            _usage = usage;
             _settingsService = settingsService;
             _registryPath = Path.Combine(_settingsService.GetSettingsDirectory(), "instances.json");
             LoadRegistry();
@@ -165,6 +167,7 @@ namespace PocketMC.Infrastructure.Services
                 SaveRegistry();
             }
 
+            _usage?.Record(created: true);
             return Task.FromResult(instance);
         }
 
@@ -181,6 +184,7 @@ namespace PocketMC.Infrastructure.Services
                     }
                     _cache.Remove(instance);
                     SaveRegistry();
+                    _usage?.Record(created: false);
                 }
             }
             return Task.CompletedTask;

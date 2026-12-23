@@ -53,7 +53,7 @@ public partial class AppSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _startMinimizedToTray;
     [ObservableProperty] private bool _minimizeToTrayOnClose;
     [ObservableProperty] private bool _keepComputerAwakeWhileServersRunning = true;
-    [ObservableProperty] private bool _enableTelemetry = true;
+    [ObservableProperty] private bool _enableTelemetry;
     [ObservableProperty] private int _consoleBufferSize = 5000;
 
     // 2. Storage & Data Root
@@ -290,7 +290,7 @@ public partial class AppSettingsViewModel : ObservableObject
         StartMinimizedToTray = s.StartMinimizedToTray;
         MinimizeToTrayOnClose = s.MinimizeToTrayOnClose;
         KeepComputerAwakeWhileServersRunning = s.KeepComputerAwakeWhileServersRunning;
-        EnableTelemetry = s.EnableTelemetry;
+        EnableTelemetry = DesktopTelemetryConsent.Enabled(s);
         ConsoleBufferSize = s.ConsoleBufferSize;
 
         EnableServerOnlineNotifications = s.EnableServerOnlineNotifications;
@@ -342,7 +342,7 @@ public partial class AppSettingsViewModel : ObservableObject
         s.StartMinimizedToTray = StartMinimizedToTray;
         s.MinimizeToTrayOnClose = MinimizeToTrayOnClose;
         s.KeepComputerAwakeWhileServersRunning = KeepComputerAwakeWhileServersRunning;
-        s.EnableTelemetry = EnableTelemetry;
+        DesktopTelemetryConsent.Set(s, EnableTelemetry);
         s.ConsoleBufferSize = ConsoleBufferSize;
 
         s.EnableServerOnlineNotifications = EnableServerOnlineNotifications;

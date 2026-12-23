@@ -73,6 +73,11 @@ namespace PocketMC.App
                     services.AddSingleton<IJavaService, JavaService>();
                     services.AddSingleton<IPHPService, PHPService>();
                     services.AddSingleton<IPreLaunchVerifier, PreLaunchVerifier>();
+                    services.AddSingleton<TelemetryActionQueue>();
+                    // Never use the shared client (redirects/cookies) for usage reporting.
+                    services.AddHostedService(sp => new DesktopTelemetryService(sp.GetRequiredService<ISettingsService>(),
+                        sp.GetRequiredService<IInstanceService>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<TelemetryActionQueue>(),
+                        sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DesktopTelemetryService>>()));
                     services.AddSingleton<IInstanceService, InstanceService>();
                     services.AddSingleton<IRebootScheduleService, RebootScheduleService>();
                     services.AddSingleton<ServerRebootSchedulerService>();

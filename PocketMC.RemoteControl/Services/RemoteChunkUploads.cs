@@ -36,8 +36,9 @@ internal sealed class RemoteChunkUploads
                 if (parts.Count >= 8) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
                 scratch ??= Directory.CreateTempSubdirectory("pocketmc-upload-").FullName;
                 var localFile = Path.Combine(scratch, Guid.NewGuid().ToString("N"));
-                using (new FileStream(localFile, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
-                    UnixCreateMode = OperatingSystem.IsWindows() ? null : UnixFileMode.UserRead | UnixFileMode.UserWrite })) { }
+                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+                if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                using (new FileStream(localFile, options)) { }
                 part = new(localFile, relative, count, 0, 0, DateTimeOffset.UtcNow);
                 parts.Add(key, part);
             }

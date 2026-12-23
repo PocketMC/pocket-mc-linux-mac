@@ -66,8 +66,8 @@
             </Grid>
             <Grid ColumnDefinitions="*, Auto">
               <StackPanel>
-                <TextBlock Text="{loc:Tr 'Anonymous usage telemetry'}" FontSize="14" FontWeight="Medium"/>
-                <TextBlock Text="{loc:Tr 'Share non-identifying crash &amp; usage counters to improve PocketMC.'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="Share optional PocketMC usage statistics" FontSize="14" FontWeight="Medium"/>
+                <TextBlock Text="Off unless you turn it on and save. Sends PocketMC a random install ID, app version and platform, app open/closed, running server counts and engine types, and create/delete counts. The service sees your IP and may infer country. No hardware ID, names, paths, players, logs or client location lookup. Turning it off forgets this install ID." TextWrapping="Wrap" Margin="0,0,14,0" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
               </StackPanel>
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableTelemetry, Mode=TwoWay}" OnContent="" OffContent=""/>
             </Grid>

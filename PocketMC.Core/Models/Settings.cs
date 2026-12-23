@@ -33,7 +33,10 @@ namespace PocketMC.Core.Models
 
         // Power Management & Behavior
         public bool KeepComputerAwakeWhileServersRunning { get; set; } = true;
-        public bool EnableTelemetry { get; set; } = true;
+        public bool EnableTelemetry { get; set; }
+        public int TelemetryConsentVersion { get; set; }
+        public Guid? TelemetryClientId { get; set; }
+        public Guid? TelemetryRegisteredClientId { get; set; }
 
         // CurseForge
         public string? CurseForgeApiKey { get; set; }
