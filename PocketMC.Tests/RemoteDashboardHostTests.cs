@@ -30,6 +30,67 @@ public class RemoteDashboardHostTests
     }
 
     [Fact]
+    public async Task ScopedOperatorUsesOnlyAssignedInstancesAndPermissionsAndCanLogOut()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var root = Directory.CreateTempSubdirectory().FullName;
+        var settings = new SettingsService(root);
+        var remote = settings.Settings.RemoteControl;
+        remote.Enabled = true;
+        remote.RequireAuthentication = true;
+        remote.Port = GetFreePort();
+        remote.Username = "Owner";
+        var auth = new RemoteAuthenticationService();
+        remote.PasswordHash = auth.HashPassword("fixture-owner");
+        var assigned = new ServerInstance { Id = Guid.NewGuid(), Name = "Assigned", Slug = "assigned", Path = root };
+        var other = new ServerInstance { Id = Guid.NewGuid(), Name = "Other", Slug = "other", Path = root };
+        var operatorUser = new RemoteControlUser { Username = "Builder", PasswordHash = auth.HashPassword("fixture-builder"),
+            AllowAllInstances = false, AllowRemoteServerSettings = true, AllowedInstanceIds = new() { assigned.Id } };
+        remote.Users.Add(operatorUser);
+        var instances = new FakeInstanceService();
+        instances.Instances.Add(assigned);
+        instances.Instances.Add(other);
+        var processes = new FakeProcessRunner();
+        var network = new LocalNetworkAddressService();
+        var audit = new RemoteAuditLogService(root);
+        var logs = new FakeConsoleLogService();
+        var host = new RemoteDashboardHost(settings, instances, processes, auth, audit, new RemoteRequestLimiter(),
+            new RemoteConsoleWebSocketHandler(logs), new RemoteTunnelManager(Array.Empty<IRemoteTunnelProvider>()),
+            network, new RemoteStatusService(instances, processes, new FakePlayerService(), new ProcessMetricsTracker(), network),
+            new RemoteInstanceControlService(instances, new RecordingRemoteLifecycle()),
+            new RemotePlayerActionService(instances, processes, audit));
+        try
+        {
+            await host.StartAsync(timeout.Token);
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{remote.Port}") };
+            async Task<HttpResponseMessage> SignIn() => await client.PostAsync("/api/login", new StringContent(
+                JsonSerializer.Serialize(new { username = "Builder", password = "fixture-builder" }), Encoding.UTF8, "application/json"), timeout.Token);
+            using var login = await SignIn();
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            using var list = await client.GetAsync("/api/instances", timeout.Token);
+            list.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await list.Content.ReadAsStringAsync(timeout.Token));
+            Assert.Equal(1, document.RootElement.GetArrayLength());
+            Assert.Equal(assigned.Id, document.RootElement[0].GetProperty("id").GetGuid());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/instances/{other.Id}/status", timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/instances/{assigned.Id}/properties", timeout.Token)).StatusCode);
+            operatorUser.AllowRemoteServerSettings = false;
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/instances/{assigned.Id}/properties", timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/logout", null, timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/instances", timeout.Token)).StatusCode);
+            using var again = await SignIn();
+            Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+            remote.Users.Clear();
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/instances", timeout.Token)).StatusCode);
+        }
+        finally
+        {
+            await host.StopAsync(CancellationToken.None);
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task RemoteDashboardHost_StartsAndServesRestEndpoints()
     {
         int port = GetFreePort();

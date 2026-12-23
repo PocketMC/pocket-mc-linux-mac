@@ -293,6 +293,7 @@
     "Check cancelled.": "检查已取消。",
     "Manage your servers in a browser. Start with local network access.": "在浏览器中管理服务器。先从本地网络访问开始。",
     "Cloudflare creates a temporary public address. Public access requires an owner password.": "Cloudflare 会创建临时公开地址。公开访问需要所有者密码。",
+    "Set an owner password before sharing a public dashboard.": "共享公开控制面板之前，请先设置所有者密码。",
     "Open Releases": "打开发布页面",
     "Check for Updates": "检查更新",
     "Check for updates for all tracked data packs": "检查所有已追踪数据包的更新",

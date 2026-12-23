@@ -22,6 +22,9 @@ namespace PocketMC.App.ViewModels;
 
 public sealed partial class RemoteControlViewModel : ObservableObject, IDisposable
 {
+    private readonly IInstanceService? _instanceService;
+    private IReadOnlyList<ServerInstance> _instanceChoices = Array.Empty<ServerInstance>();
+
     public sealed record RemoteAccessModeOption(RemoteAccessMode Mode, string Label);
 
     public static IReadOnlyList<RemoteAccessModeOption> RemoteAccessModeOptions { get; } =
@@ -172,9 +175,10 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         RemoteControlCoordinator coordinator,
         RemoteAuthenticationService authService,
         LocalNetworkAddressService networkAddressService,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null, IInstanceService? instanceService = null)
     {
         _settingsService = settingsService;
+        _instanceService = instanceService;
         _coordinator = coordinator;
         _authService = authService;
         _networkAddressService = networkAddressService;
@@ -195,7 +199,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         {
             foreach (var user in remote.Users)
             {
-                Users.Add(new RemoteControlUserViewModel(user, () => SaveSettings()));
+                Users.Add(new RemoteControlUserViewModel(user));
             }
         }
 
@@ -356,6 +360,17 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         IsAdminCredentialsExpanded = false;
     }
 
+    public async Task RefreshInstanceChoicesAsync()
+    {
+        if (_instanceService == null) return;
+        try
+        {
+            _instanceChoices = (await _instanceService.ListInstancesAsync()).ToArray();
+            foreach (var user in Users) user.SetInstances(_instanceChoices);
+        }
+        catch (Exception) { SetStatus("Couldn't load the servers. Existing access has not changed.", true); }
+    }
+
     [RelayCommand]
     private void AddUser()
     {
@@ -363,7 +378,8 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         {
             Username = $"User_{Users.Count + 1}"
         };
-        var userVm = new RemoteControlUserViewModel(user, () => SaveSettings()) { IsEditing = true };
+        var userVm = new RemoteControlUserViewModel(user) { IsEditing = true };
+        userVm.SetInstances(_instanceChoices);
         Users.Add(userVm);
         SelectedUser = userVm;
     }
@@ -453,7 +469,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
             {
                 user.Username = trimmedUsername;
                 user.SavedUsername = trimmedUsername;
-                user.Model.Username = trimmedUsername;
+                user.ApplyToModel();
                 user.IsEditing = false;
                 if (!SaveSettings()) return;
                 SetStatus($"User '{user.Username}' updated successfully.", false);
@@ -468,6 +484,8 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         user.Username = trimmedUsername;
         user.SavedUsername = trimmedUsername;
         user.PasswordHash = hashed;
+        user.Password = "";
+        user.ApplyToModel();
         user.IsEditing = false;
 
         if (!SaveSettings()) return;
