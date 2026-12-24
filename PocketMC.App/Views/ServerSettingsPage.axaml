@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:adaptive="using:PocketMC.App.Controls"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:PocketMC.App.Localization"
              xmlns:views="using:PocketMC.App.Views"
@@ -35,6 +36,20 @@
       <TextBlock Text="{loc:Tr 'Modify your instance setup, install addons, configure automated tasks and manage world files.'}"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13" Margin="40,0,0,0" TextWrapping="Wrap"/>
     </StackPanel>
+
+    <ComboBox x:Name="DetailPicker" DockPanel.Dock="Top" HorizontalAlignment="Stretch" Margin="0,0,0,8"
+              IsVisible="False" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
+              AutomationProperties.Name="{loc:Tr 'Server Configurations'}">
+      <ComboBoxItem Content="{loc:Tr 'Identity &amp; Performance'}"/>
+      <ComboBoxItem Content="{loc:Tr 'Version &amp; Updates'}"/>
+      <ComboBoxItem Content="{loc:Tr 'Gameplay Rules'}"/>
+      <ComboBoxItem Content="{loc:Tr 'World &amp; Files'}"/>
+      <ComboBoxItem Content="{loc:Tr 'Addons (Plugins/Mods)'}"/>
+      <ComboBoxItem Content="{loc:Tr 'Automated Backups'}"/>
+      <ComboBoxItem Content="{loc:Tr 'Restart &amp; Recovery'}"/>
+      <ComboBoxItem Content="{loc:Tr 'Configuration'}"/>
+      <ComboBoxItem Content="{loc:Tr 'AI Summaries'}" IsVisible="{Binding IsAiSummarizationAvailable}"/>
+    </ComboBox>
 
     <!-- STICKY BOTTOM ACTION BAR -->
     <Border DockPanel.Dock="Bottom"
@@ -83,10 +98,10 @@
     </Border>
 
     <!-- MAIN 2-COLUMN BODY: LEFT SIDEBAR NAV + RIGHT CONTENT CARD -->
-    <Grid ColumnDefinitions="230, 22, *">
+    <Grid x:Name="DetailLayout" ColumnDefinitions="230, 22, *">
 
       <!-- Left Navigation Rail -->
-      <Border Grid.Column="0"
+      <Border x:Name="DetailRail" Grid.Column="0"
               Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
               BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
               BorderThickness="1" CornerRadius="8" Padding="10" VerticalAlignment="Top">
@@ -192,19 +207,19 @@
               </Expander.Header>
 
               <StackPanel Spacing="16" Margin="4,8">
-                <Grid ColumnDefinitions="*, 20, *">
-                  <StackPanel Grid.Column="0" Spacing="4">
+                <adaptive:ResponsiveColumns Spacing="20" MinimumColumnWidth="235">
+                  <StackPanel Spacing="4">
                     <TextBlock Text="{loc:Tr 'Instance Name (Label)'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                     <TextBlock Text="{loc:Tr 'The display name for this instance in your dashboard.'}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBox Text="{Binding General.InstanceName, Mode=TwoWay}" Watermark="{loc:Tr 'My Epic Server'}" Margin="0,4,0,0"/>
                   </StackPanel>
 
-                  <StackPanel Grid.Column="2" Spacing="4">
+                  <StackPanel Spacing="4">
                     <TextBlock Text="{loc:Tr 'Instance Description'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                     <TextBlock Text="{loc:Tr &quot;A short note about this instance's purpose or configuration.&quot;}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBox Text="{Binding General.InstanceDescription, Mode=TwoWay}" Watermark="{loc:Tr 'Testing new mods...'}" Margin="0,4,0,0"/>
                   </StackPanel>
-                </Grid>
+                </adaptive:ResponsiveColumns>
 
                 <!-- Clickable dark_dirt.png Interactive Server List Preview Card -->
                 <Border BorderBrush="#000000" BorderThickness="2" Padding="8" IsVisible="{Binding IsJavaSettings}">
@@ -312,8 +327,8 @@
                   <TextBlock Text="{loc:Tr 'Network &amp; Port Configuration'}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
               </Expander.Header>
-              <Grid ColumnDefinitions="*, 20, *" Margin="4,8">
-                <StackPanel Grid.Column="0" Spacing="10">
+              <adaptive:ResponsiveColumns Spacing="20" MinimumColumnWidth="235" Margin="4,8">
+                <StackPanel Spacing="10">
                   <StackPanel Spacing="4">
                     <TextBlock Text="{loc:Tr 'Server Port'}" FontSize="13" FontWeight="SemiBold"/>
                     <TextBox Text="{Binding General.ServerPort, Mode=TwoWay}"/>
@@ -323,13 +338,13 @@
                     <TextBox Text="{Binding General.GeyserBedrockPort, Mode=TwoWay}"/>
                   </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="10">
+                <StackPanel Spacing="10">
                   <StackPanel Spacing="4">
                     <TextBlock Text="{loc:Tr 'Bind Server IP (Optional)'}" FontSize="13" FontWeight="SemiBold"/>
                     <TextBox Text="{Binding General.ServerIp, Mode=TwoWay}" Watermark="{loc:Tr '0.0.0.0 (All interfaces)'}"/>
                   </StackPanel>
                 </StackPanel>
-              </Grid>
+              </adaptive:ResponsiveColumns>
             </Expander>
 
             <!-- Performance & Memory Allocation -->
@@ -1031,11 +1046,11 @@
                   <ToggleSwitch Content="{loc:Tr 'Enable Query'}" IsChecked="{Binding Advanced.EnableQuery, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                   <ToggleSwitch Content="{loc:Tr 'Enable RCON'}" IsChecked="{Binding Advanced.EnableRcon, Mode=TwoWay}" Margin="0,4,24,4" OnContent="" OffContent=""/>
                 </WrapPanel>
-                <Grid ColumnDefinitions="*, 16, *" IsVisible="{Binding Advanced.EnableRcon}">
-                  <TextBox Grid.Column="0" Text="{Binding Advanced.RconPort, Mode=TwoWay}" Watermark="{loc:Tr 'RCON Port (25575)'}"/>
-                  <TextBox Grid.Column="2" Text="{Binding Advanced.RconPassword, Mode=TwoWay}" PasswordChar="*" Watermark="{loc:Tr 'RCON Password'}"/>
+                <adaptive:ResponsiveColumns Spacing="16" MinimumColumnWidth="235" IsVisible="{Binding Advanced.EnableRcon}">
+                  <TextBox Text="{Binding Advanced.RconPort, Mode=TwoWay}" Watermark="{loc:Tr 'RCON Port (25575)'}"/>
+                  <TextBox Text="{Binding Advanced.RconPassword, Mode=TwoWay}" PasswordChar="*" Watermark="{loc:Tr 'RCON Password'}"/>
 
-                </Grid>
+                </adaptive:ResponsiveColumns>
               </StackPanel>
             </Border>
 

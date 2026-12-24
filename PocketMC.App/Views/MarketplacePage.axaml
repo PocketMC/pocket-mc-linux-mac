@@ -8,7 +8,7 @@
              x:DataType="vm:MarketplaceViewModel"
              Background="Transparent">
 
-  <Grid RowDefinitions="Auto, *">
+  <Grid RowDefinitions="Auto,Auto,*">
     <!-- HEADER BAR -->
     <Border Grid.Row="0" Classes="card" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,12">
       <Grid ColumnDefinitions="Auto, *, Auto">
@@ -23,7 +23,7 @@
                    FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+        <StackPanel x:Name="HeaderStatus" Grid.Column="2" Orientation="Horizontal" Spacing="8">
           <ProgressBar IsIndeterminate="True" Width="90" Height="4"
                        IsVisible="{Binding IsSearching}" VerticalAlignment="Center"/>
           <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"
@@ -33,30 +33,40 @@
     </Border>
 
     <!-- CONTENT -->
-    <Grid Grid.Row="1" ColumnDefinitions="*, 320" Margin="20,16">
-      <Grid Grid.Column="0" RowDefinitions="Auto, *, Auto" Margin="0,0,16,0">
+    <ComboBox x:Name="SectionPicker" Grid.Row="1" IsVisible="False" SelectedIndex="0"
+              AutomationProperties.Name="{loc:Tr 'Marketplace'}" HorizontalAlignment="Stretch" Margin="10,6,10,0">
+      <ComboBoxItem Content="{loc:Tr 'Catalog Results'}"/>
+      <ComboBoxItem Content="{loc:Tr 'Installed Addons'}"/>
+    </ComboBox>
+    <Grid x:Name="CatalogLayout" Grid.Row="2" ColumnDefinitions="*,Auto" Margin="12,8">
+      <Grid x:Name="CatalogPane" Grid.Column="0" RowDefinitions="Auto, *, Auto">
         <!-- Filter Controls -->
         <Border Grid.Row="0" Classes="card" Padding="14,12" Margin="0,0,0,14">
-          <Grid ColumnDefinitions="*, 10, Auto, 10, Auto, 10, Auto, 10, Auto">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
             <TextBox Grid.Column="0" Text="{Binding SearchQuery, Mode=TwoWay}"
                      Watermark="{Binding SearchPlaceholder}">
               <TextBox.KeyBindings>
                 <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/>
               </TextBox.KeyBindings>
             </TextBox>
-
-            <ComboBox Grid.Column="2" ItemsSource="{Binding Providers}" SelectedItem="{Binding SelectedProvider, Mode=TwoWay}" Width="128"/>
-            <ComboBox Grid.Column="4" ItemsSource="{Binding Types}" SelectedItem="{Binding SelectedType, Mode=TwoWay}" Width="108"/>
-            <ComboBox Grid.Column="6" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort, Mode=TwoWay}"
-                      IsEnabled="{Binding CanSelectSort}" Width="128"/>
-
-            <Button Grid.Column="8" Command="{Binding SearchCommand}" Classes="primary" Padding="14,8">
+            <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding SearchCommand}" Classes="primary" Padding="14,8">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <lucide:LucideIcon Kind="Search" Size="15" VerticalAlignment="Center"/>
                 <TextBlock Text="{loc:Tr 'Search'}" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
-          </Grid>
+            </Grid>
+            <Expander x:Name="Filters" Header="{loc:Tr 'Filters'}" IsExpanded="True"
+                      HorizontalContentAlignment="Stretch">
+              <WrapPanel>
+            <ComboBox Margin="0,4,6,0" ItemsSource="{Binding Providers}" SelectedItem="{Binding SelectedProvider, Mode=TwoWay}" Width="128"/>
+            <ComboBox Margin="0,4,6,0" ItemsSource="{Binding Types}" SelectedItem="{Binding SelectedType, Mode=TwoWay}" Width="108"/>
+            <ComboBox Margin="0,4,0,0" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort, Mode=TwoWay}"
+                      IsEnabled="{Binding CanSelectSort}" Width="128"/>
+              </WrapPanel>
+            </Expander>
+          </StackPanel>
         </Border>
 
         <!-- Search Results -->
@@ -134,7 +144,7 @@
       </Grid>
 
       <!-- RIGHT SIDE: Installed Addons -->
-      <Border Grid.Column="1" Classes="card" Padding="14">
+      <Border x:Name="InstalledPane" Grid.Column="1" Classes="card" Padding="14" Width="320" Margin="12,0,0,0">
         <Grid RowDefinitions="Auto, *">
           <TextBlock Grid.Row="0" Text="{loc:Tr 'Installed Addons'}" FontSize="15" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,10"/>

@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:adaptive="using:PocketMC.App.Controls"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
@@ -71,10 +72,10 @@
           </Grid>
         </Border>
 
-        <Grid ColumnDefinitions="*, 18, *">
+        <adaptive:ResponsiveColumns Spacing="18" MinimumColumnWidth="350">
 
           <!-- Left Column: Server Identity, Software, Loader & Pumpkin Ports -->
-          <Border Grid.Column="0" Classes="card" Padding="20" VerticalAlignment="Top">
+          <Border Classes="card" Padding="20" VerticalAlignment="Top">
             <StackPanel Spacing="14">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <lucide:LucideIcon Kind="Server" Size="18" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
@@ -146,16 +147,16 @@
                 <StackPanel Spacing="10">
                   <TextBlock Text="{loc:Tr 'Pumpkin Listeners (Java TCP + Bedrock UDP)'}" FontSize="13" FontWeight="SemiBold"
                              Foreground="{DynamicResource TextPrimaryBrush}"/>
-                  <Grid ColumnDefinitions="*, 10, *">
-                    <StackPanel Grid.Column="0" Spacing="4">
+                  <adaptive:ResponsiveColumns Spacing="10" MinimumColumnWidth="235">
+                    <StackPanel Spacing="4">
                       <CheckBox IsChecked="{Binding PumpkinJavaEnabled, Mode=TwoWay}" Content="{loc:Tr 'Java Listener'}" FontSize="12"/>
                       <TextBox Text="{Binding ServerPort, Mode=TwoWay}" Watermark="25565"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" Spacing="4">
+                    <StackPanel Spacing="4">
                       <CheckBox IsChecked="{Binding PumpkinBedrockEnabled, Mode=TwoWay}" Content="{loc:Tr 'Bedrock (NetherNet)'}" FontSize="12"/>
                       <TextBox Text="{Binding PumpkinBedrockPort, Mode=TwoWay}" Watermark="19132"/>
                     </StackPanel>
-                  </Grid>
+                  </adaptive:ResponsiveColumns>
                   <Border Background="#183B82F6" BorderBrush="#403B82F6" BorderThickness="1" CornerRadius="6" Padding="10"
                           IsVisible="{Binding ShowPumpkinPlayitCallout}">
                     <TextBlock Text="{Binding PumpkinPlayitCalloutText}" FontSize="11" Foreground="#93C5FD" TextWrapping="Wrap"/>
@@ -166,7 +167,7 @@
           </Border>
 
           <!-- Right Column: World & Gameplay Settings -->
-          <Border Grid.Column="2" Classes="card" Padding="20" VerticalAlignment="Top">
+          <Border Classes="card" Padding="20" VerticalAlignment="Top">
             <StackPanel Spacing="14">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <lucide:LucideIcon Kind="Globe" Size="18" Foreground="#10B981"/>
@@ -183,27 +184,27 @@
                 <ComboBox ItemsSource="{Binding LevelTypes}" SelectedItem="{Binding SelectedLevelType}" HorizontalAlignment="Stretch"/>
               </StackPanel>
 
-              <Grid ColumnDefinitions="*, 12, *">
-                <StackPanel Grid.Column="0" Spacing="4">
+              <adaptive:ResponsiveColumns Spacing="12" MinimumColumnWidth="235">
+                <StackPanel Spacing="4">
                   <TextBlock Text="{loc:Tr 'Default Gamemode'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   <ComboBox ItemsSource="{Binding Gamemodes}" SelectedItem="{Binding SelectedGamemode}" HorizontalAlignment="Stretch"/>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="4">
+                <StackPanel Spacing="4">
                   <TextBlock Text="{loc:Tr 'World Difficulty'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   <ComboBox ItemsSource="{Binding Difficulties}" SelectedItem="{Binding SelectedDifficulty}" HorizontalAlignment="Stretch"/>
                 </StackPanel>
-              </Grid>
+              </adaptive:ResponsiveColumns>
 
-              <Grid ColumnDefinitions="*, 12, *">
-                <StackPanel Grid.Column="0" Spacing="4">
+              <adaptive:ResponsiveColumns Spacing="12" MinimumColumnWidth="235">
+                <StackPanel Spacing="4">
                   <TextBlock Text="{loc:Tr 'Players Limit'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   <TextBox Text="{Binding MaxPlayers, Mode=TwoWay}" Watermark="20"/>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="4">
+                <StackPanel Spacing="4">
                   <TextBlock Text="{loc:Tr 'Server Port'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   <TextBox Text="{Binding ServerPort, Mode=TwoWay}" Watermark="25565"/>
                 </StackPanel>
-              </Grid>
+              </adaptive:ResponsiveColumns>
 
               <StackPanel Spacing="4">
                 <TextBlock Text="{loc:Tr 'Custom World Archive (.zip / .mcworld)'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -214,7 +215,7 @@
               </StackPanel>
             </StackPanel>
           </Border>
-        </Grid>
+        </adaptive:ResponsiveColumns>
       </StackPanel>
     </ScrollViewer>
 
