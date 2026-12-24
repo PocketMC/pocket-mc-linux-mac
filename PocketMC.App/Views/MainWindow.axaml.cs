@@ -208,6 +208,12 @@ public partial class MainWindow : Window
                 return;
             }
             var action = ShellShortcut.Resolve(e.Key, e.KeyModifiers, OperatingSystem.IsMacOS(), e.Source is TextBox);
+            if (action == ShellShortcutAction.TogglePane && CompactNavigationButton.IsVisible)
+            {
+                CompactNavigationButton.Flyout?.ShowAt(CompactNavigationButton);
+                e.Handled = true;
+                return;
+            }
             var command = action switch
             {
                 ShellShortcutAction.Back when vm.CanNavigateBack => vm.NavigateBackCommand,

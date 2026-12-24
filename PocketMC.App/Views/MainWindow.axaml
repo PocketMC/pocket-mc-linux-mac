@@ -12,7 +12,7 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaChromeHints="PreferSystemChrome"
         ExtendClientAreaTitleBarHeightHint="40"
-        MinWidth="1024" MinHeight="680" Width="1160" Height="760">
+        MinWidth="480" MinHeight="360" Width="1160" Height="760">
 
   <Window.Styles>
     <Style Selector="TextBlock.memory-status">
@@ -119,6 +119,22 @@
 
           <!-- Left: Back button + Brand Icon + App Title & Breadcrumb -->
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+            <Button x:Name="CompactNavigationButton" IsVisible="False" Classes="subtle" Padding="8,5"
+                    AutomationProperties.Name="{loc:Tr 'Toggle Navigation Pane (Ctrl+B)'}"
+                    ToolTip.Tip="{loc:Tr 'Toggle Navigation Pane (Ctrl+B)'}">
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="CompactMenu_OnOpening">
+                  <MenuItem Header="{loc:Tr 'Dashboard'}" Command="{Binding NavigateDashboardCommand}"/>
+                  <MenuItem Header="{loc:Tr 'Tunnel'}" Command="{Binding NavigateTunnelCommand}"/>
+                  <MenuItem Header="{loc:Tr 'Remote Control'}" Command="{Binding NavigateRemoteControlCommand}"/>
+                  <MenuItem Header="{loc:Tr 'News'}" Command="{Binding NavigateNewsCommand}"/>
+                  <MenuItem Header="{loc:Tr 'Settings'}" Command="{Binding NavigateSettingsCommand}"/>
+                  <MenuItem Header="{loc:Tr 'Runtimes'}" Command="{Binding NavigateRuntimesCommand}"/>
+                  <MenuItem Header="{loc:Tr 'About'}" Command="{Binding NavigateAboutCommand}"/>
+                </MenuFlyout>
+              </Button.Flyout>
+              <lucide:LucideIcon Kind="Menu" Size="16"/>
+            </Button>
             <Button Command="{Binding NavigateBackCommand}"
                     IsVisible="{Binding CanNavigateBack}"
                     Classes="subtle"
@@ -203,7 +219,7 @@
       <Grid x:Name="ZoomBody" ColumnDefinitions="Auto, *">
 
         <!-- Collapsible NavigationView Sidebar Rail -->
-        <Border Grid.Column="0"
+        <Border x:Name="NavigationRail" Grid.Column="0"
                 Width="{Binding SidebarWidth}"
                 Background="#0AFFFFFF"
                 BorderBrush="{DynamicResource CardBorderBrush}"
