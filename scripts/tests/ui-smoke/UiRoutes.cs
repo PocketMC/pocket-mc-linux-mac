@@ -132,6 +132,7 @@ internal static class UiRoutes
             Render();
             if(Hit() is {} afterScroll) return afterScroll;
         }
+        Console.WriteLine($"MISSED {Name(control)} local={control.Bounds} global={control.TranslatePoint(new Point(control.Bounds.Width/2,control.Bounds.Height/2),window)}; scrolls={string.Join(" | ", control.GetVisualAncestors().OfType<ScrollViewer>().Select(s => $"{s.Name} vp={s.Viewport} ext={s.Extent} offset={s.Offset}"))}");
         return null;
         Point? Hit()
         {

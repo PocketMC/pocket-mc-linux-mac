@@ -36,7 +36,7 @@ public partial class MainWindow
         // Reflow before scrolling. Below the minimum readable size, preserve access
         // to controls with the outer viewport instead of squeezing text to zero.
         ZoomBody.Width = Math.Max(420, logicalWidth);
-        ZoomBody.Height = Math.Max(460, Math.Floor(actual.Height / _clientZoom));
+        ZoomBody.Height = Math.Max(300, Math.Floor(actual.Height / _clientZoom));
     }
 
     private void CompactMenu_OnOpening(object? sender, EventArgs args)
