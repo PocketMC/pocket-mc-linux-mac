@@ -46,11 +46,20 @@ internal static class UiRoutes
             CheckRoute<ServerConsolePage>("console", () => dash.OpenConsoleCommand.Execute(card),
                 view => view.GetVisualDescendants().OfType<ToggleButton>().First(x => x.IsEffectivelyVisible && x.IsEffectivelyEnabled));
             CheckRoute<ServerSettingsPage>("server-settings", () => dash.ServerSettingsCommand.Execute(card),
-                view => view.GetVisualDescendants().OfType<Button>().Single(b => b.CommandParameter as string == "3"));
+                view => view.FindControl<ComboBox>("DetailPicker") is { IsEffectivelyVisible: true } picker ? picker :
+                    view.GetVisualDescendants().OfType<Button>().Single(b => b.CommandParameter as string == "3"));
             if (shell.CurrentViewModel is ServerSettingsViewModel worldPage)
             {
                 var tab = window.GetVisualDescendants().OfType<Button>().Single(b=>b.Command==worldPage.SelectTabCommand && b.CommandParameter as string == "3");
-                if (Reach(window,tab) is {} p)
+                if(window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "DetailPicker") is { IsEffectivelyVisible: true } picker)
+                {
+                    if(Reach(window,picker) == null) throw new InvalidOperationException("Cannot reach compact section picker");
+                    picker.SelectedIndex = 3;
+                    Render();
+                    if (worldPage.SelectedTabIndex != 3 || !worldPage.World.AvailableWorlds.Contains("Garden"))
+                        throw new InvalidOperationException("Compact World & Files selection failed.");
+                }
+                else if (Reach(window,tab) is {} p)
                 {
                     window.MouseDown(p, MouseButton.Left); window.MouseUp(p, MouseButton.Left); Render();
                     if (worldPage.SelectedTabIndex != 3 || !worldPage.World.AvailableWorlds.Contains("Garden"))
@@ -123,6 +132,7 @@ internal static class UiRoutes
             Render();
             if(Hit() is {} afterScroll) return afterScroll;
         }
+        Console.WriteLine($"MISSED {Name(control)} local={control.Bounds} global={control.TranslatePoint(new Point(control.Bounds.Width/2,control.Bounds.Height/2),window)}; scrolls={string.Join(" | ", control.GetVisualAncestors().OfType<ScrollViewer>().Select(s => $"{s.Name} vp={s.Viewport} ext={s.Extent} offset={s.Offset}"))}");
         return null;
         Point? Hit()
         {

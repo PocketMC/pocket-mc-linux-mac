@@ -29,10 +29,20 @@ public partial class MainWindow
     private void UpdateClientViewport(Size actual)
     {
         if (ZoomBody == null || actual.Width <= 0 || actual.Height <= 0) return;
-        // Keep the same minimum logical canvas as the unzoomed desktop, so nested
-        // configuration columns do not collapse into each other at large zoom. An outer
-        // scroll bar exposes the remaining area; page-level scrolling still works.
-        ZoomBody.Width = Math.Max(1024, Math.Floor(actual.Width / _clientZoom));
-        ZoomBody.Height = Math.Max(680, Math.Floor(actual.Height / _clientZoom));
+        double logicalWidth = Math.Floor(actual.Width / _clientZoom);
+        bool compact = logicalWidth < 720;
+        NavigationRail.IsVisible = !compact;
+        CompactNavigationButton.IsVisible = compact;
+        // Reflow before scrolling. Below the minimum readable size, preserve access
+        // to controls with the outer viewport instead of squeezing text to zero.
+        ZoomBody.Width = Math.Max(420, logicalWidth);
+        ZoomBody.Height = Math.Max(300, Math.Floor(actual.Height / _clientZoom));
+    }
+
+    private void CompactMenu_OnOpening(object? sender, EventArgs args)
+    {
+        // Popup content is hosted in a different visual root.
+        if (sender is MenuFlyout menu)
+            foreach (var item in menu.Items.OfType<MenuItem>()) item.DataContext = DataContext;
     }
 }

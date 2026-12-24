@@ -41,7 +41,7 @@
 
   <Grid RowDefinitions="Auto, *">
     <!-- Top Header -->
-    <Grid Grid.Row="0" Margin="28,20,28,12" ColumnDefinitions="Auto, Auto, *, Auto">
+    <Grid x:Name="HeaderGrid" Grid.Row="0" Margin="28,16,28,12" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto, Auto, *, Auto">
       <TextBlock Grid.Column="0" Text="{loc:Tr 'Instances'}" FontSize="24" FontWeight="Bold"
                  Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0"/>
       <Button Grid.Column="1" Command="{Binding NewInstanceCommand}"
@@ -52,12 +52,12 @@
         </StackPanel>
       </Button>
 
-      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <WrapPanel x:Name="HeaderActions" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
         <CheckBox Content="{Binding ListVm.ShowAllLabel}" IsVisible="{Binding ListVm.ShowVisibilityFilter}"
                   IsChecked="{Binding ListVm.ShowAllInstances, Mode=TwoWay}"
-                  VerticalAlignment="Center" ToolTip.Tip="{loc:Tr 'Show all server instances including hidden ones'}"/>
+                  VerticalAlignment="Center" Margin="0,0,8,0" ToolTip.Tip="{loc:Tr 'Show all server instances including hidden ones'}"/>
         <Button Command="{Binding NavigateToImportCommand}"
-                Classes="secondary" Padding="12,7">
+                Classes="secondary" Padding="12,7" Margin="0,0,8,0">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <lucide:LucideIcon Kind="ArchiveRestore" Size="14"/>
             <TextBlock Text="{loc:Tr 'Import'}"/>
@@ -67,7 +67,7 @@
                 Classes="secondary" Padding="12,7" ToolTip.Tip="{loc:Tr 'Refresh Instances'}">
           <lucide:LucideIcon Kind="RefreshCw" Size="14"/>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </Grid>
 
     <!-- Main Scroll Content -->

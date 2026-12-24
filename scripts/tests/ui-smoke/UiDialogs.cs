@@ -35,6 +35,8 @@ internal static class UiDialogs
                     if(cancel!=null) break;
                     Thread.Sleep(10);
                 }while(DateTime.UtcNow<expires);
+                if(dialog.ClientSize.Width > owner.ClientSize.Width || dialog.ClientSize.Height > owner.ClientSize.Height)
+                    throw new InvalidOperationException($"{name} exceeds owner at {scale}%: {dialog.ClientSize} vs {owner.ClientSize}");
                 if(cancel==null)throw new InvalidOperationException($"Missing cancel: {name}/{scale}");
                 var actual = cancel.TranslatePoint(new Point(10,0),dialog)!.Value.X-cancel.TranslatePoint(default,dialog)!.Value.X;
                 if(Math.Abs(actual-10*scale/100d)>.1) throw new InvalidOperationException($"{name} did not honor {scale}%: {actual}");

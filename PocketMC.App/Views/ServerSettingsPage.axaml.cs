@@ -15,6 +15,15 @@ namespace PocketMC.App.Views
         public ServerSettingsPage()
         {
             InitializeComponent();
+            SizeChanged += (_, args) =>
+            {
+                bool compact = args.NewSize.Width < 720;
+                if (compact == DetailPicker.IsVisible) return;
+                DetailRail.IsVisible = !compact;
+                DetailPicker.IsVisible = compact;
+                DetailLayout.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : 230);
+                DetailLayout.ColumnDefinitions[1].Width = new GridLength(compact ? 0 : 22);
+            };
             DataContextChanged += (_, _) => HookViewModel(DataContext as ServerSettingsViewModel);
         }
 

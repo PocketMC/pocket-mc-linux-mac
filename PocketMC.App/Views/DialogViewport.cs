@@ -14,7 +14,19 @@ internal static class DialogViewport
     private static IDisposable? _subscription;
 
     public static void Install() =>
-        _subscription ??= Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => Apply(window));
+        _subscription ??= Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+        {
+            // Avalonia raises the routed WindowOpenedEvent BEFORE ShowDialog sets Owner.
+            // The instance Opened event runs after owner, scaling and client size are established.
+            window.Opened += OnOpened;
+        });
+
+    private static void OnOpened(object? sender, EventArgs args)
+    {
+        if (sender is not Window window) return;
+        window.Opened -= OnOpened;
+        Apply(window);
+    }
 
     private static void Apply(Window window)
     {
@@ -27,6 +39,12 @@ internal static class DialogViewport
         var work = screen is null ? new Size(1160, 760) : screen.WorkingArea.Size.ToSize(screen.Scaling);
         // Allow for native title bar and panel; the remaining window must fit on the active monitor.
         double availableWidth = Math.Max(120, work.Width - 20), availableHeight = Math.Max(100, work.Height - 52);
+        // A modal centered on a small owner must not expand across a much larger monitor.
+        if (window.Owner is Window owner && owner.ClientSize.Width > 0 && owner.ClientSize.Height > 0)
+        {
+            availableWidth = Math.Min(availableWidth, Math.Max(120, owner.ClientSize.Width - 16));
+            availableHeight = Math.Min(availableHeight, Math.Max(100, owner.ClientSize.Height - 44));
+        }
         static double Extent(double explicitSize, double client, double desired, double fallback) =>
             double.IsFinite(explicitSize) && explicitSize > 0 ? explicitSize :
             client > 0 ? client : desired > 0 && double.IsFinite(desired) ? desired : fallback;

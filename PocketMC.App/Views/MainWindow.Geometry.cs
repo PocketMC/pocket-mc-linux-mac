@@ -18,8 +18,8 @@ public partial class MainWindow
         var h = height.HasValue && double.IsFinite(height.Value) && height.Value > 0 ? height.Value : fallback.Height;
         if (!double.IsFinite(w) || w <= 0) w = 1160;
         if (!double.IsFinite(h) || h <= 0) h = 760;
-        return new Size(Math.Clamp(w, Math.Min(1024, widthLimit), widthLimit),
-                        Math.Clamp(h, Math.Min(680, heightLimit), heightLimit));
+        return new Size(Math.Clamp(w, Math.Min(480, widthLimit), widthLimit),
+                        Math.Clamp(h, Math.Min(360, heightLimit), heightLimit));
     }
 
     private void RestoreShellGeometry()
@@ -29,8 +29,8 @@ public partial class MainWindow
         var config = App.Services?.GetService<ISettingsService>()?.Settings;
         var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
         var area = screen is null ? new Size(1160, 760) : screen.WorkingArea.Size.ToSize(screen.Scaling);
-        MinWidth = Math.Min(1024, Math.Max(1, area.Width));
-        MinHeight = Math.Min(680, Math.Max(1, area.Height));
+        MinWidth = Math.Min(480, Math.Max(1, area.Width));
+        MinHeight = Math.Min(360, Math.Max(1, area.Height));
         _lastNormalSize = FitWindowSize(config?.WindowWidth, config?.WindowHeight, new Size(Width, Height), area);
         Width = _lastNormalSize.Width;
         Height = _lastNormalSize.Height;

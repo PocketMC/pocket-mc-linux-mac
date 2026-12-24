@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:adaptive="using:PocketMC.App.Controls"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
@@ -263,9 +264,9 @@
 
             <!-- Live Side-by-Side Preview Cards -->
             <TextBlock Text="{loc:Tr 'Live Profile Preview'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
-            <Grid ColumnDefinitions="*, 14, *">
+            <adaptive:ResponsiveColumns Spacing="14" MinimumColumnWidth="235">
               <!-- Active Card -->
-              <Border Grid.Column="0" Classes="card-secondary" Padding="14">
+              <Border Classes="card-secondary" Padding="14">
                 <StackPanel Spacing="8">
                   <TextBlock Text="{loc:Tr 'Playing PocketMC'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                   <Grid ColumnDefinitions="Auto, 12, *">
@@ -283,7 +284,7 @@
               </Border>
 
               <!-- Idle Card -->
-              <Border Grid.Column="2" Classes="card-secondary" Padding="14" Opacity="0.85">
+              <Border Classes="card-secondary" Padding="14" Opacity="0.85">
                 <StackPanel Spacing="8">
                   <Grid ColumnDefinitions="*, Auto">
                     <TextBlock Text="{loc:Tr 'Idle State'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -299,7 +300,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-            </Grid>
+            </adaptive:ResponsiveColumns>
 
             <!-- Presence Toggles -->
             <WrapPanel>
@@ -398,16 +399,16 @@
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableAiSummarization, Mode=TwoWay}" OnContent="" OffContent=""/>
             </Grid>
 
-            <Grid ColumnDefinitions="*, 14, *">
-              <StackPanel Grid.Column="0" Spacing="4">
+            <adaptive:ResponsiveColumns Spacing="14" MinimumColumnWidth="235">
+              <StackPanel Spacing="4">
                 <TextBlock Text="{loc:Tr 'AI Provider'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding AiProviderOptions}" SelectedItem="{Binding AiProvider}" HorizontalAlignment="Stretch"/>
               </StackPanel>
-              <StackPanel Grid.Column="2" Spacing="4">
+              <StackPanel Spacing="4">
                 <TextBlock Text="{loc:Tr 'Model Name'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding AiModel, Mode=TwoWay}" Watermark="gemini-3.8-flash / qwen3:8b"/>
               </StackPanel>
-            </Grid>
+            </adaptive:ResponsiveColumns>
 
             <StackPanel Spacing="4">
               <TextBlock Text="{loc:Tr 'API Key'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>

@@ -10,6 +10,14 @@ namespace PocketMC.App.Views
         public DashboardView()
         {
             InitializeComponent();
+            SizeChanged += (_, e) =>
+            {
+                bool compact = e.NewSize.Width < 720;
+                Grid.SetRow(HeaderActions, compact ? 1 : 0);
+                Grid.SetColumn(HeaderActions, compact ? 0 : 3);
+                Grid.SetColumnSpan(HeaderActions, compact ? 4 : 1);
+                HeaderActions.Margin = compact ? new Avalonia.Thickness(0, 8, 0, 0) : default;
+            };
         }
 
         private void InstanceMenu_OnOpening(object? sender, System.EventArgs e)

@@ -97,6 +97,18 @@ try
     {
         settingsVm.SelectedUiScaling = percentage;
         var toggle = window.GetVisualDescendants().OfType<Button>().Single(b => b.Command == shell.TogglePaneCommand);
+        var compactNav = window.FindControl<Button>("CompactNavigationButton")!;
+        if (compactNav.IsEffectivelyVisible)
+        {
+            PumpUntil(() => compactNav.Bounds.Width > 0 && compactNav.Bounds.Height > 0);
+            var hit = UiRoutes.Reach(window, compactNav) ?? throw new InvalidOperationException("Compact navigation button is offscreen");
+            window.MouseMove(hit); window.MouseDown(hit, MouseButton.Left); window.MouseUp(hit, MouseButton.Left);
+            var navigation = (MenuFlyout)compactNav.Flyout!;
+            PumpUntil(() => navigation.IsOpen && navigation.Items.OfType<MenuItem>().All(item => item.Command != null));
+            Check(navigation.Items.Count == 7, $"compact menu exposes all seven destinations at {percentage}%");
+            navigation.Hide();
+            continue;
+        }
         var before = shell.IsPaneOpen;
         PumpUntil(() => toggle.Bounds.Width > 0 && Math.Abs(
             (toggle.TranslatePoint(new Point(10, 0), window)!.Value.X - toggle.TranslatePoint(default, window)!.Value.X)
@@ -149,6 +161,7 @@ try
     PumpUntil(() => !shell.IsWallpaperActive && !layer.IsVisible && layer.Source == null);
     Check(true, "real window reloads a replaced local wallpaper and detaches it when disabled");
     if (args.Contains("--dialogs")) UiDialogs.Run(window, settings, themes, screenshotDir);
+    if (args.Contains("--responsive")) { LocalizationService.Instance.SetLanguage("en"); UiAdaptiveSizes.Run(window, shell, settings, host.Services, screenshotDir); }
     if (matrix) UiRoutes.Run(window, dashboard, shell, settings, themes, screenshotDir, host.Services);
     var viewport = window.ClientSize;
     window.Close();

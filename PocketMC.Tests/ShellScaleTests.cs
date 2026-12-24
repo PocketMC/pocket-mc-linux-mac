@@ -34,7 +34,8 @@ public sealed class ShellScaleTests
         var fallback = new Size(1160, 760);
         Assert.Equal(new Size(1100, 700), MainWindow.FitWindowSize(1100, 700, fallback, new Size(1920, 1080)));
         Assert.Equal(new Size(900, 580), MainWindow.FitWindowSize(9000, 4000, fallback, new Size(900, 580)));
+        Assert.Equal(new Size(600, 500), MainWindow.FitWindowSize(600, 500, fallback, new Size(1600, 900)));
         Assert.Equal(fallback, MainWindow.FitWindowSize(double.NaN, double.PositiveInfinity, fallback, new Size(1920, 1080)));
-        Assert.Equal(new Size(1024, 680), MainWindow.FitWindowSize(12, 25, fallback, new Size(1920, 1080)));
+        Assert.Equal(new Size(480, 360), MainWindow.FitWindowSize(12, 25, fallback, new Size(1920, 1080)));
     }
 }

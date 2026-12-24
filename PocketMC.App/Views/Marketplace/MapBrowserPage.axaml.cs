@@ -10,6 +10,14 @@ public partial class MapBrowserPage : UserControl
     {
         InitializeComponent();
         KeyDown += OnPageKeyDown;
+        bool? previousCompact = null;
+        SizeChanged += (_, args) =>
+        {
+            var compact = args.NewSize.Width < 800;
+            if (previousCompact == compact) return;
+            previousCompact = compact;
+            Filters.IsExpanded = !compact;
+        };
     }
 
     private async void OnPageKeyDown(object? sender, KeyEventArgs e)
