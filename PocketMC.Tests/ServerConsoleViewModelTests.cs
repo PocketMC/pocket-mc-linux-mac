@@ -41,6 +41,24 @@ namespace PocketMC.Tests
     public class ServerConsoleViewModelTests
     {
         [Fact]
+        public void LeavingConsoleStopsDisplayUpdatesAndReturningResynchronizesWithoutStoppingServer()
+        {
+            var inst = new ServerInstance { Name = "Test", Slug = "test" };
+            var instances = new FakeInstanceService(); instances.Instances.Add(inst);
+            var logs = new FakeConsoleLogService();
+            var runner = new FakeProcessRunner(); runner.RunningInfo[inst.Slug] = (42, "Running");
+            using var vm = new ServerConsoleViewModel(instances, logs, runner);
+            vm.Initialize(inst);
+            vm.SetRouteActive(false);
+            logs.WriteLog(inst.Slug, "while-away");
+            Assert.DoesNotContain(vm.LogLines, l => l.Text == "while-away");
+            vm.SetRouteActive(true);
+            vm.SetRouteActive(true);
+            Assert.Single(vm.LogLines.Where(l => l.Text == "while-away"));
+            Assert.Equal((42, "Running"), runner.RunningInfo[inst.Slug]);
+        }
+
+        [Fact]
         public async Task SelectingArchivedSessionMakesConsoleReadOnlyAndLeavesCurrentLogUntouched()
         {
             var dir=Directory.CreateTempSubdirectory("pocket-console-choice-");

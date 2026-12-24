@@ -33,7 +33,7 @@ namespace PocketMC.App.ViewModels
         }
     }
 
-    public partial class ServerConsoleViewModel : ObservableObject, IDisposable
+    public partial class ServerConsoleViewModel : ObservableObject, IDisposable, Navigation.IActiveDesktopRoute
     {
         private readonly IInstanceService _instanceService;
         private readonly IConsoleLogService _consoleLogService;
@@ -214,6 +214,30 @@ namespace PocketMC.App.ViewModels
             DismissCrashBannerCommand = new RelayCommand(DismissCrashBanner);
             OptimizeServerCommand = new AsyncRelayCommand(OptimizeServerAsync);
 
+            SetRouteActive(true);
+            RefreshInstances();
+        }
+
+        private bool _routeActive;
+        private bool _disposed;
+        public void SetRouteActive(bool active)
+        {
+            if (_disposed || _routeActive == active) return;
+            _routeActive = active;
+            if (!active)
+            {
+                _metricsTimer?.Stop();
+                _metricsTimer = null;
+                _consoleLogService.LogReceived -= OnLogReceived;
+                _consoleLogService.LogsCleared -= OnLogsCleared;
+                _processRunner.StateChanged -= OnProcessStateChanged;
+                if (_summarizationService != null)
+                {
+                    _summarizationService.SummarizationStarted -= OnSummarizationStarted;
+                    _summarizationService.SummarizationCompleted -= OnSummarizationCompleted;
+                }
+                return;
+            }
             _consoleLogService.LogReceived += OnLogReceived;
             _consoleLogService.LogsCleared += OnLogsCleared;
             _processRunner.StateChanged += OnProcessStateChanged;
@@ -224,7 +248,12 @@ namespace PocketMC.App.ViewModels
             }
 
             StartMetricsMonitor();
-            RefreshInstances();
+            if (SelectedInstance != null)
+            {
+                ReloadLogs();
+                UpdateCrashedState();
+                _ = RefreshPlayerStatusAsync();
+            }
         }
 
         public void Initialize(ServerInstance instance)
@@ -403,7 +432,7 @@ namespace PocketMC.App.ViewModels
                 {
                     void AddLine()
                     {
-                        if (!IsLatestSession || SelectedInstance?.Slug != slug) return;
+                        if (!_routeActive || !IsLatestSession || SelectedInstance?.Slug != slug) return;
                         var prevLevel = LogLines.Count > 0 ? LogLines[^1].Level : ConsoleLogLevel.Info;
                         var logLine = new LogLine(line, prevLevel);
                         if (MatchesFilter(logLine.Level))
@@ -1074,15 +1103,8 @@ namespace PocketMC.App.ViewModels
 
         public void Dispose()
         {
-            _metricsTimer?.Stop();
-            _consoleLogService.LogReceived -= OnLogReceived;
-            _consoleLogService.LogsCleared -= OnLogsCleared;
-            _processRunner.StateChanged -= OnProcessStateChanged;
-            if (_summarizationService != null)
-            {
-                _summarizationService.SummarizationStarted -= OnSummarizationStarted;
-                _summarizationService.SummarizationCompleted -= OnSummarizationCompleted;
-            }
+            SetRouteActive(false);
+            _disposed = true;
             GC.SuppressFinalize(this);
         }
     }

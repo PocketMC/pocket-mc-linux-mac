@@ -183,6 +183,7 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
     {
         if (_disposed) return;
         _disposed = true;
+        (CurrentViewModel as IActiveDesktopRoute)?.SetRouteActive(false);
         _metricsTimer?.Stop();
         _metricsTimer?.Dispose();
         _navigationService.NavigationChanged -= OnNavigationChanged;
@@ -237,6 +238,12 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
                 _ => SelectedNavSection
             };
         }
+    }
+
+    partial void OnCurrentViewModelChanged(object? oldValue, object newValue)
+    {
+        (oldValue as IActiveDesktopRoute)?.SetRouteActive(false);
+        (newValue as IActiveDesktopRoute)?.SetRouteActive(true);
     }
 
     public void SetContent(object page)

@@ -17,7 +17,7 @@ using PocketMC.Infrastructure.Services;
 
 namespace PocketMC.App.ViewModels
 {
-    public partial class PlayerManagementViewModel : ObservableObject, IDisposable
+    public partial class PlayerManagementViewModel : ObservableObject, IDisposable, Navigation.IActiveDesktopRoute
     {
         private readonly IInstanceService _instanceService;
         private readonly PlayerGamemodeStore _gamemodes = new();
@@ -136,12 +136,31 @@ namespace PocketMC.App.ViewModels
             });
             GoBackCommand = new RelayCommand(GoBack);
 
+            SetRouteActive(true);
+        }
+
+        private bool _routeActive;
+        public void SetRouteActive(bool active)
+        {
+            if (_disposed || _routeActive == active) return;
+            _routeActive = active;
+            if (!active)
+            {
+                _timer?.Stop();
+                _timer = null;
+                DetachWatcher();
+                if (_consoleLogService != null) _consoleLogService.LogReceived -= OnConsoleLogReceived;
+                _processRunner.StateChanged -= OnProcessStateChanged;
+                foreach (var pending in _pendingGamemodes.Values) pending.TrySetCanceled();
+                return;
+            }
             if (_consoleLogService != null)
             {
                 _consoleLogService.LogReceived += OnConsoleLogReceived;
             }
 
             _processRunner.StateChanged += OnProcessStateChanged;
+            if (SelectedInstance != null) Initialize(SelectedInstance);
         }
 
         public void Initialize(ServerInstance instance)
@@ -153,6 +172,7 @@ namespace PocketMC.App.ViewModels
                 OnlinePlayerCards.Clear();
             }
             SelectedInstance = instance;
+            if (!_routeActive) return;
             UpdateOnlineStatus();
             LoadWhitelistEnabledState();
             SetupWatcher();
@@ -177,12 +197,12 @@ namespace PocketMC.App.ViewModels
 
         public async Task LoadListsAsync()
         {
-            if (_disposed || SelectedInstance == null) return;
+            if (!_routeActive || _disposed || SelectedInstance == null) return;
 
             await _loadLock.WaitAsync();
             try
             {
-                if (_disposed || SelectedInstance == null) return;
+                if (!_routeActive || _disposed || SelectedInstance == null) return;
 
                 var instance=SelectedInstance;
                 var online = await _playerService.GetOnlinePlayersAsync(instance);
@@ -195,7 +215,7 @@ namespace PocketMC.App.ViewModels
 
                 PostToUi(() =>
                 {
-                    if (_disposed || SelectedInstance?.Id != instance.Id) return;
+                    if (!_routeActive || _disposed || SelectedInstance?.Id != instance.Id) return;
                     lock (_collectionLock)
                     {
                         UpdateOnlineStatus();
@@ -600,7 +620,7 @@ namespace PocketMC.App.ViewModels
         {
             DetachWatcher();
 
-            if (_disposed || SelectedInstance == null || !Directory.Exists(SelectedInstance.Path)) return;
+            if (!_routeActive || _disposed || SelectedInstance == null || !Directory.Exists(SelectedInstance.Path)) return;
 
             _watcher = new FileSystemWatcher(SelectedInstance.Path)
             {
@@ -795,25 +815,9 @@ namespace PocketMC.App.ViewModels
 
         public void Dispose()
         {
+            SetRouteActive(false);
             _disposed = true;
-            foreach(var pending in _pendingGamemodes.Values) pending.TrySetCanceled();
-            if (_timer != null)
-            {
-                _timer.Stop();
-                _timer = null;
-            }
-            DetachWatcher();
-            if (_consoleLogService != null)
-            {
-                _consoleLogService.LogReceived -= OnConsoleLogReceived;
-            }
-            _processRunner.StateChanged -= OnProcessStateChanged;
-
-            if (_loadLock.Wait(TimeSpan.FromSeconds(2)))
-            {
-                _loadLock.Release();
-            }
-
+            // Do not wait synchronously for a refresh that may resume on this UI thread.
             GC.SuppressFinalize(this);
         }
     }
