@@ -52,8 +52,15 @@ if command -v dpkg-deb >/dev/null; then
 else
   echo 'SKIP: Debian package layout requires dpkg-deb.'
 fi
-# No shell-script fixture can establish Gatekeeper or native CPU compatibility.
-if [[ $(uname -s) == Darwin && -n "${MAC_PUBLISH_DIR:-}" ]]; then
+# Exercise actual macOS tools in hosted CI, even without a full app publish.
+# A tiny Mach-O fixture tests the packaging commands, not the application's GUI.
+if [[ $(uname -s) == Darwin ]]; then
+  if [[ -z "${MAC_PUBLISH_DIR:-}" ]]; then
+    MAC_PUBLISH_DIR="$tmp/mac-publish"
+    mkdir -p "$MAC_PUBLISH_DIR"
+    printf '%s\n' 'int main(void) { return 0; }' > "$tmp/fixture.c"
+    xcrun clang -arch "$(uname -m)" "$tmp/fixture.c" -o "$MAC_PUBLISH_DIR/PocketMC.App"
+  fi
   cpu=$(uname -m); rid=osx-arm64; [[ $cpu != x86_64 ]] || rid=osx-x64
   POCKETMC_MACOS_BUILD_NUMBER=123 bash scripts/build-dmg.sh "$rid" 1.0.0.4 "$MAC_PUBLISH_DIR"
   ditto -x -k "PocketMC-$rid.zip" extracted
@@ -64,6 +71,6 @@ if [[ $(uname -s) == Darwin && -n "${MAC_PUBLISH_DIR:-}" ]]; then
   [[ $(plutil -extract PocketMCReleaseVersion raw -o - "$plist") == 1.0.0.4 ]]
   codesign --verify --deep --strict extracted/PocketMC.app
 else
-  echo 'SKIP: Native macOS bundle needs macOS + real MAC_PUBLISH_DIR.'
+  echo 'SKIP: Native macOS bundle tool checks require macOS.'
 fi
 echo 'Local packaging contract checks passed.'

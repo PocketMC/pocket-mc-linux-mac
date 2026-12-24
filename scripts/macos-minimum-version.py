@@ -35,7 +35,7 @@ def inspect(root, arch):
         if p.is_symlink() or not p.is_file(): continue
         with p.open("rb") as f: magic=f.read(4)
         if magic not in MACHO: continue
-        subprocess.run(["/usr/bin/lipo","-verify_arch",arch,str(p)],check=True,capture_output=True)
+        subprocess.run(["/usr/bin/lipo",str(p),"-verify_arch",arch],check=True,capture_output=True)
         text=subprocess.check_output(["/usr/bin/otool","-arch",arch,"-l",str(p)],text=True)
         try: floors.extend(versions(text))
         except ValueError as e: raise ValueError(f"{p.name}: {e}") from e

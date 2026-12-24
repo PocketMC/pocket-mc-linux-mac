@@ -15,7 +15,7 @@ case "$RID" in osx-arm64|osx-x64) ;; *) echo "Unsupported RID: $RID" >&2; exit 1
 [[ -f "$PUBLISH_DIR/PocketMC.App" ]] || { echo "Missing published PocketMC.App" >&2; exit 1; }
 for tool in hdiutil codesign ditto plutil sips iconutil lipo otool python3; do command -v "$tool" >/dev/null || { echo "Missing macOS tool: $tool" >&2; exit 1; }; done
 case "$RID" in osx-arm64) cpu=arm64;; osx-x64) cpu=x86_64;; esac
-lipo -verify_arch "$cpu" "$PUBLISH_DIR/PocketMC.App"
+lipo "$PUBLISH_DIR/PocketMC.App" -verify_arch "$cpu"
 # The artifact's own native libraries determine its technical minimum; this
 # does not make older macOS versions maintained or tested.
 min_macos=$(python3 "$(dirname "$0")/macos-minimum-version.py" "$cpu" "$PUBLISH_DIR")
