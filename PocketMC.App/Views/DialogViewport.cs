@@ -14,7 +14,19 @@ internal static class DialogViewport
     private static IDisposable? _subscription;
 
     public static void Install() =>
-        _subscription ??= Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => Apply(window));
+        _subscription ??= Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+        {
+            // Avalonia raises the routed WindowOpenedEvent BEFORE ShowDialog sets Owner.
+            // The instance Opened event runs after owner, scaling and client size are established.
+            window.Opened += OnOpened;
+        });
+
+    private static void OnOpened(object? sender, EventArgs args)
+    {
+        if (sender is not Window window) return;
+        window.Opened -= OnOpened;
+        Apply(window);
+    }
 
     private static void Apply(Window window)
     {

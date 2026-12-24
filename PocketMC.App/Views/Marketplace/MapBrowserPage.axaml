@@ -41,17 +41,25 @@
 
     <!-- Search and Filter Card -->
     <Border Grid.Row="1" Classes="card" Padding="14,12" Margin="0,0,0,16">
-      <WrapPanel VerticalAlignment="Center">
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
         <TextBox x:Name="TxtSearch"
                  Text="{Binding SearchQuery, Mode=TwoWay}"
                  Watermark="{loc:Tr 'Search maps...'}"
-                 Width="250"
-                 Margin="0,4,14,4">
+                 Margin="0,4,8,4">
           <TextBox.KeyBindings>
             <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/>
           </TextBox.KeyBindings>
         </TextBox>
-
+        <Button Grid.Column="1" Command="{Binding SearchCommand}" Classes="primary" Padding="14,7" Margin="0,4,0,4">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <lucide:LucideIcon Kind="Search" Size="14"/>
+            <TextBlock Text="{loc:Tr 'Search'}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        </Grid>
+        <Expander x:Name="Filters" Header="{loc:Tr 'Filters'}" IsExpanded="True" HorizontalContentAlignment="Stretch">
+          <WrapPanel>
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,14,4" VerticalAlignment="Center">
           <TextBlock Text="{loc:Tr 'Source:'}" VerticalAlignment="Center" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
@@ -82,14 +90,9 @@
           <TextBlock Text="{Binding MinecraftVersionBadgeText}" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
         </StackPanel>
-
-        <Button Command="{Binding SearchCommand}" Classes="primary" Padding="14,7" Margin="0,4,0,4">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <lucide:LucideIcon Kind="Search" Size="14"/>
-            <TextBlock Text="{loc:Tr 'Search'}" VerticalAlignment="Center"/>
-          </StackPanel>
-        </Button>
-      </WrapPanel>
+          </WrapPanel>
+        </Expander>
+      </StackPanel>
     </Border>
 
     <!-- Results -->

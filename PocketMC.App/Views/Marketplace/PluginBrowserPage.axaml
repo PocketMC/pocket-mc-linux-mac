@@ -49,17 +49,25 @@
 
     <!-- Search and Filter Card -->
     <Border Grid.Row="1" Classes="card" Padding="14,12" Margin="0,0,0,16">
-      <WrapPanel VerticalAlignment="Center">
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
         <TextBox x:Name="TxtSearch"
                  Text="{Binding SearchQuery, Mode=TwoWay}"
                  Watermark="{Binding SearchPlaceholder}"
-                 Width="250"
-                 Margin="0,4,14,4">
+                 Margin="0,4,8,4">
           <TextBox.KeyBindings>
             <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/>
           </TextBox.KeyBindings>
         </TextBox>
-
+        <Button Grid.Column="1" Command="{Binding SearchCommand}" Classes="primary" Padding="14,7" Margin="0,4,0,4">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <lucide:LucideIcon Kind="Search" Size="14"/>
+            <TextBlock Text="{loc:Tr 'Search'}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        </Grid>
+        <Expander x:Name="Filters" Header="{loc:Tr 'Filters'}" IsExpanded="True" HorizontalContentAlignment="Stretch">
+          <WrapPanel>
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,14,4" VerticalAlignment="Center">
           <TextBlock Text="{loc:Tr 'Source:'}" VerticalAlignment="Center" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
@@ -111,18 +119,13 @@
           <TextBlock Text="{Binding MinecraftVersionBadgeText}" FontSize="12"
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
         </StackPanel>
-
-        <Button Command="{Binding SearchCommand}" Classes="primary" Padding="14,7" Margin="0,4,0,4">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <lucide:LucideIcon Kind="Search" Size="14"/>
-            <TextBlock Text="{loc:Tr 'Search'}" VerticalAlignment="Center"/>
-          </StackPanel>
-        </Button>
-      </WrapPanel>
+          </WrapPanel>
+        </Expander>
+      </StackPanel>
     </Border>
 
     <!-- Content Area -->
-    <Grid Grid.Row="2" ColumnDefinitions="*, Auto">
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
       <!-- Results & Empty/Key States -->
       <Grid Grid.Column="0">
         <!-- Skeleton Loader -->
@@ -277,7 +280,7 @@
       </Grid>
 
       <!-- Right Sidebar: Installed Addons (Hidden during modpack browse) -->
-      <Border Grid.Column="1" Width="300" Margin="14,0,0,0" Classes="card" Padding="14"
+      <Border x:Name="InstalledPane" Grid.Column="1" Width="300" Margin="14,0,0,0" Classes="card" Padding="14"
               IsVisible="{Binding !IsModpackMode}">
         <Grid RowDefinitions="Auto, *">
           <TextBlock Grid.Row="0" Text="{loc:Tr 'Installed Addons'}" FontSize="15" FontWeight="SemiBold"

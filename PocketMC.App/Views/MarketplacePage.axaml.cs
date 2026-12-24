@@ -21,6 +21,7 @@ namespace PocketMC.App.Views
             Filters.IsExpanded = !compact;
             SectionPicker.IsVisible = compact;
             HeaderStatus.IsVisible = !compact;
+            CompactStatus.IsVisible = compact;
             Grid.SetColumn(InstalledPane, compact ? 0 : 1);
             InstalledPane.Width = compact ? double.NaN : 320;
             InstalledPane.Margin = compact ? default : new Avalonia.Thickness(12, 0, 0, 0);

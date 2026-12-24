@@ -1020,6 +1020,7 @@
     "Manual backups will not be deleted or counted toward the keep limit.": "手动备份不会被删除，也不会计入保留数量上限。",
     "Manually Install Models": "手动安装模型",
     "Map Browser": "地图浏览器",
+    "Filters": "筛选条件",
     "Marketplace": "市场",
     "Marketplace - Modpacks": "市场 - 整合包",
     "Master toggle to allow instances to upload backups to configured providers.": "允许实例将备份上传到已配置提供商的总开关。",

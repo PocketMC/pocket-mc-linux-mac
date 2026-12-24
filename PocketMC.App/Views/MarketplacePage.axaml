@@ -38,32 +38,34 @@
       <ComboBoxItem Content="{loc:Tr 'Catalog Results'}"/>
       <ComboBoxItem Content="{loc:Tr 'Installed Addons'}"/>
     </ComboBox>
-    <Grid x:Name="CatalogLayout" Grid.Row="2" ColumnDefinitions="*,Auto" Margin="12,8">
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="12,8">
       <Grid x:Name="CatalogPane" Grid.Column="0" RowDefinitions="Auto, *, Auto">
         <!-- Filter Controls -->
         <Border Grid.Row="0" Classes="card" Padding="14,12" Margin="0,0,0,14">
           <StackPanel Spacing="4">
+            <TextBlock x:Name="CompactStatus" IsVisible="False" Text="{Binding StatusText}"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap" MaxLines="2"/>
             <Grid ColumnDefinitions="*,Auto">
-            <TextBox Grid.Column="0" Text="{Binding SearchQuery, Mode=TwoWay}"
-                     Watermark="{Binding SearchPlaceholder}">
-              <TextBox.KeyBindings>
-                <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/>
-              </TextBox.KeyBindings>
-            </TextBox>
-            <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding SearchCommand}" Classes="primary" Padding="14,8">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <lucide:LucideIcon Kind="Search" Size="15" VerticalAlignment="Center"/>
-                <TextBlock Text="{loc:Tr 'Search'}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-              </StackPanel>
-            </Button>
+              <TextBox Grid.Column="0" Text="{Binding SearchQuery, Mode=TwoWay}"
+                       Watermark="{Binding SearchPlaceholder}">
+                <TextBox.KeyBindings>
+                  <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/>
+                </TextBox.KeyBindings>
+              </TextBox>
+              <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding SearchCommand}" Classes="primary" Padding="14,8">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <lucide:LucideIcon Kind="Search" Size="15" VerticalAlignment="Center"/>
+                  <TextBlock Text="{loc:Tr 'Search'}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
             </Grid>
             <Expander x:Name="Filters" Header="{loc:Tr 'Filters'}" IsExpanded="True"
                       HorizontalContentAlignment="Stretch">
               <WrapPanel>
-            <ComboBox Margin="0,4,6,0" ItemsSource="{Binding Providers}" SelectedItem="{Binding SelectedProvider, Mode=TwoWay}" Width="128"/>
-            <ComboBox Margin="0,4,6,0" ItemsSource="{Binding Types}" SelectedItem="{Binding SelectedType, Mode=TwoWay}" Width="108"/>
-            <ComboBox Margin="0,4,0,0" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort, Mode=TwoWay}"
-                      IsEnabled="{Binding CanSelectSort}" Width="128"/>
+                <ComboBox Margin="0,4,6,0" ItemsSource="{Binding Providers}" SelectedItem="{Binding SelectedProvider, Mode=TwoWay}" Width="128"/>
+                <ComboBox Margin="0,4,6,0" ItemsSource="{Binding Types}" SelectedItem="{Binding SelectedType, Mode=TwoWay}" Width="108"/>
+                <ComboBox Margin="0,4,0,0" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort, Mode=TwoWay}"
+                          IsEnabled="{Binding CanSelectSort}" Width="128"/>
               </WrapPanel>
             </Expander>
           </StackPanel>

@@ -57,6 +57,6 @@ public sealed class ResponsiveColumns : Panel
             row = Math.Max(row, size.Height);
             index++;
         }
-        return new Size(Math.Min(width, desiredWidth), y + row);
+        return new Size(double.IsFinite(width) ? width : desiredWidth, y + row);
     }
 }
