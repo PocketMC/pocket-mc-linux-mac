@@ -57,7 +57,7 @@ namespace PocketMC.Tests
 
             var entry = service.LoadChangelog();
             Assert.NotNull(entry);
-            Assert.Equal("1.0.4.0", entry.Version);
+            Assert.Equal("1.1.0.0", entry.Version);
         }
     }
 }

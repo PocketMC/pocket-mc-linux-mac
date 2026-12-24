@@ -1,19 +1,19 @@
-VERSION=1.0.4.0
+VERSION=1.1.0.0
 
-[NEW FEATURES & WINDOWS PARITY]
-Complete PocketMC Windows UI/UX parity delivered across Linux and macOS with WPF-UI translucent surfaces and dynamic accents.
-Added Pumpkin server engine support alongside Paper, Purpur, Fabric, Forge, NeoForge, Bedrock Dedicated Server, and PocketMine-MP.
-Added Modpack and World Map browsers, Dependency Confirmation cards, and CurseForge API key management.
-Added collapsible AI Intelligence drawer in Server Console with session summarization and local Ollama model management.
-Added Community News with rich article rendering, startup popup notices, and unread navigation badges.
+[HIGHLIGHTS]
+Major Linux and macOS update bringing the desktop experience and workflows closer to PocketMC for Windows.
+Responsive navigation, improved compact layouts, light and dark themes, and better alignment of controls.
+Expanded server creation, management, world and add-on workflows, managed runtimes, backup scheduling, and player management.
+Remote Control permissions, tunnel management, and cloud backup workflows improved.
 
-[IMPROVEMENTS]
-Live System RAM usage telemetry in the title bar, collapsible navigation rail, and keyboard shortcuts across screens.
-Redesigned 9-tab Server Settings with server icon cropping, interactive MOTD color formatting bar, and multi-world management.
-Unified Managed Runtimes screen for Adoptium Java 8-25 and PocketMine PHP 8.0-8.3 binaries with disk usage tracking.
-Updated Tunnel management, Playit Network Status monitor, Interactive Ports Map, and Remote Control web dashboard.
+[RELIABILITY AND PACKAGING]
+Improved Java and PHP runtime selection, process supervision, console batching, and background task cleanup.
+Safer configuration storage, installation, migration, rollback, and update verification.
+Linux x64 and ARM64 TAR and DEB packages; Intel and Apple Silicon macOS ZIP and DMG packages.
 
-[FIXES & STABILITY]
-Hardened POSIX process group supervision and session lock checks to prevent orphaned child server processes.
-Added live Bedrock Dedicated Server save hold/query/resume snapshot staging for consistent hot backups.
-Added macOS .tgz and Linux binary Cloudflared quick tunnel extraction with executable permissions and Wayland/X11/macOS clipboard fallbacks.
+[IMPORTANT INSTALLATION & SUPPORT NOTES]
+Back up worlds and settings before upgrading. Native platform acceptance is still ongoing.
+Automated Linux and macOS checks are required by the release pipeline. Native desktop, ARM64, live multiplayer and provider acceptance remain incomplete.
+Console rendering in a headless Linux capture needs further verification; do not assume full live console parity.
+macOS bundles are ad-hoc signed, not Developer ID notarized. Production automatic update signing is not configured; use manual installation. Do not disable OS security checks.
+This build still embeds .NET 8, which is out of support. Migration to a supported runtime is planned; this release does not restore runtime security support.

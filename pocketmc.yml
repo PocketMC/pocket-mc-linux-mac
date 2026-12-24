@@ -12,7 +12,7 @@ app_description: "Local-first Minecraft server manager for Linux and macOS."
 # 2. RELEASE, PACKAGING & CI/CD PIPELINE
 # ==============================================================================
 # Binary build version and release channel (Used by AppConfig & CI/CD)
-version: 1.0.4.0
+version: 1.1.0.0
 channel: release
 
 # ==============================================================================
