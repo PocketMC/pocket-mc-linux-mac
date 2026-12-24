@@ -304,105 +304,7 @@ public partial class JavaManagementViewModel : ObservableObject
         try
         {
             GlobalStatus = "Scanning Java & PHP runtimes...";
-            var settingsRuntimes = _settingsService.Settings.DownloadedRuntimes;
-            var javaDict = settingsRuntimes.TryGetValue("java", out var dict) ? dict : null;
-
-            var javaList = new List<JavaRuntimeItemViewModel>();
-            foreach (var (version, displayName, mcRange) in StandardJavaRuntimes)
-            {
-                var item = new JavaRuntimeItemViewModel(version, displayName, mcRange);
-                try
-                {
-                    bool isInst = await _javaService.IsJavaRuntimeInstalledAsync(version);
-                    string? path = _javaService.GetJavaRuntimeDirectory(version)
-                        ?? (javaDict != null && javaDict.TryGetValue(version, out var configured) ? configured : null);
-
-                    item.IsInstalled = isInst;
-                    item.RuntimePath = path;
-                    if (isInst)
-                    {
-                        item.StatusText = "Installed";
-                        item.DetailText = FormatRuntimeDetail(path, "System / Auto-provisioned");
-                    }
-                    else
-                    {
-                        item.StatusText = "Not Installed";
-                        item.DetailText = "Missing runtime. PocketMC will download it automatically.";
-                    }
-                }
-                catch (Exception ex)
-                {
-                    item.HasError = true;
-                    item.StatusText = "Error";
-                    item.DetailText = ex.Message;
-                }
-
-                javaList.Add(item);
-            }
-
-            // Discover custom Java runtimes inside Runtimes folder
-            string runtimesRoot = Path.Combine(_settingsService.GetSettingsDirectory(), "Runtimes");
-            if (Directory.Exists(runtimesRoot))
-            {
-                var standardFolders = new HashSet<string>(
-                    StandardJavaRuntimes.SelectMany(r => new[] { $"java-{r.Version}", $"java{r.Version}" }),
-                    StringComparer.OrdinalIgnoreCase);
-
-                foreach (string dir in Directory.GetDirectories(runtimesRoot))
-                {
-                    string folderName = Path.GetFileName(dir);
-                    if (standardFolders.Contains(folderName) ||
-                        folderName.StartsWith("php", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    string? execPath = FindJavaExecutableInFolder(dir);
-                    bool exists = execPath != null && File.Exists(execPath);
-                    var customItem = new JavaRuntimeItemViewModel("", folderName, "Custom JDK/JRE")
-                    {
-                        IsCustom = true,
-                        IsInstalled = exists,
-                        RuntimePath = dir,
-                        StatusText = exists ? "Custom" : "Missing Binary",
-                        DetailText = exists
-                            ? FormatRuntimeDetail(dir, dir)
-                            : $"{dir} - java executable not found"
-                    };
-                    javaList.Add(customItem);
-                }
-            }
-
-            var phpList = new List<PhpRuntimeItemViewModel>();
-            foreach (var (version, displayName, targetPm) in StandardPhpRuntimes)
-            {
-                var item = new PhpRuntimeItemViewModel(version, displayName, targetPm);
-                try
-                {
-                    bool isInst = _phpService != null && await _phpService.IsPHPRuntimeInstalledAsync(version);
-                    string? path = _phpService?.GetPHPRuntimeDirectory(version);
-                    item.IsInstalled = isInst;
-                    item.RuntimePath = path;
-                    if (isInst)
-                    {
-                        item.StatusText = "Installed";
-                        item.DetailText = FormatRuntimeDetail(path, targetPm);
-                    }
-                    else
-                    {
-                        item.StatusText = "Not Installed";
-                        item.DetailText = $"Target: {targetPm}. Missing runtime.";
-                    }
-                }
-                catch (Exception ex)
-                {
-                    item.HasError = true;
-                    item.StatusText = "Error";
-                    item.DetailText = ex.Message;
-                }
-
-                phpList.Add(item);
-            }
+            var (javaList, phpList) = await Task.Run(BuildInventoryAsync);
 
             DispatchOnUi(() =>
             {
@@ -429,6 +331,111 @@ public partial class JavaManagementViewModel : ObservableObject
         {
             _refreshLock.Release();
         }
+    }
+
+    private async Task<(List<JavaRuntimeItemViewModel>, List<PhpRuntimeItemViewModel>)> BuildInventoryAsync()
+    {
+        var settingsRuntimes = _settingsService.Settings.DownloadedRuntimes;
+        var javaDict = settingsRuntimes.TryGetValue("java", out var dict) ? dict : null;
+
+        var javaList = new List<JavaRuntimeItemViewModel>();
+        foreach (var (version, displayName, mcRange) in StandardJavaRuntimes)
+        {
+            var item = new JavaRuntimeItemViewModel(version, displayName, mcRange);
+            try
+            {
+                bool isInst = await _javaService.IsJavaRuntimeInstalledAsync(version);
+                string? path = _javaService.GetJavaRuntimeDirectory(version)
+                    ?? (javaDict != null && javaDict.TryGetValue(version, out var configured) ? configured : null);
+
+                item.IsInstalled = isInst;
+                item.RuntimePath = path;
+                if (isInst)
+                {
+                    item.StatusText = "Installed";
+                    item.DetailText = FormatRuntimeDetail(path, "System / Auto-provisioned");
+                }
+                else
+                {
+                    item.StatusText = "Not Installed";
+                    item.DetailText = "Missing runtime. PocketMC will download it automatically.";
+                }
+            }
+            catch (Exception ex)
+            {
+                item.HasError = true;
+                item.StatusText = "Error";
+                item.DetailText = ex.Message;
+            }
+
+            javaList.Add(item);
+        }
+
+        // Discover custom Java runtimes inside Runtimes folder
+        string runtimesRoot = Path.Combine(_settingsService.GetSettingsDirectory(), "Runtimes");
+        if (Directory.Exists(runtimesRoot))
+        {
+            var standardFolders = new HashSet<string>(
+                StandardJavaRuntimes.SelectMany(r => new[] { $"java-{r.Version}", $"java{r.Version}" }),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (string dir in Directory.GetDirectories(runtimesRoot))
+            {
+                string folderName = Path.GetFileName(dir);
+                if (standardFolders.Contains(folderName) ||
+                    folderName.StartsWith("php", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string? execPath = FindJavaExecutableInFolder(dir);
+                bool exists = execPath != null && File.Exists(execPath);
+                var customItem = new JavaRuntimeItemViewModel("", folderName, "Custom JDK/JRE")
+                {
+                    IsCustom = true,
+                    IsInstalled = exists,
+                    RuntimePath = dir,
+                    StatusText = exists ? "Custom" : "Missing Binary",
+                    DetailText = exists
+                        ? FormatRuntimeDetail(dir, dir)
+                        : $"{dir} - java executable not found"
+                };
+                javaList.Add(customItem);
+            }
+        }
+
+        var phpList = new List<PhpRuntimeItemViewModel>();
+        foreach (var (version, displayName, targetPm) in StandardPhpRuntimes)
+        {
+            var item = new PhpRuntimeItemViewModel(version, displayName, targetPm);
+            try
+            {
+                bool isInst = _phpService != null && await _phpService.IsPHPRuntimeInstalledAsync(version);
+                string? path = _phpService?.GetPHPRuntimeDirectory(version);
+                item.IsInstalled = isInst;
+                item.RuntimePath = path;
+                if (isInst)
+                {
+                    item.StatusText = "Installed";
+                    item.DetailText = FormatRuntimeDetail(path, targetPm);
+                }
+                else
+                {
+                    item.StatusText = "Not Installed";
+                    item.DetailText = $"Target: {targetPm}. Missing runtime.";
+                }
+            }
+            catch (Exception ex)
+            {
+                item.HasError = true;
+                item.StatusText = "Error";
+                item.DetailText = ex.Message;
+            }
+
+            phpList.Add(item);
+        }
+
+        return (javaList, phpList);
     }
 
     private static void DispatchOnUi(Action action)
@@ -526,7 +533,7 @@ public partial class JavaManagementViewModel : ObservableObject
             item.IsInstalled = true;
             item.RuntimePath = path;
             item.StatusText = "Installed";
-            item.DetailText = FormatRuntimeDetail(path, $"Installed & verified. Supports {item.SupportedMinecraftVersions}");
+            item.DetailText = await Task.Run(() => FormatRuntimeDetail(path, $"Installed & verified. Supports {item.SupportedMinecraftVersions}"));
         }
         catch (Exception ex)
         {
@@ -574,7 +581,7 @@ public partial class JavaManagementViewModel : ObservableObject
             item.IsInstalled = true;
             item.RuntimePath = path;
             item.StatusText = "Installed";
-            item.DetailText = FormatRuntimeDetail(path, $"Target: {item.TargetPocketMineVersion}");
+            item.DetailText = await Task.Run(() => FormatRuntimeDetail(path, $"Target: {item.TargetPocketMineVersion}"));
         }
         catch (Exception ex)
         {
@@ -612,7 +619,11 @@ public partial class JavaManagementViewModel : ObservableObject
         {
             if (item.IsCustom && !string.IsNullOrWhiteSpace(item.RuntimePath) && Directory.Exists(item.RuntimePath))
             {
-                Directory.Delete(item.RuntimePath, true);
+                var root = Path.GetFullPath(Path.Combine(_settingsService.GetSettingsDirectory(), "Runtimes"));
+                var target = new DirectoryInfo(item.RuntimePath);
+                if (target.Parent?.FullName != root || new DirectoryInfo(root).LinkTarget != null || target.LinkTarget != null)
+                    throw new InvalidOperationException("PocketMC will not delete folders outside its own runtime directory.");
+                await Task.Run(() => Directory.Delete(target.FullName, true));
                 await RefreshAsync();
                 return;
             }
@@ -643,9 +654,9 @@ public partial class JavaManagementViewModel : ObservableObject
                 return;
             }
 
-            string execPath = Directory.Exists(path) ? (FindJavaExecutableInFolder(path) ?? path) : path;
+            string execPath = await Task.Run(() => Directory.Exists(path) ? (FindJavaExecutableInFolder(path) ?? path) : path);
             bool ok = string.IsNullOrWhiteSpace(item.Version)
-                ? File.Exists(execPath)
+                ? RuntimeProbe.JavaMajor(await RuntimeProbe.VersionAsync(execPath, "-version")) is not null
                 : await _javaService.ValidateJavaRuntimeAsync(execPath, item.Version);
 
             if (ok)
@@ -728,8 +739,9 @@ public partial class JavaManagementViewModel : ObservableObject
 
         try
         {
-            string? javaBinary = FindJavaExecutableInFolder(folderPath);
-            string detectedVersion = javaBinary != null ? DetectJavaMajorVersion(javaBinary) : "21";
+            string? javaBinary = await Task.Run(() => FindJavaExecutableInFolder(folderPath));
+            var detectedVersion = javaBinary is null ? null : RuntimeProbe.JavaMajor(await RuntimeProbe.VersionAsync(javaBinary, "-version"));
+            if (detectedVersion is null) { GlobalStatus = "No working Java runtime found in that folder."; return; }
             await _javaService.RegisterCustomJavaRuntimeAsync(detectedVersion, folderPath);
             await RefreshAsync();
             GlobalStatus = $"Registered custom Java {detectedVersion} runtime at {folderPath}";
@@ -788,7 +800,9 @@ public partial class JavaManagementViewModel : ObservableObject
         try
         {
             long totalBytes = 0;
-            foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            if (new DirectoryInfo(directory).LinkTarget is not null) return 0;
+            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            foreach (string file in Directory.EnumerateFiles(directory, "*", options))
             {
                 try
                 {
@@ -841,36 +855,4 @@ public partial class JavaManagementViewModel : ObservableObject
         return null;
     }
 
-    private static string DetectJavaMajorVersion(string executablePath)
-    {
-        try
-        {
-            using var process = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = executablePath,
-                    Arguments = "-version",
-                    RedirectStandardError = true,
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                }
-            };
-            process.Start();
-            string output = process.StandardError.ReadToEnd() + process.StandardOutput.ReadToEnd();
-            process.WaitForExit(3000);
-
-            var match = Regex.Match(output, @"version\s*""(?:1\.)?(\d+)");
-            if (match.Success)
-            {
-                return match.Groups[1].Value;
-            }
-        }
-        catch
-        {
-        }
-
-        return "21";
-    }
 }

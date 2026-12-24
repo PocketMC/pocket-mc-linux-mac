@@ -104,6 +104,47 @@ public class RuntimeManagementParityTests
         }
     }
 
+    [Fact]
+    public async Task UnregisterExternalJdkRetainsDirectoryAndUserFiles()
+    {
+        var root = Directory.CreateTempSubdirectory("pocket-jdk-test-");
+        try
+        {
+            var external = root.CreateSubdirectory("user-jdk").FullName;
+            var marker = Path.Combine(external, "keep.txt");
+            File.WriteAllText(marker, "owned by user");
+            var settings = new TempSettingsService(root.FullName);
+            settings.Settings.DownloadedRuntimes["java"] = new() { ["21"] = external };
+            await new JavaService(settings).DeleteJavaRuntimeAsync("21");
+            Assert.False(settings.Settings.DownloadedRuntimes["java"].ContainsKey("21"));
+            Assert.Equal("owned by user", File.ReadAllText(marker));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public async Task ProbeReturnsWithoutWaitingForHungRuntime()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("pocket-probe-");
+        try
+        {
+            var fake = Path.Combine(root.FullName, "fixture");
+            File.WriteAllText(fake, "#!/bin/sh\nexec sleep 120\n");
+            File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            var probe = PocketMC.Core.Services.RuntimeProbe.VersionAsync(fake, "-version", TimeSpan.FromMilliseconds(200));
+            Assert.Null(await probe.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("openjdk version \"21.0.5\"", "21")]
+    [InlineData("java version \"1.8.0_11\"", "8")]
+    [InlineData("not a runtime", null)]
+    public void RejectUnrecognizedJavaVersionInsteadOfAssumingJava21(string input, string? expected)
+        => Assert.Equal(expected, PocketMC.Core.Services.RuntimeProbe.JavaMajor(input));
+
     private sealed class StubJavaServiceForVm : PocketMC.Core.Services.IJavaService
     {
         private readonly string _installedVersion;
