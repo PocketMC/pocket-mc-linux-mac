@@ -19,6 +19,18 @@ using PocketMC.Infrastructure.Services;
 
 namespace PocketMC.App.ViewModels
 {
+    public sealed class ConsoleLogRows : ObservableCollection<LogLine>
+    {
+        public void Replace(IEnumerable<LogLine> rows)
+        {
+            Items.Clear();
+            foreach (var row in rows) Items.Add(row);
+            OnPropertyChanged(new(nameof(Count)));
+            OnPropertyChanged(new("Item[]"));
+            OnCollectionChanged(new(System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+        }
+    }
+
     public class LogLine
     {
         public string Text { get; }
@@ -52,7 +64,7 @@ namespace PocketMC.App.ViewModels
         private DispatcherTimer? _metricsTimer;
 
         public ObservableCollection<ServerInstance> Instances { get; } = new();
-        public ObservableCollection<LogLine> LogLines { get; } = new();
+        public ConsoleLogRows LogLines { get; } = new();
 
         [ObservableProperty]
         private ServerInstance? _selectedInstance;
@@ -226,6 +238,7 @@ namespace PocketMC.App.ViewModels
             _routeActive = active;
             if (!active)
             {
+                lock (_pendingLines) _pendingLines.Clear();
                 _metricsTimer?.Stop();
                 _metricsTimer = null;
                 _consoleLogService.LogReceived -= OnLogReceived;
@@ -399,9 +412,11 @@ namespace PocketMC.App.ViewModels
 
         private void ReloadLogs()
         {
-            LogLines.Clear();
+            lock (_pendingLines) _pendingLines.Clear();
+            var visible = new List<LogLine>();
             if (SelectedInstance == null)
             {
+                LogLines.Clear();
                 LogEntryCount = 0;
                 return;
             }
@@ -409,7 +424,7 @@ namespace PocketMC.App.ViewModels
             var allLogs = IsLatestSession ? _consoleLogService.GetLogs(SelectedInstance.Slug) : _diskLines;
             if (IsLatestSession && allLogs.Count == 0) allLogs = _diskLines;
             ConsoleLogLevel prevLevel = ConsoleLogLevel.Info;
-            foreach (var log in allLogs)
+            foreach (var log in IsLatestSession ? allLogs.TakeLast(LiveLimit) : allLogs)
             {
                 if (string.IsNullOrWhiteSpace(SearchQuery) || ConsoleLogFilter.MatchesSearch(log, SearchQuery, IsRegexEnabled))
                 {
@@ -417,42 +432,56 @@ namespace PocketMC.App.ViewModels
                     prevLevel = line.Level;
                     if (MatchesFilter(line.Level))
                     {
-                        LogLines.Add(line);
+                        visible.Add(line);
                     }
                 }
             }
+            LogLines.Replace(visible);
             LogEntryCount = LogLines.Count;
         }
 
-        private void OnLogReceived(string slug, string line)
-        {
-            if (IsLatestSession && SelectedInstance != null && SelectedInstance.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.IsNullOrWhiteSpace(SearchQuery) || ConsoleLogFilter.MatchesSearch(line, SearchQuery, IsRegexEnabled))
-                {
-                    void AddLine()
-                    {
-                        if (!_routeActive || !IsLatestSession || SelectedInstance?.Slug != slug) return;
-                        var prevLevel = LogLines.Count > 0 ? LogLines[^1].Level : ConsoleLogLevel.Info;
-                        var logLine = new LogLine(line, prevLevel);
-                        if (MatchesFilter(logLine.Level))
-                        {
-                            LogLines.Add(logLine);
-                            LogEntryCount = LogLines.Count;
-                        }
-                        UpdateCrashedState();
-                    }
+        private const int LiveLimit = 1000;
+        private readonly Queue<(string Slug, string Text)> _pendingLines = new();
+        private bool _drainScheduled;
 
-                    if (Dispatcher.UIThread.CheckAccess())
-                    {
-                        AddLine();
-                    }
-                    else
-                    {
-                        Dispatcher.UIThread.Post(AddLine);
-                    }
-                }
+        private void OnLogReceived(string slug, string text)
+        {
+            if (!_routeActive || !IsLatestSession || !string.Equals(SelectedInstance?.Slug, slug, StringComparison.OrdinalIgnoreCase)) return;
+            lock (_pendingLines)
+            {
+                if (_pendingLines.Count == LiveLimit) _pendingLines.Dequeue();
+                _pendingLines.Enqueue((slug, text));
+                if (_drainScheduled) return;
+                _drainScheduled = true;
             }
+            Dispatcher.UIThread.Post(DrainLiveLines, DispatcherPriority.Background);
+        }
+
+        private void DrainLiveLines()
+        {
+            (string Slug, string Text)[] pending;
+            lock (_pendingLines)
+            {
+                _drainScheduled = false;
+                pending = _pendingLines.ToArray();
+                _pendingLines.Clear();
+            }
+            if (!_routeActive || !IsLatestSession || SelectedInstance == null || pending.Length == 0) return;
+            var added = new List<LogLine>();
+            var level = LogLines.LastOrDefault()?.Level ?? ConsoleLogLevel.Info;
+            foreach (var (slug,text) in pending)
+            {
+                if (!string.Equals(SelectedInstance.Slug, slug, StringComparison.OrdinalIgnoreCase)) continue;
+                var row = new LogLine(text, level);
+                level = row.Level;
+                if (MatchesFilter(level) && (string.IsNullOrWhiteSpace(SearchQuery) || ConsoleLogFilter.MatchesSearch(text, SearchQuery, IsRegexEnabled)))
+                    added.Add(row);
+            }
+            if (added.Count == 0) return;
+            if (added.Count == 1 && LogLines.Count < LiveLimit) LogLines.Add(added[0]);
+            else LogLines.Replace(LogLines.Concat(added).TakeLast(LiveLimit).ToArray());
+            LogEntryCount = LogLines.Count;
+            UpdateCrashedState();
         }
 
         private async Task SendCommandAsync()

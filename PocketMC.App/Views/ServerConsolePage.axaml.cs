@@ -86,10 +86,10 @@ namespace PocketMC.App.Views
 
         private void ScrollToEnd()
         {
-            var scrollViewer = this.FindControl<ScrollViewer>("LogScrollViewer");
-            if (scrollViewer != null)
+            var list = this.FindControl<ListBox>("LogList");
+            if (list != null)
             {
-                Dispatcher.UIThread.Post(() => scrollViewer.ScrollToEnd(), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => { if (list.ItemCount > 0) list.ScrollIntoView(list.ItemCount - 1); }, DispatcherPriority.Background);
             }
         }
 

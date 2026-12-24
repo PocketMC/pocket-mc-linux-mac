@@ -41,6 +41,23 @@ namespace PocketMC.Tests
     public class ServerConsoleViewModelTests
     {
         [Fact]
+        public void ConsoleBurstBoundsDisplayedRowsAndCoalescesNotifications()
+        {
+            var instance = new ServerInstance { Name = "Test", Slug = "test" };
+            var source = new FakeConsoleLogService();
+            var instances = new FakeInstanceService(); instances.Instances.Add(instance);
+            using var vm = new ServerConsoleViewModel(instances, source, new FakeProcessRunner());
+            vm.Initialize(instance);
+            int notifications = 0; vm.LogLines.CollectionChanged += (_, _) => notifications++;
+            for (int i = 0; i < 20000; i++) source.TriggerLogReceived("test", $"row {i}");
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1000, vm.LogLines.Count);
+            Assert.Equal("row 19000", vm.LogLines[0].Text);
+            Assert.Equal("row 19999", vm.LogLines[^1].Text);
+            Assert.InRange(notifications, 1, 2);
+        }
+
+        [Fact]
         public void LeavingConsoleStopsDisplayUpdatesAndReturningResynchronizesWithoutStoppingServer()
         {
             var inst = new ServerInstance { Name = "Test", Slug = "test" };

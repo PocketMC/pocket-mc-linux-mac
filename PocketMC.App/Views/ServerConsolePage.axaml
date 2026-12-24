@@ -192,10 +192,17 @@
             </Grid>
           </Border>
 
-          <ScrollViewer Grid.Row="1" Name="LogScrollViewer"
-                        HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding LogLines}" HorizontalAlignment="Stretch">
-              <ItemsControl.ItemTemplate>
+          <ListBox Grid.Row="1" Name="LogList" ItemsSource="{Binding LogLines}"
+                   Background="Transparent" Padding="0" BorderThickness="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:LogLine">
                   <SelectableTextBlock Text="{Binding Text}"
                                        Foreground="{Binding ColorBrush}"
@@ -213,9 +220,8 @@
                     </SelectableTextBlock.ContextMenu>
                   </SelectableTextBlock>
                 </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </Grid>
       </Border>
 
