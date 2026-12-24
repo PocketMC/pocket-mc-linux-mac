@@ -30,6 +30,79 @@ public class RemoteDashboardHostTests
     }
 
     [Fact]
+    public async Task ScopedOperatorUsesOnlyAssignedInstancesAndPermissionsAndCanLogOut()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var root = Directory.CreateTempSubdirectory().FullName;
+        var settings = new SettingsService(root);
+        var remote = settings.Settings.RemoteControl;
+        remote.Enabled = true;
+        remote.RequireAuthentication = true;
+        remote.Port = GetFreePort();
+        remote.Username = "Owner";
+        var auth = new RemoteAuthenticationService();
+        remote.PasswordHash = auth.HashPassword("fixture-owner");
+        var assigned = new ServerInstance { Id = Guid.NewGuid(), Name = "Assigned", Slug = "assigned", Path = root };
+        var other = new ServerInstance { Id = Guid.NewGuid(), Name = "Other", Slug = "other", Path = root };
+        var operatorUser = new RemoteControlUser { Username = "Builder", PasswordHash = auth.HashPassword("fixture-builder"),
+            AllowAllInstances = false, AllowRemoteServerSettings = true, AllowedInstanceIds = new() { assigned.Id } };
+        remote.Users.Add(operatorUser);
+        var instances = new FakeInstanceService();
+        instances.Instances.Add(assigned);
+        instances.Instances.Add(other);
+        var processes = new FakeProcessRunner();
+        var network = new LocalNetworkAddressService();
+        var audit = new RemoteAuditLogService(root);
+        var logs = new FakeConsoleLogService();
+        var host = new RemoteDashboardHost(settings, instances, processes, auth, audit, new RemoteRequestLimiter(),
+            new RemoteConsoleWebSocketHandler(logs), new RemoteTunnelManager(Array.Empty<IRemoteTunnelProvider>()),
+            network, new RemoteStatusService(instances, processes, new FakePlayerService(), new ProcessMetricsTracker(), network),
+            new RemoteInstanceControlService(instances, new RecordingRemoteLifecycle()),
+            new RemotePlayerActionService(instances, processes, audit));
+        try
+        {
+            await host.StartAsync(timeout.Token);
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{remote.Port}") };
+            async Task<HttpResponseMessage> SignIn() => await client.PostAsync("/api/login", new StringContent(
+                JsonSerializer.Serialize(new { username = "Builder", password = "fixture-builder" }), Encoding.UTF8, "application/json"), timeout.Token);
+            using var login = await SignIn();
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            using var list = await client.GetAsync("/api/instances", timeout.Token);
+            list.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await list.Content.ReadAsStringAsync(timeout.Token));
+            Assert.Equal(1, document.RootElement.GetArrayLength());
+            Assert.Equal(assigned.Id, document.RootElement[0].GetProperty("id").GetGuid());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/instances/{other.Id}/status", timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/instances/{assigned.Id}/properties", timeout.Token)).StatusCode);
+            string notePath=$"/api/instances/{assigned.Id}/notes/setup.txt";
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/instances/{assigned.Id}/notes",timeout.Token)).StatusCode);
+            operatorUser.AllowRemoteFileManager=true;
+            using var noteBody=new StringContent("{\"content\":\"Gather wood at spawn.\"}",Encoding.UTF8,"application/json");
+            Assert.Equal(HttpStatusCode.OK,(await client.PutAsync(notePath,noteBody,timeout.Token)).StatusCode);
+            using var note=await client.GetAsync(notePath,timeout.Token);
+            Assert.Contains("Gather wood",await note.Content.ReadAsStringAsync(timeout.Token));
+            Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync($"/api/instances/{other.Id}/notes",timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/instances/{assigned.Id}/files",timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK,(await client.DeleteAsync(notePath,timeout.Token)).StatusCode);
+            operatorUser.AllowRemoteFileManager=false;
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync(notePath,timeout.Token)).StatusCode);
+            operatorUser.AllowRemoteServerSettings = false;
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/instances/{assigned.Id}/properties", timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/logout", null, timeout.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/instances", timeout.Token)).StatusCode);
+            using var again = await SignIn();
+            Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+            remote.Users.Clear();
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/instances", timeout.Token)).StatusCode);
+        }
+        finally
+        {
+            await host.StopAsync(CancellationToken.None);
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task RemoteDashboardHost_StartsAndServesRestEndpoints()
     {
         int port = GetFreePort();
@@ -65,6 +138,8 @@ public class RemoteDashboardHostTests
             var metricsTracker = new ProcessMetricsTracker();
             var localNet = new LocalNetworkAddressService();
             var authService = new RemoteAuthenticationService();
+            settingsService.Settings.RemoteControl.Username = "owner";
+            settingsService.Settings.RemoteControl.PasswordHash = authService.HashPassword("contract-fixture");
             var auditLog = new RemoteAuditLogService(Path.Combine(tempDir, "logs"));
             var limiter = new RemoteRequestLimiter();
             var fakeLogService = new FakeConsoleLogService();
@@ -72,7 +147,7 @@ public class RemoteDashboardHostTests
             var tunnelManager = new RemoteTunnelManager(Array.Empty<IRemoteTunnelProvider>());
 
             var statusService = new RemoteStatusService(fakeInstService, fakeProcessRunner, fakePlayerService, metricsTracker, localNet);
-            var controlService = new RemoteInstanceControlService(fakeInstService, fakeProcessRunner);
+            var controlService = new RemoteInstanceControlService(fakeInstService, new RecordingRemoteLifecycle());
             var playerActionService = new RemotePlayerActionService(fakeInstService, fakeProcessRunner, auditLog);
 
             var host = new RemoteDashboardHost(
@@ -144,6 +219,12 @@ public class RemoteDashboardHostTests
             var reloadedProps = ServerPropertiesHelper.Load(inst.Path);
             Assert.Equal("Updated Remotely", reloadedProps.Motd);
 
+            // LAN visitors can see the basic dashboard without a login; changing files still requires the owner.
+            Assert.Equal(HttpStatusCode.Forbidden, (await httpClient.GetAsync($"/api/instances/{inst.Id}/files")).StatusCode);
+            using var ownerLogin = await httpClient.PostAsync("/api/login",
+                new StringContent(JsonSerializer.Serialize(new { username = "owner", password = "contract-fixture" }), Encoding.UTF8, "application/json"));
+            ownerLogin.EnsureSuccessStatusCode();
+
             // 6. /api/instances/{id}/files
             var filesRes = await httpClient.GetAsync($"/api/instances/{inst.Id}/files");
             Assert.Equal(HttpStatusCode.OK, filesRes.StatusCode);
@@ -170,6 +251,26 @@ public class RemoteDashboardHostTests
                 new StringContent(JsonSerializer.Serialize(saveFileReq), Encoding.UTF8, "application/json"));
             Assert.Equal(HttpStatusCode.OK, putFileRes.StatusCode);
             Assert.Equal("eula=false\n", File.ReadAllText(Path.Combine(inst.Path, "eula.txt")));
+
+            var upload = Guid.NewGuid().ToString("N");
+            async Task<HttpResponseMessage> Chunk(int index, int total, string body)
+            {
+                using var form = new MultipartFormDataContent();
+                form.Add(new StringContent(""), "path");
+                form.Add(new StringContent("sample.txt"), "fileName");
+                form.Add(new StringContent(upload), "uploadId");
+                form.Add(new StringContent(index.ToString()), "chunkIndex");
+                form.Add(new StringContent(total.ToString()), "totalChunks");
+                form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(body)), "chunk", "sample.txt");
+                return await httpClient.PostAsync($"/api/instances/{inst.Id}/files/upload/chunk", form);
+            }
+            var destination = Path.Combine(instDir, "sample.txt");
+            await File.WriteAllTextAsync(destination, "original");
+            using (var started = await Chunk(0, 2, "hello ")) Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+            Assert.Equal("original", await File.ReadAllTextAsync(destination));
+            using (var wrongSequence = await Chunk(1, 3, "ignored")) Assert.Equal(HttpStatusCode.Conflict, wrongSequence.StatusCode);
+            using (var completed = await Chunk(1, 2, "world")) Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+            Assert.Equal("hello world", await File.ReadAllTextAsync(destination));
 
             // Stop host
             await host.StopAsync(CancellationToken.None);

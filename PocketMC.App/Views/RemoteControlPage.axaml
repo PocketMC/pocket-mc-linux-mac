@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:PocketMC.App.ViewModels"
@@ -17,10 +18,10 @@
                     Background="Transparent" BorderThickness="0" Padding="8,4" CornerRadius="6" Cursor="Hand" Margin="0,0,12,0" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Back to Dashboard" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Medium"/>
+                    <TextBlock Text="{loc:Tr 'Back to Dashboard'}" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Medium"/>
                 </StackPanel>
             </Button>
-            <TextBlock Grid.Column="1" Text="Remote Control" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{loc:Tr 'Remote Control'}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
         </Grid>
 
         <!-- SCROLLABLE CONTENT AREA -->
@@ -29,11 +30,11 @@
 
                 <!-- TAB SWITCH BUTTONS -->
                 <Grid ColumnDefinitions="*, *" Margin="0,0,0,4">
-                    <ToggleButton Grid.Column="0" Content="General Settings"
+                    <ToggleButton Grid.Column="0" Content="{loc:Tr 'General Settings'}"
                                   IsChecked="{Binding IsGeneralTab, Mode=TwoWay}"
                                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   MinHeight="40" Margin="0,0,8,0" CornerRadius="6" FontWeight="SemiBold" Cursor="Hand"/>
-                    <ToggleButton Grid.Column="1" Content="Users &amp; Permissions"
+                    <ToggleButton Grid.Column="1" Content="{loc:Tr 'Users &amp; Permissions'}"
                                   IsChecked="{Binding IsUsersTab, Mode=TwoWay}"
                                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   MinHeight="40" Margin="8,0,0,0" CornerRadius="6" FontWeight="SemiBold" Cursor="Hand"/>
@@ -47,8 +48,8 @@
                         <StackPanel Spacing="14">
                             <Grid ColumnDefinitions="*, Auto">
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="Enable Remote Control" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Starts a local web dashboard secured by paired device tokens."
+                                    <TextBlock Text="{loc:Tr 'Enable Remote Control'}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="{loc:Tr 'Manage your servers in a browser. Start with local network access.'}"
                                                TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,24,0"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding IsEnabled}"/>
@@ -56,16 +57,16 @@
 
                             <Separator Height="1" Background="{DynamicResource CardBorderBrush}" Margin="0,2"/>
 
-                            <Grid ColumnDefinitions="140, *" Margin="0,2,0,4">
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" Spacing="6">
-                                    <TextBlock Text="Port" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <NumericUpDown Value="{Binding Port}" Minimum="1" Maximum="65535" FormatString="F0" HorizontalAlignment="Stretch"/>
+                            <WrapPanel Margin="0,2,0,4">
+                                <StackPanel Width="170" Margin="0,0,16,4" Spacing="6">
+                                    <TextBlock Text="{loc:Tr 'Port'}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <NumericUpDown AutomationProperties.Name="{loc:Tr 'Port'}" MinHeight="36" Value="{Binding Port, Mode=TwoWay}" Minimum="1" Maximum="65535" FormatString="F0" HorizontalAlignment="Stretch"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="6">
-                                    <TextBlock Text="Access Mode" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <StackPanel Margin="0,0,0,4" Spacing="6">
+                                    <TextBlock Text="{loc:Tr 'Access Mode'}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                     <ComboBox ItemsSource="{Binding AccessModes}"
                                               SelectedItem="{Binding SelectedAccessModeOption, Mode=TwoWay}"
-                                              HorizontalAlignment="Left" MinWidth="260">
+                                              HorizontalAlignment="Left" MinWidth="260" MinHeight="36">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate x:DataType="vm:RemoteControlViewModel+RemoteAccessModeOption">
                                                 <TextBlock Text="{Binding Label}"/>
@@ -73,11 +74,13 @@
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
                                 </StackPanel>
-                            </Grid>
+                            </WrapPanel>
 
-                            <TextBlock Text="Cloudflare Quick Tunnel creates a temporary public URL. Anyone with the URL can reach the login/pairing page. Keep pairing disabled unless you are actively pairing a device."
+                            <TextBlock Text="{loc:Tr 'Cloudflare creates a temporary public address. Public access requires an owner password.'}"
                                        TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0"/>
-                            <TextBlock Text="PlayIt HTTPS tunnels require PlayIt Premium. Stop Remote Link disables the dedicated PocketMC Remote Control tunnel."
+                            <CheckBox IsVisible="{Binding IsCloudflareMode}" IsChecked="{Binding RestoreCloudflareDashboardOnLaunch}"
+                                      Content="Reconnect this public Cloudflare link when PocketMC starts"/>
+                            <TextBlock Text="{loc:Tr 'PlayIt HTTPS tunnels require PlayIt Premium. Stop Remote Link disables the dedicated PocketMC Remote Control tunnel.'}"
                                        TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0"/>
 
                             <!-- PUBLIC & LAN CARDS (WHEN ENABLED) -->
@@ -97,8 +100,8 @@
                                                 </Panel>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding HasPublicUrl}">
-                                                <Button Command="{Binding CopyPublicUrlCommand}" Content="Copy URL" Padding="10,5" CornerRadius="6" Cursor="Hand"/>
-                                                <Button Command="{Binding TogglePublicQrCommand}" Content="QR Code" Padding="10,5" CornerRadius="6" Cursor="Hand"/>
+                                                <Button Command="{Binding CopyPublicUrlCommand}" Content="{loc:Tr 'Copy URL'}" Padding="10,5" CornerRadius="6" Cursor="Hand"/>
+                                                <Button Command="{Binding TogglePublicQrCommand}" Content="{loc:Tr 'QR Code'}" Padding="10,5" CornerRadius="6" Cursor="Hand"/>
                                             </StackPanel>
                                         </Grid>
                                         <!-- QR Code Area -->
@@ -106,7 +109,7 @@
                                             <Border Background="White" Padding="8" CornerRadius="6" HorizontalAlignment="Center">
                                                 <Image Source="{Binding PublicQrImage}" Width="150" Height="150" Stretch="Uniform"/>
                                             </Border>
-                                            <TextBlock Text="Scan to access the remote dashboard" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="{loc:Tr 'Scan to access the remote dashboard'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -118,12 +121,12 @@
                                         <Grid Grid.Row="0" ColumnDefinitions="Auto, *, Auto">
                                             <lucide:LucideIcon Grid.Column="0" Kind="Network" Size="20" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                                                <TextBlock Text="Local Network (LAN)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{loc:Tr 'Local Network (LAN)'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold"/>
                                                 <TextBlock Text="{Binding LocalUrl}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <Button Command="{Binding CopyLocalUrlCommand}" Content="Copy URL" Padding="10,5" CornerRadius="6" Cursor="Hand"/>
-                                                <Button Command="{Binding ToggleLocalQrCommand}" Content="QR Code" Padding="10,5" CornerRadius="6" Cursor="Hand"/>
+                                                <Button Command="{Binding CopyLocalUrlCommand}" Content="{loc:Tr 'Copy URL'}" Padding="10,5" CornerRadius="6" Cursor="Hand"/>
+                                                <Button Command="{Binding ToggleLocalQrCommand}" Content="{loc:Tr 'QR Code'}" Padding="10,5" CornerRadius="6" Cursor="Hand"/>
                                             </StackPanel>
                                         </Grid>
                                         <!-- QR Code Area -->
@@ -131,7 +134,7 @@
                                             <Border Background="White" Padding="8" CornerRadius="6" HorizontalAlignment="Center">
                                                 <Image Source="{Binding LocalQrImage}" Width="150" Height="150" Stretch="Uniform"/>
                                             </Border>
-                                            <TextBlock Text="Scan to access the local dashboard" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="{loc:Tr 'Scan to access the local dashboard'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -148,14 +151,28 @@
                             <Grid ColumnDefinitions="Auto, *, Auto">
                                 <lucide:LucideIcon Grid.Column="0" Kind="Key" Size="20" Foreground="#10B981" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="Global Authentication" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Enable or disable password requirement for the dashboard." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{loc:Tr 'Global Authentication'}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="{loc:Tr 'Enable or disable password requirement for the dashboard.'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" IsChecked="{Binding RequireAuthentication}" VerticalAlignment="Center"/>
                             </Grid>
-                            <TextBlock Text="When enabled, anyone accessing the remote dashboard must enter the password."
+                            <TextBlock Text="{loc:Tr 'When enabled, anyone accessing the remote dashboard must enter the password.'}"
                                        TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="32,0,0,0"/>
                         </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" Padding="20">
+                      <StackPanel Spacing="7">
+                        <TextBlock Text="Dashboard actions" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Text="Turn off an action to disable it for everyone. Operators also need that permission on their account."
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteConsoleCommands}" Content="Send console commands"/>
+                        <CheckBox IsChecked="{Binding AllowRemotePlayerActions}" Content="Manage players"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteServerSettings}" Content="Edit server settings"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteServerAddons}" Content="Manage installed add-ons"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteFileManager}" Content="Server files for the signed-in owner; notes for permitted operators"/>
+                        <CheckBox IsChecked="{Binding AllowRemoteServerBackups}" Content="Manage backups"/>
+                      </StackPanel>
                     </Border>
 
                     <!-- CARD 3: DISCORD NOTIFICATIONS -->
@@ -164,23 +181,31 @@
                             <Grid ColumnDefinitions="Auto, *, Auto">
                                 <lucide:LucideIcon Grid.Column="0" Kind="MessageSquare" Size="20" Foreground="#5865F2" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Discord Notifications" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Link your Discord account to receive generated URLs via Direct Message." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{loc:Tr 'Discord Notifications'}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="{loc:Tr 'Link your Discord account to receive generated URLs via Direct Message.'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" IsChecked="{Binding EnableDiscordNotifications}" IsEnabled="{Binding IsDiscordLinked}" VerticalAlignment="Center"/>
                             </Grid>
                             <Separator Height="1" Background="{DynamicResource CardBorderBrush}" Margin="0,2"/>
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Status:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Text="Linked" FontSize="12" Foreground="#A6E3A1" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding IsDiscordLinked}"/>
-                                <TextBlock Text="Not Linked" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" IsVisible="{Binding IsDiscordNotLinked}"/>
+                                <TextBlock Text="{loc:Tr 'Status:'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr 'Linked'}" FontSize="12" Foreground="#A6E3A1" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding IsDiscordLinked}"/>
+                                <TextBlock Text="{loc:Tr 'Not Linked'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" IsVisible="{Binding IsDiscordNotLinked}"/>
                             </StackPanel>
                             <StackPanel Spacing="8" IsVisible="{Binding IsDiscordNotLinked}">
-                                <TextBlock Text="To link your account, join our Discord server and use the /link command. You'll receive a connect button via DM."
+                                <TextBlock Text="{loc:Tr &quot;To link your account, join our Discord server and use the /link command. You'll receive a connect button via DM.&quot;}"
                                            TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <Button Command="{Binding JoinDiscordCommand}" Content="Join Discord Server" Padding="12,6" CornerRadius="6" HorizontalAlignment="Left" Cursor="Hand"/>
+                                <Button Command="{Binding JoinDiscordCommand}" Content="{loc:Tr 'Join Discord Server'}" Padding="12,6" CornerRadius="6" HorizontalAlignment="Left" Cursor="Hand"/>
                             </StackPanel>
-                            <TextBlock Text="Send an automatic Direct Message via your PocketMC Discord Bot when the remote control URL gets generated."
+                            <TextBlock Text="{loc:Tr 'If the bot link only opened this screen, copy its link address from Discord and paste it here. Keep the link private.'}"
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBox PasswordChar="●" Text="{Binding DiscordLinkInput, Mode=TwoWay}" Watermark="{loc:Tr 'Paste private PocketMC connection link'}" MaxLength="8192"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Command="{Binding LinkDiscordCommand}" Content="{loc:Tr 'Review link'}"/>
+                                <Button Command="{Binding UnlinkDiscordCommand}" Content="{loc:Tr 'Forget link'}" IsVisible="{Binding IsDiscordLinked}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding DiscordStatus}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="{loc:Tr 'Send an automatic Direct Message via your PocketMC Discord Bot when the remote control URL gets generated.'}"
                                        TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsDiscordLinked}"/>
                         </StackPanel>
                     </Border>
@@ -190,11 +215,11 @@
                 <StackPanel Spacing="16" IsVisible="{Binding IsUsersTab}">
                     <Grid ColumnDefinitions="*, Auto" Margin="0,0,0,4">
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Dashboard Users" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Manage who can access the remote dashboard and what permissions they have. Note: As the desktop user, you are the Owner and have full access."
+                            <TextBlock Text="{loc:Tr 'Dashboard Users'}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Tr 'Manage who can access the remote dashboard and what permissions they have. Note: As the desktop user, you are the Owner and have full access.'}"
                                        FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
-                        <Button Grid.Column="1" Command="{Binding AddUserCommand}" Content="Add User" Padding="14,8" CornerRadius="6" Cursor="Hand" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Command="{Binding AddUserCommand}" Content="{loc:Tr 'Add User'}" Padding="14,8" CornerRadius="6" Cursor="Hand" VerticalAlignment="Center"/>
                     </Grid>
 
                     <!-- Status Message Banner -->
@@ -208,23 +233,23 @@
                             <Grid ColumnDefinitions="Auto, *">
                                 <lucide:LucideIcon Grid.Column="0" Kind="ShieldCheck" Size="20" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock Text="Admin Credentials" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Manage the primary admin account used for dashboard login." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{loc:Tr 'Admin Credentials'}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="{loc:Tr 'Manage the primary admin account used for dashboard login.'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                 </StackPanel>
                             </Grid>
                             <Separator Height="1" Background="{DynamicResource CardBorderBrush}"/>
                             <Grid ColumnDefinitions="140, *" RowDefinitions="Auto, Auto, Auto, Auto">
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Admin Username" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,12,8"/>
-                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Username, Mode=TwoWay}" Watermark="Enter admin username" Margin="0,0,0,8"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Tr 'Admin Username'}" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,12,8"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Username, Mode=TwoWay}" Watermark="{loc:Tr 'Enter admin username'}" Margin="0,0,0,8"/>
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Admin Password" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,12,12"/>
-                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Password, Mode=TwoWay}" PasswordChar="*" Watermark="Enter admin password" Margin="0,0,0,12"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Tr 'Admin Password'}" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,12,12"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Password, Mode=TwoWay}" PasswordChar="*" Watermark="{loc:Tr 'Enter admin password'}" Margin="0,0,0,12"/>
 
-                                <Button Grid.Row="2" Grid.Column="1" Command="{Binding SaveCredentialsCommand}" Content="Save Admin Account" Padding="14,7" CornerRadius="6" HorizontalAlignment="Left" Cursor="Hand"/>
+                                <Button Grid.Row="2" Grid.Column="1" Command="{Binding SaveCredentialsCommand}" Content="{loc:Tr 'Save Admin Account'}" Padding="14,7" CornerRadius="6" HorizontalAlignment="Left" Cursor="Hand"/>
 
                                 <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="0,10,0,0" IsVisible="{Binding IsOwnerSetupVisible}">
                                     <lucide:LucideIcon Kind="ShieldAlert" Size="16" Foreground="#F38BA8" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Missing credentials! Dashboard is vulnerable until you configure an admin account." Foreground="#F38BA8" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:Tr 'Set an owner password before sharing a public dashboard.'}" Foreground="#F38BA8" FontSize="12" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -238,30 +263,39 @@
                                     <StackPanel Spacing="12">
                                         <Grid ColumnDefinitions="Auto, *, Auto">
                                             <lucide:LucideIcon Grid.Column="0" Kind="User" Size="20" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                            <TextBox Grid.Column="1" Text="{Binding Username, Mode=TwoWay}" Watermark="Username" MaxWidth="280" HorizontalAlignment="Left"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Username, Mode=TwoWay}" Watermark="{loc:Tr 'Username'}" MaxWidth="280" HorizontalAlignment="Left"/>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                                                <Button Command="{Binding $parent[UserControl].((vm:RemoteControlViewModel)DataContext).SaveUserCommand}" CommandParameter="{Binding}" Content="Save" Padding="12,5" CornerRadius="6" Cursor="Hand"/>
-                                                <Button Command="{Binding $parent[UserControl].((vm:RemoteControlViewModel)DataContext).RemoveUserCommand}" CommandParameter="{Binding}" Content="Delete" Padding="12,5" CornerRadius="6" Cursor="Hand"/>
+                                                <Button Command="{Binding $parent[UserControl].((vm:RemoteControlViewModel)DataContext).SaveUserCommand}" CommandParameter="{Binding}" Content="{loc:Tr 'Save'}" Padding="12,5" CornerRadius="6" Cursor="Hand"/>
+                                                <Button Command="{Binding $parent[UserControl].((vm:RemoteControlViewModel)DataContext).RemoveUserCommand}" CommandParameter="{Binding}" Content="{loc:Tr 'Delete'}" Padding="12,5" CornerRadius="6" Cursor="Hand"/>
                                             </StackPanel>
                                         </Grid>
 
                                         <Grid ColumnDefinitions="140, *" Margin="0,4,0,0">
-                                            <TextBlock Grid.Column="0" Text="Password" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                            <TextBox Grid.Column="1" Text="{Binding Password, Mode=TwoWay}" PasswordChar="*" Watermark="Enter new password to update" MaxWidth="280" HorizontalAlignment="Left"/>
+                                            <TextBlock Grid.Column="0" Text="{loc:Tr 'Password'}" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Password, Mode=TwoWay}" PasswordChar="*" Watermark="{loc:Tr 'Enter new password to update'}" MaxWidth="280" HorizontalAlignment="Left"/>
                                         </Grid>
 
                                         <Separator Height="1" Background="{DynamicResource CardBorderBrush}"/>
 
+                                        <CheckBox IsChecked="{Binding AllowAllInstances}" Content="Access all servers"/>
+                                        <ItemsControl IsVisible="{Binding !AllowAllInstances}" ItemsSource="{Binding InstanceChoices}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:RemoteInstanceChoice">
+                                                    <CheckBox IsChecked="{Binding IsAllowed}" Content="{Binding Name}"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
                                         <Grid ColumnDefinitions="*, *">
                                             <StackPanel Grid.Column="0" Spacing="8">
-                                                <CheckBox IsChecked="{Binding AllowRemoteConsoleCommands}" Content="Allow Console Commands" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <CheckBox IsChecked="{Binding AllowRemotePlayerActions}" Content="Allow Player Actions (Kick / Ban / Op)" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <CheckBox IsChecked="{Binding AllowRemoteServerSettings}" Content="Allow Server Settings Changes" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteConsoleCommands}" Content="{loc:Tr 'Allow Console Commands'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemotePlayerActions}" Content="{loc:Tr 'Allow Player Actions (Kick / Ban / Op)'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteServerSettings}" Content="{loc:Tr 'Allow Server Settings Changes'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Spacing="8">
-                                                <CheckBox IsChecked="{Binding AllowRemoteServerAddons}" Content="Allow Plugin / Mod Management" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <CheckBox IsChecked="{Binding AllowRemoteFileManager}" Content="Allow File Manager Operations" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <CheckBox IsChecked="{Binding AllowRemoteServerBackups}" Content="Allow Backup Creation / Restore" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteServerAddons}" Content="{loc:Tr 'Allow Plugin / Mod Management'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteFileManager}" Content="{loc:Tr 'Manage plain-text notes on assigned servers'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <CheckBox IsChecked="{Binding AllowRemoteServerBackups}" Content="{loc:Tr 'Allow Backup Management'}" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                             </StackPanel>
                                         </Grid>
                                     </StackPanel>

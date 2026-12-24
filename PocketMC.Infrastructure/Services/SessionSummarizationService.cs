@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -29,7 +30,7 @@ public sealed class SessionSummarizationService
     private readonly LlmProviderFactory _providerFactory;
     private readonly SummaryStorageService _storageService;
     private readonly ILogger<SessionSummarizationService> _logger;
-    private readonly ConcurrentDictionary<string, Task<SummarizationResult>> _activeTasks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Lazy<Task<SummarizationResult>>> _activeTasks = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public event Action<string>? SummarizationStarted;
     public event Action<string, SummarizationResult>? SummarizationCompleted;
@@ -45,7 +46,7 @@ public sealed class SessionSummarizationService
     }
 
     public bool IsSummarizing(string serverDir)
-        => !string.IsNullOrWhiteSpace(serverDir) && _activeTasks.ContainsKey(serverDir);
+        => !string.IsNullOrWhiteSpace(serverDir) && _activeTasks.ContainsKey(Path.TrimEndingDirectorySeparator(Path.GetFullPath(serverDir)));
 
     public SessionSummary? GetLatestSummary(string serverDir)
     {
@@ -101,22 +102,12 @@ public sealed class SessionSummarizationService
         ArgumentException.ThrowIfNullOrWhiteSpace(serverDir);
         ArgumentNullException.ThrowIfNull(settings);
 
-        if (_activeTasks.TryGetValue(serverDir, out Task<SummarizationResult>? inFlight))
-        {
-            return inFlight;
-        }
-
-        SummarizationStarted?.Invoke(serverDir);
-        Task<SummarizationResult> task = ExecuteSummarizeWithCompletionAsync(
-            serverDir,
-            serverName,
-            settings,
-            sessionStart,
-            sessionEnd,
-            cancellationToken);
-
-        _activeTasks[serverDir] = task;
-        return task;
+        var root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(serverDir));
+        // Publish lazy work before invoking any event, disk access or possibly synchronous
+        // provider failure. Everyone waiting on the same instance shares one request.
+        return _activeTasks.GetOrAdd(root,_=>new Lazy<Task<SummarizationResult>>(
+            ()=>ExecuteSummarizeWithCompletionAsync(root,serverName,settings,sessionStart,sessionEnd,cancellationToken),
+            LazyThreadSafetyMode.ExecutionAndPublication)).Value;
     }
 
     private async Task<SummarizationResult> ExecuteSummarizeWithCompletionAsync(
@@ -130,13 +121,15 @@ public sealed class SessionSummarizationService
         SummarizationResult result;
         try
         {
-            result = await ExecuteSummarizeAsync(
+            await Task.Yield(); // safely publish the task before callbacks can re-enter
+            SummarizationStarted?.Invoke(serverDir);
+            result = await Task.Run(()=>ExecuteSummarizeAsync(
                 serverDir,
                 serverName,
                 settings,
                 sessionStart,
                 sessionEnd,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken)).ConfigureAwait(false);
         }
         finally
         {
@@ -174,6 +167,15 @@ public sealed class SessionSummarizationService
                 return SummarizationResult.Fail("Session was too short to summarize (fewer than 5 meaningful events) or log is empty.");
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
+            // Never save raw logs or account credentials in the cache identity. A changed
+            // log or model gets a new entry; historical JSON without fingerprints remains readable.
+            string identity=string.Join("\0","pocketmc-summary-v1",serverName,Path.GetFileName(logPath),
+                File.GetLastWriteTimeUtc(logPath).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                settings.AiProvider,settings.GetCurrentAiModel(),processedLog);
+            string fingerprint=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+            var cached=_storageService.ListSummaries(serverDir).FirstOrDefault(item=>item.InputFingerprint==fingerprint);
+            if(cached!=null)return SummarizationResult.Ok(cached);
             List<string> chunks = SessionLogPreprocessor.ChunkLog(processedLog);
             string finalContent;
 
@@ -234,6 +236,7 @@ public sealed class SessionSummarizationService
                 SessionEnd = sessionEnd,
                 Duration = sessionEnd - sessionStart,
                 Content = finalContent,
+                InputFingerprint = fingerprint,
                 AiProvider = settings.AiProvider,
                 GeneratedAt = DateTime.UtcNow
             };

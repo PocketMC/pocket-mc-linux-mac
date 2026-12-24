@@ -481,6 +481,14 @@
 
         <!-- Files Tab -->
         <div id="tab-files" class="tab-content panel files-panel" hidden>
+          <section id="operatorNotesPanel" hidden>
+            <h2>Server notes</h2><p>Share setup notes for this server. Use a .txt or .md name; each note can hold 64 KiB. Do not store passwords.</p>
+            <div id="operatorNoteList" aria-label="Saved notes"></div>
+            <label>Note name <input id="operatorNoteName" class="form-input" maxlength="80" placeholder="setup.txt" /></label>
+            <label>Text <textarea id="operatorNoteText" class="form-input" rows="8" maxlength="65536"></textarea></label>
+            <button type="button" id="operatorNoteSave" class="primary-btn">Save note</button>
+            <button type="button" id="operatorNoteRemove">Delete note</button>
+          </section>
           <div class="files-container">
             <div class="files-header-bar">
               <div class="files-breadcrumb" id="filesBreadcrumb">

@@ -13,6 +13,8 @@ using Xunit;
 
 namespace PocketMC.Tests;
 
+[Collection(AvaloniaControlCollection.Name)]
+
 public class SessionSummarizationAndConsoleTests
 {
     [Fact]
@@ -74,10 +76,14 @@ public class SessionSummarizationAndConsoleTests
                 "[12:00:15 INFO]: Stopping server"
             }));
 
-            var handler = new InlineStubHttpHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            int requestCount=0;
+            var handler = new InlineStubHttpHandler(_ =>
             {
-                Content = new StringContent("{\"choices\":[{\"message\":{\"content\":\"## Minecraft Server Session Summary\\n### Important Events\\n- Normal run\"}}]}")
-            }));
+                Interlocked.Increment(ref requestCount);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
+                    Content=new StringContent("{\"choices\":[{\"message\":{\"content\":\"## Minecraft Server Session Summary\\n### Important Events\\n- Normal run\"}}]}")
+                });
+            });
 
             var llmFactory = new LlmProviderFactory(new HttpClient(handler), new MemorySecretStore());
             var storage = new SummaryStorageService();
@@ -111,6 +117,17 @@ public class SessionSummarizationAndConsoleTests
             SessionSummary? latest = service.GetLatestSummary(serverDir);
             Assert.NotNull(latest);
             Assert.Equal("SurvivalBox", latest!.ServerName);
+            Assert.False(service.IsSummarizing(serverDir));
+            Assert.True((await service.SummarizeAsync(serverDir,"SurvivalBox",settings, DateTime.UtcNow.AddMinutes(-15),DateTime.UtcNow)).Success);
+            Assert.Equal(1,requestCount);
+            Assert.Single(storage.ListSummaries(serverDir));
+            var viewer=new PocketMC.App.ViewModels.Settings.SettingsSummariesVM(serverDir,storage);
+            viewer.Load(false);viewer.ViewSummaryCommand.Execute(Assert.Single(viewer.Summaries));
+            Assert.Equal(latest.Content,viewer.SummaryContent);
+            await File.AppendAllTextAsync(Path.Combine(logsDir,"pocketmc-latest.log"),"\n[12:00:16 WARN]: Server recovery complete");
+            Assert.True((await service.SummarizeAsync(serverDir,"SurvivalBox",settings,DateTime.UtcNow.AddMinutes(-15),DateTime.UtcNow)).Success);
+            Assert.Equal(2,requestCount);
+
         }
         finally
         {

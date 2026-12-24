@@ -29,17 +29,13 @@ namespace PocketMC.App
             var type = ResolveViewType(data.GetType());
             if (type != null)
             {
-                Control control;
-                var resolvedView = App.Services?.GetService(type);
-                if (resolvedView is Control c)
-                {
-                    control = c;
-                }
-                else
-                {
-                    control = (Control)Activator.CreateInstance(type)!;
-                }
-
+                // The navigation service already owns and initializes the page model.
+                // Resolving a page via DI selected (ViewModel) constructors and built a
+                // second transient, binding it and starting its work before discarding it.
+                var control = type.GetConstructor(Type.EmptyTypes) != null
+                    ? (Control)Activator.CreateInstance(type)!
+                    : App.Services?.GetService(type) as Control
+                      ?? throw new InvalidOperationException($"The view {type.Name} has no default constructor or registration.");
                 control.DataContext = data;
                 return control;
             }

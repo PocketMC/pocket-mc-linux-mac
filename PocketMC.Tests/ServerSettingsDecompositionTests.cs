@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
 using Avalonia.Controls;
@@ -13,8 +14,33 @@ using PocketMC.App.ViewModels;
 
 namespace PocketMC.Tests
 {
+    [Collection(AvaloniaControlCollection.Name)]
     public class ServerSettingsDecompositionTests
     {
+        [Theory]
+        [InlineData("Hello &", "Hello &")]
+        [InlineData("Hello §", "Hello §")]
+        [InlineData("A & B §z", "A & B §z")]
+        [InlineData("&aGreen &", "Green &")]
+        public void MotdPreview_AlwaysAdvancesPastIncompleteOrUnknownCodes(string input, string expected)
+        {
+            var block = (TextBlock)new MinecraftMotdConverter().Convert(input, typeof(TextBlock), null, System.Globalization.CultureInfo.InvariantCulture)!;
+            Assert.Equal(expected, string.Concat(block.Inlines!.OfType<Run>().Select(x => x.Text)));
+        }
+
+        [Fact]
+        public void MotdPreview_JsonChildrenInheritColorsAndCanOverrideFormatting()
+        {
+            const string json = """[{"text":"parent","color":"gold","bold":true,"underlined":true,"extra":[{"text":"child","bold":false,"strikethrough":true}]},{"text":42}]""";
+            var block=(TextBlock)new MinecraftMotdConverter().Convert(json,typeof(TextBlock),null,System.Globalization.CultureInfo.InvariantCulture)!;
+            var runs=block.Inlines!.OfType<Run>().ToArray();
+            Assert.Equal(new[]{"parent","child"}, runs.Select(r => r.Text));
+            Assert.Equal(Color.FromRgb(255,170,0), ((ISolidColorBrush)runs[1].Foreground!).Color);
+            Assert.Equal(FontWeight.Bold, runs[0].FontWeight);
+            Assert.Equal(FontWeight.Normal, runs[1].FontWeight);
+            Assert.Equal(2,runs[1].TextDecorations!.Count);
+        }
+
         [Fact]
         public void MinecraftMotdConverter_ConvertsColorCodesToFormattedInlines()
         {

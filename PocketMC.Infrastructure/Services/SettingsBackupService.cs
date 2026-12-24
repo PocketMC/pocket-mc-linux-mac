@@ -36,6 +36,7 @@ public class SettingsBackupService
         {
             package.AppBehavior = new AppBehaviorBackupData
             {
+                Language = settings.Language,
                 StartMinimizedToTray = settings.StartMinimizedToTray,
                 MinimizeToTrayOnClose = settings.MinimizeToTrayOnClose,
                 KeepComputerAwakeWhileServersRunning = settings.KeepComputerAwakeWhileServersRunning,
@@ -50,6 +51,7 @@ public class SettingsBackupService
             package.Appearance = new AppearanceBackupData
             {
                 WindowBackdrop = settings.WindowBackdrop,
+                UiScaling = settings.UiScaling,
                 AccentColorMode = settings.AccentColorMode,
                 CustomAccentColor = settings.CustomAccentColor,
                 CustomBackgroundImagePath = settings.CustomBackgroundImagePath,
@@ -150,6 +152,8 @@ public class SettingsBackupService
 
         if (categories.IncludeAppBehavior && package.AppBehavior != null)
         {
+            if (!string.IsNullOrWhiteSpace(package.AppBehavior.Language))
+                target.Language = package.AppBehavior.Language;
             target.StartMinimizedToTray = package.AppBehavior.StartMinimizedToTray;
             target.MinimizeToTrayOnClose = package.AppBehavior.MinimizeToTrayOnClose;
             target.KeepComputerAwakeWhileServersRunning = package.AppBehavior.KeepComputerAwakeWhileServersRunning;
@@ -161,6 +165,7 @@ public class SettingsBackupService
         if (categories.IncludeAppearance && package.Appearance != null)
         {
             target.WindowBackdrop = package.Appearance.WindowBackdrop;
+            if (package.Appearance.UiScaling is int zoom) target.UiScaling = UiScalePreference.Normalize(zoom);
             target.AccentColorMode = package.Appearance.AccentColorMode;
             target.CustomAccentColor = package.Appearance.CustomAccentColor;
             target.CustomBackgroundImagePath = package.Appearance.CustomBackgroundImagePath;
@@ -244,8 +249,9 @@ public class SettingsBackupService
 
     public void ExportToFile(string filePath, SettingsBackupPackage package)
     {
-        string json = ExportToJson(package);
-        File.WriteAllText(filePath, json);
+        if (new FileInfo(filePath).LinkTarget != null)
+            throw new IOException("Choose a regular file for the settings backup, not a symbolic link.");
+        SettingsService.WritePrivateSettings(filePath, JsonSerializer.SerializeToUtf8Bytes(package, JsonOptions));
     }
 
     public SettingsBackupPackage ImportFromFile(string filePath)

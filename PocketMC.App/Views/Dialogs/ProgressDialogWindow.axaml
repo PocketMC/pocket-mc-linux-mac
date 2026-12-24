@@ -1,8 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.Dialogs.ProgressDialogWindow"
-        Title="Progress"
+        Title="{loc:Tr 'Progress'}"
         Width="460"
         SizeToContent="Height"
         MinWidth="380" MaxWidth="520"
@@ -20,7 +21,7 @@
 
     <!-- Message Text -->
     <TextBlock Grid.Row="1" x:Name="TxtMessage"
-               Text="Please wait..."
+               Text="{loc:Tr 'Please wait...'}"
                FontSize="15" FontWeight="SemiBold"
                TextAlignment="Center" TextWrapping="Wrap"
                Foreground="{DynamicResource TextPrimaryBrush}"
@@ -28,7 +29,7 @@
 
     <!-- Detail Text -->
     <TextBlock Grid.Row="2" x:Name="TxtDetail"
-               Text="Working on request..."
+               Text="{loc:Tr 'Working on request...'}"
                FontSize="13" TextAlignment="Center" TextWrapping="Wrap"
                Foreground="{DynamicResource TextSecondaryBrush}"
                Margin="0,0,0,20"/>
@@ -43,7 +44,7 @@
 
     <!-- Cancel button -->
     <Button Grid.Row="4" x:Name="BtnCancel"
-            Content="Cancel"
+            Content="{loc:Tr 'Cancel'}"
             IsVisible="False"
             HorizontalAlignment="Center"
             Click="BtnCancel_Click"

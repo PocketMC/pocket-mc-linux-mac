@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.JavaManagementPage"
@@ -13,15 +14,15 @@
         <Button Command="{Binding NavigateBackCommand}"
                 Classes="subtle"
                 Padding="6"
-                ToolTip.Tip="Back">
+                ToolTip.Tip="{loc:Tr 'Back'}">
           <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
         </Button>
-        <TextBlock Text="Java &amp; PHP Runtimes"
+        <TextBlock Text="{loc:Tr 'Java &amp; PHP Runtimes'}"
                    FontSize="24" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    VerticalAlignment="Center"/>
       </StackPanel>
-      <TextBlock Text="Manage the Java &amp; PHP runtimes required to run Minecraft and PocketMine servers."
+      <TextBlock Text="{loc:Tr 'Manage the Java &amp; PHP runtimes required to run Minecraft and PocketMine servers.'}"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                  FontSize="13"/>
     </StackPanel>
@@ -34,7 +35,7 @@
               Padding="14,8">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <lucide:LucideIcon Kind="Download" Size="15"/>
-          <TextBlock Text="Download Missing" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Download Missing'}" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
 
@@ -43,7 +44,7 @@
               Padding="14,8">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <lucide:LucideIcon Kind="FolderPlus" Size="15"/>
-          <TextBlock Text="Add Custom Runtime" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Add Custom Runtime'}" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
 
@@ -52,7 +53,7 @@
               Padding="12,8">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <lucide:LucideIcon Kind="RefreshCw" Size="15"/>
-          <TextBlock Text="Refresh" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Refresh'}" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
     </StackPanel>
@@ -62,7 +63,7 @@
       <StackPanel Spacing="18" Margin="0,0,10,12">
         <!-- Java Runtimes Section -->
         <StackPanel Spacing="10">
-          <TextBlock Text="Java Runtimes"
+          <TextBlock Text="{loc:Tr 'Java Runtimes'}"
                      FontSize="16" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
 
@@ -115,7 +116,7 @@
 
                     <!-- Actions -->
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                      <Button Content="Download"
+                      <Button Content="{loc:Tr 'Download'}"
                               Command="{Binding $parent[UserControl].((vm:JavaManagementViewModel)DataContext).DownloadRuntimeCommand}"
                               CommandParameter="{Binding}"
                               IsVisible="{Binding ShowDownloadButton}"
@@ -128,7 +129,7 @@
                               IsVisible="{Binding ShowVerifyButton}"
                               Classes="subtle"
                               Padding="8,6"
-                              ToolTip.Tip="Verify Java runtime binary">
+                              ToolTip.Tip="{loc:Tr 'Verify Java runtime binary'}">
                         <lucide:LucideIcon Kind="ShieldCheck" Size="15" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                       </Button>
 
@@ -137,7 +138,7 @@
                               IsVisible="{Binding ShowDeleteButton}"
                               Classes="subtle"
                               Padding="8,6"
-                              ToolTip.Tip="Delete runtime">
+                              ToolTip.Tip="{loc:Tr 'Delete runtime'}">
                         <lucide:LucideIcon Kind="Trash2" Size="15" Foreground="#EF4444"/>
                       </Button>
                     </StackPanel>
@@ -150,7 +151,7 @@
 
         <!-- PHP Runtimes Section -->
         <StackPanel Spacing="10">
-          <TextBlock Text="PHP Runtimes (PocketMine-MP)"
+          <TextBlock Text="{loc:Tr 'PHP Runtimes (PocketMine-MP)'}"
                      FontSize="16" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
 
@@ -203,7 +204,7 @@
 
                     <!-- Actions -->
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                      <Button Content="Download"
+                      <Button Content="{loc:Tr 'Download'}"
                               Command="{Binding $parent[UserControl].((vm:JavaManagementViewModel)DataContext).DownloadPhpRuntimeCommand}"
                               CommandParameter="{Binding}"
                               IsVisible="{Binding ShowDownloadButton}"
@@ -216,7 +217,7 @@
                               IsVisible="{Binding ShowDeleteButton}"
                               Classes="subtle"
                               Padding="8,6"
-                              ToolTip.Tip="Delete PHP runtime">
+                              ToolTip.Tip="{loc:Tr 'Delete PHP runtime'}">
                         <lucide:LucideIcon Kind="Trash2" Size="15" Foreground="#EF4444"/>
                       </Button>
                     </StackPanel>

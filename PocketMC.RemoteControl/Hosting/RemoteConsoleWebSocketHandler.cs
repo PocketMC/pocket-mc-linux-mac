@@ -1,71 +1,61 @@
-using System;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Http;
 using PocketMC.Core.Services;
 
 namespace PocketMC.RemoteControl.Hosting;
 
-public class RemoteConsoleWebSocketHandler
+public class RemoteConsoleWebSocketHandler(IConsoleLogService logService)
 {
-    private readonly IConsoleLogService _logService;
-    private static readonly Regex AnsiStripRegex = new Regex(@"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])", RegexOptions.Compiled);
+    private static readonly Regex AnsiStripRegex = new(@"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])", RegexOptions.Compiled);
 
-    public RemoteConsoleWebSocketHandler(IConsoleLogService logService)
+    public async Task HandleWebSocketAsync(HttpContext context, WebSocket socket, string instanceId, Func<bool>? authorized = null)
     {
-        _logService = logService;
-    }
-
-    public async Task HandleWebSocketAsync(HttpContext context, WebSocket webSocket, string instanceId)
-    {
-        var history = _logService.GetLogs(instanceId);
-        foreach (var line in history)
+        var lines = Channel.CreateBounded<string>(new BoundedChannelOptions(256)
+        { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest });
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        bool Allowed() => authorized == null || authorized();
+        async Task Send(string line)
         {
-            await SendLineAsync(webSocket, line);
+            if (!Allowed()) { stopping.Cancel(); return; }
+            var text = Encoding.UTF8.GetBytes(AnsiStripRegex.Replace(line, string.Empty) + "\n");
+            await socket.SendAsync(text.AsMemory(), WebSocketMessageType.Text, true, stopping.Token);
         }
-
-        Action<string, string> logHandler = async (slug, line) =>
-        {
-            if (slug == instanceId && webSocket.State == WebSocketState.Open)
-            {
-                await SendLineAsync(webSocket, line);
-            }
-        };
-
-        _logService.LogReceived += logHandler;
-
-        try
+        void Publish(string slug, string line) { if (slug == instanceId) lines.Writer.TryWrite(line); }
+        async Task WatchClient()
         {
             var buffer = new byte[1024];
-            while (webSocket.State == WebSocketState.Open)
-            {
-                var result = await webSocket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
-                if (result.MessageType == WebSocketMessageType.Close)
-                {
-                    await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closed by client", CancellationToken.None);
-                }
-            }
+            while (!stopping.IsCancellationRequested && socket.State == WebSocketState.Open)
+                if ((await socket.ReceiveAsync(buffer.AsMemory(), stopping.Token)).MessageType == WebSocketMessageType.Close) break;
         }
-        catch (WebSocketException)
+        async Task Stream()
         {
-            // Client disconnected unexpectedly
+            foreach (var line in logService.GetLogs(instanceId))
+            {
+                stopping.Token.ThrowIfCancellationRequested();
+                await Send(line);
+            }
+            await foreach (var line in lines.Reader.ReadAllAsync(stopping.Token)) await Send(line);
         }
+
+        logService.LogReceived += Publish;
+        try
+        {
+            var sender = Stream();
+            var receiver = WatchClient();
+            await Task.WhenAny(sender, receiver);
+            stopping.Cancel();
+            await Task.WhenAll(sender, receiver);
+        }
+        catch (OperationCanceledException) { }
+        catch (WebSocketException) { }
         finally
         {
-            _logService.LogReceived -= logHandler;
-        }
-    }
-
-    private static async Task SendLineAsync(WebSocket webSocket, string line)
-    {
-        var cleanLine = AnsiStripRegex.Replace(line, string.Empty);
-        var bytes = Encoding.UTF8.GetBytes(cleanLine + "\n");
-        if (webSocket.State == WebSocketState.Open)
-        {
-            await webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
+            stopping.Cancel();
+            logService.LogReceived -= Publish;
+            lines.Writer.TryComplete();
         }
     }
 }

@@ -16,6 +16,7 @@ public sealed class RemoteDashboardStatus
     public bool AllowRemotePlayerActions { get; set; }
     public bool AllowRemoteServerSettings { get; set; }
     public bool AllowRemoteServerAddons { get; set; }
+    public bool AllowOperatorNotes { get; set; }
     public bool AllowRemoteFileManager { get; set; }
     public bool AllowRemoteServerBackups { get; set; }
 }

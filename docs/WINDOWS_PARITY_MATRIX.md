@@ -1,9 +1,9 @@
 # PocketMC Windows vs. Linux & macOS Parity Matrix
 
-This document provides an exhaustive, capability-by-capability parity assessment between the authoritative PocketMC Windows implementation (`pocket-mc-windows`) and the cross-platform Linux & macOS implementation (`pocket-mc-linux-mac`).
+This is a historical inventory of Windows equivalents and the evidence that was available for each implementation layer. A view-model test, source review, or package script is **not** an end-user test on every OS or CPU. For current cutover checks and evidence still needed, use the [platform acceptance matrix](port-acceptance.md).
 
 **Status Legend:**
-- **Verified:** Implemented, tested, and validated against native platform requirements with automated tests or execution evidence.
+- **Verified:** The listed evidence covers the named layer only; check its validation column before treating a feature as verified on a particular device.
 - **Implemented:** Implemented in code, compiling, pending end-to-end multi-platform execution test.
 - **Partial:** Partially implemented; key capabilities, edge-case protections, or subfeatures missing.
 - **Missing:** Not present in the Linux/macOS codebase.
@@ -98,7 +98,7 @@ This document provides an exhaustive, capability-by-capability parity assessment
 | Feature | Windows Implementation | Linux/macOS Implementation | Status | Platform Considerations | Validation & Evidence |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Local ZIP Archives & Retention | `BackupService.cs` | `BackupService.cs` | Verified | Safe archive packaging, retention pruning (`MaxBackupsToKeep`). | Verified via `BackupServiceTests`. |
-| World Save Sync on Live Server | `save-off`, `save-all flush`, `save-on` | `BackupService.cs` issues `save-all` | Verified | Prevents disk write corruption while server is actively running. | Verified in `BackupService`. |
+| Live server backup | Java quiesce and resume; BDS hold/query capture | Java: save-off → acknowledged save-all flush → snapshot → save-on. BDS: hold/query/collect declared byte lengths/resume. | Linux protocol + file fixtures | Failed snapshots never publish completed archives; verify with an actual running game and client before release. | See LocalBackupParityTests and ServerSettingsParityTests. |
 | Operations Mutual Exclusion | Coordinator lock acquisition | `BackupService.cs` acquires lock | Verified | Blocks backups during server updates/restores; blocks restores while server is running. | Verified via `BackupService` operations lock integration. |
 | Cloud Sync (Google Drive, Dropbox, OneDrive) | `GoogleDriveBackupProvider.cs`, `DropboxBackupProvider.cs`, `OneDriveBackupProvider.cs` | `GoogleDriveBackupProvider.cs`, `DropboxBackupProvider.cs`, `OneDriveBackupProvider.cs` | Verified | PKCE OAuth loopback receiver on `127.0.0.1:49383/callback`. | Verified via cloud backup provider unit tests. |
 | Cross-Platform Instance Export & Import | `InstanceExportService.cs`, `InstanceImportService.cs` | `InstanceService.cs`, `InstanceExportManifest.cs` | Verified | Full instance bundle export with `pocketmc-export.json` metadata and auto-detection import fallback. | Verified via export and import round-trip tests. |
@@ -142,7 +142,7 @@ This document provides an exhaustive, capability-by-capability parity assessment
 | Playit Status & Live Bedrock Snapshots | `PlayitStatusPage.xaml`, `BedrockSnapshotService.cs` | `PlayitStatusPage.axaml`, `PlayitStatusService.cs`, `BedrockSnapshotService.cs` | Verified | Live Playit network monitor card and `save hold`/`save query`/`save resume` confirmed byte-length snapshot staging integrated into `BackupService`. | Verified via `TunnelAndNewsParityTests` and `ServerSettingsParityTests`. |
 | Settings Parity & Scheduled Reboot UI | `ServerSettingsPage.xaml`, `SettingsAdvancedVM.cs` | `ServerSettingsPage.axaml`, `ServerSettingsViewModel.cs` | Verified | Full properties tabs: General, World, Performance, Advanced (with Scheduled Reboot, Frequency, and In-Game Warnings), Raw Properties, and Version Updates. | Verified: ViewModel properties, bindings, and persistence tested. |
 | About & Studio Attribution Parity | `AboutPage.xaml`, `AboutPage.xaml.cs` | `AboutPage.axaml`, `AboutViewModel.cs` | Verified | Studio attribution (DS Labs), Hero card with logo, Co-Founders (Divy Viradiya, Sahaj Italiya), Contributors & Helpers (Johndinglesin), Donators (NexVice), storage root relocation, community links. | Verified via `AboutViewModelTests`. |
-| Native POSIX Packaging & Distribution | InnoSetup / MSIX | `build-dmg.sh`, `build-appimage.sh`, `build-deb.sh`, `build-rpm.sh`, `pocketmc.desktop`, `pocketmc.mime.xml` | Verified | Apple Silicon & Intel macOS DMG with URL scheme handling, AppImage, Debian (.deb), RPM (.rpm), Freedesktop entry, and `IPosixFilePermissionService` (0755 permissions). | Verified via `PosixFilePermissionServiceTests` and packaging scripts. |
+| Native POSIX Packaging & Distribution | InnoSetup / MSIX | `build-dmg.sh`, `build-appimage.sh`, `build-deb.sh`, `build-rpm.sh`, `pocketmc.desktop`, `pocketmc.mime.xml` | Implemented; native evidence varies | The release workflow produces TAR + DEB for Linux x64/arm64 and ZIP + DMG for Intel/Apple Silicon. AppImage and RPM are optional scripts, not release downloads. | CLI and packaging tests validate layout, launchers and permissions; see the [platform acceptance matrix](port-acceptance.md) for install/upgrade and native-desktop gates. |
 
 ---
 
@@ -154,7 +154,7 @@ This document provides an exhaustive, capability-by-capability parity assessment
 
 2. **Bedrock Dedicated Server (BDS) Architecture Constraints:**
    - Mojang only releases BDS binaries for x86_64 Windows and x86_64 Linux.
-   - macOS (Apple Silicon and Intel) and Linux ARM64 systems cannot run BDS natively without x86_64 emulation (e.g. Rosetta 2 or FEX-Emu). For cross-play on ARM64 and macOS, Paper or Fabric with Geyser + Floodgate is the recommended and supported solution.
+   - Neither macOS (Intel or Apple Silicon) nor Linux arm64 has a native upstream BDS binary. Rosetta alone does not run a Linux executable on macOS. Hosting Paper with the Geyser bridge is an alternative for Bedrock *players*; it is not a native BDS host or a way to open a BDS world unchanged.
 
 3. **Secure Keyring Backends:**
    - Windows uses DPAPI (`ProtectedData`).
@@ -168,7 +168,7 @@ This document provides an exhaustive, capability-by-capability parity assessment
 
 ---
 
-## 13. Automated Test Suite Summary
+## 13. Historical Automated Test Run (not the current candidate)
 
 - Configuration: `dotnet test PocketMC.sln -c Release --no-build --blame-hang-timeout 60s`
 - Total Automated Tests: 263

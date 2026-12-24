@@ -23,18 +23,28 @@ namespace PocketMC.Infrastructure.Services
             string journalPath = Path.Combine(serverDir, JournalName);
             if (!File.Exists(journalPath)) return false;
 
-            Journal? journal;
-            try
+            // A present but unreadable recovery journal is not equivalent to
+            // no transaction. Never overwrite the only recovery information.
+            if (new FileInfo(journalPath).LinkTarget != null) throw new InvalidDataException("Linked recovery journal.");
+            var journal = JsonSerializer.Deserialize<Journal>(File.ReadAllText(journalPath))
+                ?? throw new InvalidDataException("Empty recovery journal; no files were changed.");
+            if(journal.Entries==null) throw new InvalidDataException("Missing recovery entries.");
+            var targets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var backups=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var entry in journal.Entries)
             {
-                var content = File.ReadAllText(journalPath);
-                journal = JsonSerializer.Deserialize<Journal>(content);
+                if(entry==null || string.IsNullOrEmpty(entry.RelativePath) || string.IsNullOrEmpty(entry.BackupRelativePath))
+                    throw new InvalidDataException("Incomplete recovery entry.");
+                var target=PathSafety.ValidateContainedPath(serverDir,entry.RelativePath);
+                var backup=PathSafety.ValidateContainedPath(serverDir,entry.BackupRelativePath);
+                var parts=entry.BackupRelativePath.Replace('\\','/').Split('/');
+                if(target==null || backup==null || parts.Length!=2 || !parts[0].StartsWith(".pocketmc-rollback-",StringComparison.Ordinal) ||
+                   !int.TryParse(parts[1],out var number) || number<0 || !targets.Add(target) || !backups.Add(backup) ||
+                   Path.GetFileName(target)==JournalName || entry.RelativePath.StartsWith(".pocketmc-rollback-",StringComparison.Ordinal))
+                    throw new InvalidDataException("Invalid transaction path; no files were changed.");
+                if(!journal.Committed && entry.Existed && !Exists(target) && !Exists(backup))
+                    throw new InvalidDataException("Original and rollback files both missing; preserve journal for manual recovery.");
             }
-            catch
-            {
-                return false;
-            }
-
-            if (journal == null) return false;
 
             if (!journal.Committed)
             {
@@ -132,16 +142,12 @@ namespace PocketMC.Infrastructure.Services
             string journalPath = Path.Combine(serverDir, JournalName);
             if (!File.Exists(journalPath)) return;
 
-            try
-            {
-                var content = File.ReadAllText(journalPath);
-                var journal = JsonSerializer.Deserialize<Journal>(content);
-                if (journal != null)
-                {
-                    FileUtils.AtomicWriteAllText(journalPath, JsonSerializer.Serialize(journal with { Committed = true }, new JsonSerializerOptions { WriteIndented = true }));
-                }
-            }
-            catch { }
+            // A failed durable COMMIT is not a successful restore. Keep the
+            // rollback journal available; never quietly roll back and report success.
+            var content = File.ReadAllText(journalPath);
+            var journal = JsonSerializer.Deserialize<Journal>(content)
+                ?? throw new InvalidDataException("Invalid transaction journal.");
+            FileUtils.AtomicWriteAllText(journalPath, JsonSerializer.Serialize(journal with { Committed = true }, new JsonSerializerOptions { WriteIndented = true }));
 
             // Cleans up committed journal and rollback backups
             Recover(serverDir);
@@ -155,7 +161,12 @@ namespace PocketMC.Infrastructure.Services
         public static void Commit(string serverDir, IReadOnlyList<Replacement> replacements, CancellationToken cancellationToken = default)
         {
             PrepareAndApply(serverDir, replacements, cancellationToken);
-            Complete(serverDir);
+            try { Complete(serverDir); }
+            catch
+            {
+                Recover(serverDir);
+                throw;
+            }
         }
 
         private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);

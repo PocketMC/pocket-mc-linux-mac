@@ -370,6 +370,24 @@ public class ServerSettingsParityTests
         }
     }
 
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task BedrockSnapshotAlwaysAttemptsResumeOnCancellationOrMissingQuery(bool cancel)
+    {
+        string root=Directory.CreateTempSubdirectory("bedrock-timeout").FullName;
+        try
+        {
+            var logs=new FakeConsoleLogService();var runner=new FakeBedrockProcessRunner(logs, "not ready");
+            var instance=new ServerInstance{Path=root,Slug="bedrock-srv",EngineType=EngineType.Bedrock};
+            using var deadline=new CancellationTokenSource();
+            if(cancel) deadline.CancelAfter(30);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>BedrockSnapshotService.StageAsync(runner,logs,instance,Path.Combine(root,"worlds","demo"),
+                Path.Combine(root,"staging"),deadline.Token,TimeSpan.FromMilliseconds(150)));
+            Assert.Contains("save query",runner.Commands);Assert.Equal("save resume",runner.Commands.Last());
+            Assert.False(Directory.Exists(Path.Combine(root,"staging")));
+        }finally{Directory.Delete(root,true);}
+    }
+
     private sealed class FakeBedrockProcessRunner : IProcessRunner
     {
         private readonly IConsoleLogService _logService;

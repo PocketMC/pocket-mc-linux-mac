@@ -41,7 +41,9 @@ namespace PocketMC.App.ViewModels
         private readonly IServerLifecycleService? _lifecycleService;
         private volatile bool _disposed;
 
-        private List<TunnelData> _cachedActiveTunnels = new();
+        private readonly PocketMC.App.Services.RecentGameRoutes _routes;
+        private string? _lastAgent;
+        private int _pollBusy;
         private int _pollCount = 0;
 
         public DashboardInstanceListViewModel ListVm { get; }
@@ -56,13 +58,13 @@ namespace PocketMC.App.ViewModels
         public async Task LoadInstancesAsync()
         {
             await ListVm.LoadInstancesAsync();
-            foreach (var card in Instances)
+            foreach (var card in ListVm.AllInstances)
             {
                 RefreshCardCapabilityBadges(card);
             }
-            if (SelectedInstance == null && Instances.Count > 0)
+            if (SelectedInstance == null || !Instances.Contains(SelectedInstance))
             {
-                SelectedInstance = Instances[0];
+                SelectedInstance = Instances.FirstOrDefault();
             }
             OnPropertyChanged(nameof(HasInstances));
             OnPropertyChanged(nameof(ServerState));
@@ -100,6 +102,20 @@ namespace PocketMC.App.ViewModels
         public IRelayCommand<InstanceCardViewModel> ServerSettingsCommand { get; }
         public IRelayCommand<InstanceCardViewModel> OpenConsoleCommand { get; }
         public IRelayCommand<InstanceCardViewModel> OpenPlayersCommand { get; }
+        [RelayCommand]
+        private async Task ToggleHiddenAsync(InstanceCardViewModel? card)
+        {
+            if (card == null) return;
+            try
+            {
+                await ListVm.ToggleHiddenAsync(card);
+            }
+            catch (Exception e)
+            {
+                _dialogService?.ShowMessage("Could not save dashboard visibility", e.Message, DialogType.Error);
+            }
+        }
+
         public IAsyncRelayCommand<InstanceCardViewModel> TogglePinCommand { get; }
         public IAsyncRelayCommand<InstanceCardViewModel> CopyIpCommand { get; }
         public IAsyncRelayCommand<InstanceCardViewModel> CopyLanIpCommand { get; }
@@ -123,8 +139,9 @@ namespace PocketMC.App.ViewModels
             DashboardMetricsViewModel? metricsVm = null,
             DashboardActionsViewModel? actionsVm = null,
             IGeyserDetector? geyserDetector = null,
-            ISimpleVoiceChatDetector? voiceChatDetector = null)
+            ISimpleVoiceChatDetector? voiceChatDetector = null, PocketMC.App.Services.RecentGameRoutes? routes=null)
         {
+            _routes=routes??new();
             _instanceService = instanceService;
             _processRunner = processRunner;
             _playerService = playerService;
@@ -145,6 +162,16 @@ namespace PocketMC.App.ViewModels
                 if (e.PropertyName == nameof(DashboardInstanceListViewModel.IsLoading))
                 {
                     OnPropertyChanged(nameof(IsLoading));
+                    OnPropertyChanged(nameof(HasInstances));
+                }
+            };
+
+            ListVm.PropertyChanged += (_, change) =>
+            {
+                if (change.PropertyName == nameof(DashboardInstanceListViewModel.HasOnlyHiddenInstances))
+                {
+                    if (SelectedInstance == null || !Instances.Contains(SelectedInstance))
+                        SelectedInstance = Instances.FirstOrDefault();
                     OnPropertyChanged(nameof(HasInstances));
                 }
             };
@@ -180,7 +207,7 @@ namespace PocketMC.App.ViewModels
                     bool deleted = await ActionsVm.DeleteInstanceAsync(card);
                     if (deleted)
                     {
-                        Instances.Remove(card);
+                        ListVm.RemoveCard(card);
                         OnPropertyChanged(nameof(HasInstances));
                     }
                 }
@@ -221,6 +248,7 @@ namespace PocketMC.App.ViewModels
                 if (card?.VoiceChatTunnelAddress != null) await CopyToClipboardAsync(card.VoiceChatTunnelAddress);
             });
 
+            Localization.LocalizationService.Instance.LanguageChanged += OnDisplayLanguageChanged;
             _processRunner.StateChanged += OnProcessStateChanged;
             _lifecycleService = _serviceProvider?.GetService<IServerLifecycleService>();
             if (_lifecycleService != null)
@@ -233,6 +261,8 @@ namespace PocketMC.App.ViewModels
 
             _ = InitializeAsync();
         }
+
+        private void OnDisplayLanguageChanged(object? sender, Localization.LanguageChangedEventArgs change) => ListVm.RefreshDisplayLanguage();
 
         private async Task InitializeAsync()
         {
@@ -247,7 +277,7 @@ namespace PocketMC.App.ViewModels
         {
             Dispatcher.UIThread.Post(() =>
             {
-                var card = Instances.FirstOrDefault(c => c.Slug == slug);
+                var card = ListVm.AllInstances.FirstOrDefault(c => c.Slug == slug);
                 card?.UpdateRestartCountdown(secondsRemaining);
             });
         }
@@ -256,7 +286,7 @@ namespace PocketMC.App.ViewModels
         {
             Dispatcher.UIThread.Post(() =>
             {
-                var card = Instances.FirstOrDefault(c => c.Instance.Slug == slug);
+                var card = ListVm.AllInstances.FirstOrDefault(c => c.Instance.Slug == slug);
                 if (card != null)
                 {
                     DateTime? sessionStart = _processRunner.GetSessionStartTime(slug);
@@ -273,24 +303,29 @@ namespace PocketMC.App.ViewModels
 
         private async Task PollDashboardStateAsync()
         {
-            _pollCount++;
+            if(System.Threading.Interlocked.Exchange(ref _pollBusy,1)!=0)return;
+            try { await PollOnceAsync(); }
+            catch(Exception ex){System.Diagnostics.Trace.TraceWarning("Dashboard poll unavailable: {0}",ex.GetType().Name);}
+            finally {System.Threading.Volatile.Write(ref _pollBusy,0);}
+        }
 
-            // Throttled tunnel sync
-            string? playitSecret = _settingsService.Settings.PlayitPartnerConnection?.SecretKey;
-            if (!string.IsNullOrEmpty(playitSecret) && (_cachedActiveTunnels.Count == 0 || _pollCount % 15 == 1))
+        private async Task PollOnceAsync()
+        {
+            if(_disposed)return;
+            _pollCount++;
+            var agent=_playitClient.HasPartnerConnection()?_playitClient.GetAgentId():null;
+            if(agent!=_lastAgent || _pollCount%15==1)
             {
-                try
+                _lastAgent=agent;
+                if(string.IsNullOrEmpty(agent))_routes.Replace(null,[],[]);
+                else
                 {
-                    var response = await _playitClient.GetTunnelsAsync();
-                    if (response?.Success == true && response.Tunnels != null)
-                    {
-                        _cachedActiveTunnels = response.Tunnels.Where(t => t.IsEnabled).ToList();
-                    }
+                    var response=await _playitClient.GetTunnelsAsync();
+                    _routes.Replace(agent,response.Success?response.Tunnels:[],_localNetworkAddressService.GetLocalIPv4Addresses().ToArray());
                 }
-                catch { /* Ignore API errors during background polling */ }
             }
 
-            foreach (var card in Instances.ToList())
+            foreach (var card in ListVm.AllInstances)
             {
                 bool isRunning = _processRunner.TryGetRunningInfo(card.Instance.Slug, out int pgid, out string state);
                 if (isRunning && pgid > 0)
@@ -303,7 +338,8 @@ namespace PocketMC.App.ViewModels
                     }
                     catch { /* Process might be starting or stopping */ }
 
-                    MetricsVm.ApplyLiveMetrics(card, pgid, playerCount);
+                    // Native process queries stay off the UI thread. Only bindable state moves back.
+                    var metric=_metricsProvider.GetProcessMetrics(pgid);
 
                     // Sync tunnels
                     string? javaTunnel = null;
@@ -319,9 +355,10 @@ namespace PocketMC.App.ViewModels
                         lanAddress = $"{localIp}:{port}";
                     }
 
-                    if (_cachedActiveTunnels.Count > 0)
+                    string? voiceAddress=null, voiceNumeric=null;
+                    if (!string.IsNullOrWhiteSpace(agent))
                     {
-                        var match = _cachedActiveTunnels.FirstOrDefault(t => t.Port == port);
+                        var match = _routes.Find(agent,port,card.Instance.EngineType is EngineType.Bedrock or EngineType.PocketMine?"minecraft-bedrock":"minecraft-java");
                         if (match != null)
                         {
                             javaTunnel = match.PublicAddress;
@@ -331,7 +368,7 @@ namespace PocketMC.App.ViewModels
                         if (card.ShowCrossPlayBadge)
                         {
                             int geyserPort = card.Instance.GeyserBedrockPort ?? 19132;
-                            var bedrockMatch = _cachedActiveTunnels.FirstOrDefault(t => t.Port == geyserPort);
+                            var bedrockMatch = _routes.Find(agent,geyserPort,"minecraft-bedrock");
                             if (bedrockMatch != null)
                             {
                                 bedrockTunnel = bedrockMatch.PublicAddress;
@@ -342,17 +379,23 @@ namespace PocketMC.App.ViewModels
                         var voiceDetect = _voiceChatDetector.Detect(card.Instance.Path);
                         if (voiceDetect.IsDetected && voiceDetect.Port > 0)
                         {
-                            var voiceMatch = _cachedActiveTunnels.FirstOrDefault(t => t.Port == voiceDetect.Port);
-                            card.UpdateVoiceChatTunnel(voiceMatch?.PublicAddress, voiceMatch?.NumericAddress);
+                            var voiceMatch = _routes.Find(agent,voiceDetect.Port,"mc-simple-voice-chat");
+                            voiceAddress=voiceMatch?.PublicAddress;voiceNumeric=voiceMatch?.NumericAddress;
                         }
                     }
 
-                    card.IsTunnelResolving = !string.IsNullOrEmpty(playitSecret) && string.IsNullOrEmpty(javaTunnel);
-                    card.UpdateTunnels(javaTunnel, numericTunnel, bedrockTunnel, bedrockNumericTunnel, lanAddress);
+                    Dispatcher.UIThread.Post(()=>
+                    {
+                        if(_disposed || !ListVm.AllInstances.Contains(card))return;
+                        MetricsVm.ApplyMetrics(card,metric.CpuPercent,metric.MemoryBytes/(1024d*1024d),playerCount);
+                        card.IsTunnelResolving=!string.IsNullOrEmpty(agent) && string.IsNullOrEmpty(javaTunnel);
+                        card.UpdateTunnels(javaTunnel,numericTunnel,bedrockTunnel,bedrockNumericTunnel,lanAddress);
+                        card.UpdateVoiceChatTunnel(voiceAddress,voiceNumeric);
+                    });
                 }
                 else
                 {
-                    card.NotifyUptimeChanged();
+                    Dispatcher.UIThread.Post(()=>{if(!_disposed && ListVm.AllInstances.Contains(card))card.NotifyUptimeChanged();});
                 }
             }
         }
@@ -446,6 +489,7 @@ namespace PocketMC.App.ViewModels
             _disposed = true;
             _timer.Stop();
             _timer.Dispose();
+            Localization.LocalizationService.Instance.LanguageChanged -= OnDisplayLanguageChanged;
             _processRunner.StateChanged -= OnProcessStateChanged;
             if (_lifecycleService != null)
             {

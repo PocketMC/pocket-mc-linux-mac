@@ -16,6 +16,7 @@ namespace PocketMC.Infrastructure.Services
         private readonly System.Timers.Timer _timer;
         private readonly IInstanceService _instanceService;
         private readonly IProcessRunner _processRunner;
+        private readonly IServerLifecycleService? _lifecycle;
         private readonly IRebootScheduleService? _schedules;
         private readonly ConcurrentDictionary<string, InFlightReboot> _inFlightReboots = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, DateTime> _failedAttempts = new(StringComparer.OrdinalIgnoreCase);
@@ -26,16 +27,19 @@ namespace PocketMC.Infrastructure.Services
         {
             public required CancellationTokenSource Cts { get; init; }
             public Task? Task { get; set; }
+            public volatile bool ExecutingRestart;
         }
 
         public ServerRebootSchedulerService(
             IInstanceService instanceService,
             IProcessRunner processRunner,
-            IRebootScheduleService? schedules = null)
+            IRebootScheduleService? schedules = null,
+            IServerLifecycleService? lifecycle = null)
         {
             _instanceService = instanceService ?? throw new ArgumentNullException(nameof(instanceService));
             _processRunner = processRunner ?? throw new ArgumentNullException(nameof(processRunner));
             _schedules = schedules;
+            _lifecycle = lifecycle;
 
             if (_schedules != null)
             {
@@ -99,6 +103,8 @@ namespace PocketMC.Infrastructure.Services
 
         private void HandleInstanceStateChanged(string slug, string state)
         {
+            // Do not abort our own Stop transition between scheduled shutdown and startup.
+            if (_inFlightReboots.TryGetValue(slug, out var pending) && pending.ExecutingRestart) return;
             if (string.Equals(state, "Stopping", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(state, "Stopped", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(state, "Crashed", StringComparison.OrdinalIgnoreCase))
@@ -330,9 +336,19 @@ namespace PocketMC.Infrastructure.Services
 
                 if (cts.Token.IsCancellationRequested || SettingsChanged()) return;
 
-                await _processRunner.StopAsync(instance);
-                await Task.Delay(1000, cts.Token);
-                await _processRunner.StartAsync(instance);
+                if (_inFlightReboots.TryGetValue(instance.Slug, out var flight)) flight.ExecutingRestart = true;
+                if (_lifecycle != null)
+                    await _lifecycle.RestartAsync(instance, cts.Token);
+                else
+                {
+                    // Standalone/test hosts without a registered lifecycle orchestrator.
+                    await _processRunner.StopAsync(instance);
+                    cts.Token.ThrowIfCancellationRequested();
+                    await _processRunner.StartAsync(instance);
+                }
+                cts.Token.ThrowIfCancellationRequested();
+                if (!_processRunner.TryGetRunningInfo(instance.Slug, out _, out var state)
+                    || state is not ("Running" or "Online")) return;
 
                 instance.LastScheduledRebootTime = DateTime.UtcNow;
                 _failedAttempts.TryRemove(instance.Slug, out _);

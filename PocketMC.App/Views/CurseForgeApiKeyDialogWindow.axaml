@@ -1,8 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.CurseForgeApiKeyDialogWindow"
-        Title="CurseForge API Key Required"
+        Title="{loc:Tr 'CurseForge API Key Required'}"
         Width="460"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
@@ -13,33 +14,33 @@
     <StackPanel Spacing="14">
       <StackPanel Orientation="Horizontal" Spacing="10">
         <lucide:LucideIcon Kind="Key" Size="20" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center"/>
-        <TextBlock Text="CurseForge API Key Required"
+        <TextBlock Text="{loc:Tr 'CurseForge API Key Required'}"
                    FontSize="18" FontWeight="Bold"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    VerticalAlignment="Center"/>
       </StackPanel>
 
-      <TextBlock Text="To search and download mods, modpacks, or worlds from CurseForge, enter your API key from console.curseforge.com."
+      <TextBlock Text="{loc:Tr 'To search and download mods, modpacks, or worlds from CurseForge, enter your API key from console.curseforge.com.'}"
                  TextWrapping="Wrap"
                  FontSize="13"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
 
       <TextBox Name="TxtApiKey"
-               Watermark="Enter CurseForge API Key"
+               Watermark="{loc:Tr 'Enter CurseForge API Key'}"
                PasswordChar="*"/>
 
       <TextBlock Name="TxtError"
-                 Text="Please enter a valid API key."
+                 Text="{loc:Tr 'Please enter a valid API key.'}"
                  Foreground="#EF4444"
                  FontSize="11"
                  IsVisible="False"/>
 
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,4,0,0">
-        <Button Content="Cancel"
+        <Button Content="{loc:Tr 'Cancel'}"
                 Click="BtnCancel_Click"
                 Classes="secondary"
                 Padding="14,7"/>
-        <Button Content="Save"
+        <Button Content="{loc:Tr 'Save'}"
                 Click="BtnSave_Click"
                 Classes="primary"
                 Padding="16,7"/>

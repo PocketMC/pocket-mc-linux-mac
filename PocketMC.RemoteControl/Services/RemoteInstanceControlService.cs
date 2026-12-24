@@ -12,14 +12,14 @@ namespace PocketMC.RemoteControl.Services;
 public sealed class RemoteInstanceControlService
 {
     private readonly IInstanceService _instanceService;
-    private readonly IProcessRunner _processRunner;
+    private readonly IServerLifecycleService _lifecycle;
 
     public RemoteInstanceControlService(
         IInstanceService instanceService,
-        IProcessRunner processRunner)
+        IServerLifecycleService lifecycle)
     {
         _instanceService = instanceService;
-        _processRunner = processRunner;
+        _lifecycle = lifecycle;
     }
 
     public async Task<RemoteControlActionResult> StartAsync(Guid instanceId)
@@ -33,7 +33,7 @@ public sealed class RemoteInstanceControlService
 
         try
         {
-            await _processRunner.StartAsync(instance);
+            await _lifecycle.StartAsync(instance);
             return RemoteControlActionResult.Successful();
         }
         catch (Exception ex)
@@ -53,7 +53,7 @@ public sealed class RemoteInstanceControlService
 
         try
         {
-            await _processRunner.StopAsync(instance);
+            await _lifecycle.StopAsync(instance);
             return RemoteControlActionResult.Successful();
         }
         catch (Exception ex)
@@ -73,9 +73,7 @@ public sealed class RemoteInstanceControlService
 
         try
         {
-            await _processRunner.StopAsync(instance);
-            await Task.Delay(1000, cancellationToken);
-            await _processRunner.StartAsync(instance);
+            await _lifecycle.RestartAsync(instance, cancellationToken);
             return RemoteControlActionResult.Successful();
         }
         catch (Exception ex)
@@ -114,8 +112,8 @@ public sealed class RemoteInstanceControlService
             }
             else
             {
-                bool running = _processRunner.TryGetRunningInfo(instance.Slug, out _, out string state) && state == "Running";
-                bool skip = action == "start" ? running : action == "restart" ? !running : !running;
+                bool running = _lifecycle.IsRunning(instance.Slug);
+                bool skip = action == "start" ? running : !running;
 
                 if (skip)
                 {

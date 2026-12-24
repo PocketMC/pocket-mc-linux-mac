@@ -2682,3 +2682,8 @@ svg {
 .batch-instance-choice { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; cursor: pointer; }
 .batch-instance-choice input { width: 18px; height: 18px; }
 .bulk-results { white-space: pre-wrap; max-height: 240px; overflow: auto; }
+
+#tab-files.notes-only > :not(#operatorNotesPanel){display:none}
+#operatorNotesPanel label{display:block;margin-block:.7em}
+#operatorNoteList button{margin: .25em}
+#operatorNoteText{width:100%}

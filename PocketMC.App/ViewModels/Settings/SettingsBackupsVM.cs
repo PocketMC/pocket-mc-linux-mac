@@ -64,6 +64,7 @@ namespace PocketMC.App.ViewModels.Settings
 
         [ObservableProperty] private int _backupIntervalHours = 24;
         [ObservableProperty] private int _maxBackupsToKeep = 5;
+        [ObservableProperty] private bool _excludeManualBackupsFromKeepLimit;
         [ObservableProperty] private bool _automaticBackupPruningEnabled = true;
         [ObservableProperty] private string? _customBackupDirectory;
         [ObservableProperty] private bool _isBackingUp;
@@ -377,6 +378,7 @@ namespace PocketMC.App.ViewModels.Settings
         }
 
         partial void OnBackupIntervalHoursChanged(int value) => _markDirty();
+        partial void OnExcludeManualBackupsFromKeepLimitChanged(bool value) => _markDirty();
         partial void OnMaxBackupsToKeepChanged(int value) => _markDirty();
         partial void OnAutomaticBackupPruningEnabledChanged(bool value) => _markDirty();
         partial void OnCustomBackupDirectoryChanged(string? value)

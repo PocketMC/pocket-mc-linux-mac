@@ -23,10 +23,18 @@ namespace PocketMC.App
     public class Program
     {
         [STAThread]
-        public static void Main(string[] args)
+        public static int Main(string[] args)
         {
             // 1. Initialize and configure the Generic Host
             using var host = CreateHostBuilder(args).Build();
+
+            // Acquire ownership before opening server ports or touching running worlds.
+            var instance = host.Services.GetRequiredService<ISingleInstanceService>();
+            if (!instance.TryAcquireLock())
+            {
+                // Do not queue raw command lines or account-link tokens on disk.
+                return instance.SendArgumentsToExistingInstanceAsync(DesktopActivation.ForwardableArguments(args)).GetAwaiter().GetResult() ? 0 : 1;
+            }
 
             // 2. Start the hosted background services (non-blocking)
             host.Start();
@@ -37,28 +45,14 @@ namespace PocketMC.App
             try
             {
                 // 4. Run the Avalonia Application Lifecycle
-                BuildAvaloniaApp()
+                return BuildAvaloniaApp()
                     .StartWithClassicDesktopLifetime(args);
             }
             finally
             {
-                // 5. Gracefully stop and clean up Generic Host services
-                try
-                {
-                    var stopTask = Task.Run(async () =>
-                    {
-                        using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2)))
-                        {
-                            await host.StopAsync(cts.Token);
-                        }
-                    });
-                    
-                    stopTask.Wait(TimeSpan.FromSeconds(3));
-                }
-                catch {}
-
-                // Force terminate the process to release all sockets and stdout handles
-                Environment.Exit(0);
+                // The UI dispatcher has stopped. Await shutdown off its synchronization
+                // context so servers can save worlds before their owner is disposed.
+                Task.Run(() => host.StopAsync()).GetAwaiter().GetResult();
             }
         }
 
@@ -69,7 +63,7 @@ namespace PocketMC.App
                 .LogToTrace();
 
         public static IHostBuilder CreateHostBuilder(string[] args) =>
-            Host.CreateDefaultBuilder(args)
+            Host.CreateDefaultBuilder(DesktopActivation.HostArguments(args))
                 .ConfigureServices((hostContext, services) =>
                 {
                     // Existing infrastructure services
@@ -79,6 +73,11 @@ namespace PocketMC.App
                     services.AddSingleton<IJavaService, JavaService>();
                     services.AddSingleton<IPHPService, PHPService>();
                     services.AddSingleton<IPreLaunchVerifier, PreLaunchVerifier>();
+                    services.AddSingleton<TelemetryActionQueue>();
+                    // Never use the shared client (redirects/cookies) for usage reporting.
+                    services.AddHostedService(sp => new DesktopTelemetryService(sp.GetRequiredService<ISettingsService>(),
+                        sp.GetRequiredService<IInstanceService>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<TelemetryActionQueue>(),
+                        sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DesktopTelemetryService>>()));
                     services.AddSingleton<IInstanceService, InstanceService>();
                     services.AddSingleton<IRebootScheduleService, RebootScheduleService>();
                     services.AddSingleton<ServerRebootSchedulerService>();
@@ -93,6 +92,12 @@ namespace PocketMC.App
 
                     // New Phase 4 Infrastructure services (Backups & Marketplace)
                     services.AddSingleton<System.Net.Http.HttpClient>();
+                    services.AddSingleton(sp => new PocketMC.Infrastructure.Updates.DesktopUpdatePackage(
+                        sp.GetRequiredService<System.Net.Http.HttpClient>(), PocketMC.Infrastructure.Updates.DesktopUpdatePackage.ReadEmbeddedPublicKey(),
+                        sp.GetRequiredService<ISettingsService>().GetSettingsDirectory(), PocketMC.Infrastructure.Configuration.AppConfig.AppVersion));
+                    services.AddSingleton<PocketMC.App.ViewModels.Settings.DesktopUpdateControls>();
+                    services.AddSingleton(sp => new PocketMC.Infrastructure.Services.UpdateService(
+                        PocketMC.Infrastructure.Configuration.AppConfig.AppVersion, sp.GetRequiredService<System.Net.Http.HttpClient>()));
                     services.AddSingleton<DownloaderService>();
                     services.AddSingleton<IGeyserDetector, GeyserDetector>();
                     services.AddSingleton<GeyserProvisioningService>();
@@ -142,14 +147,25 @@ namespace PocketMC.App
                     services.AddSingleton<PocketMC.RemoteControl.Services.RemotePlayerActionService>();
                     services.AddSingleton<PocketMC.RemoteControl.Hosting.RemoteConsoleWebSocketHandler>();
                     services.AddSingleton<PocketMC.RemoteControl.Hosting.RemoteDashboardHost>();
-                    services.AddHostedService<PocketMC.RemoteControl.Hosting.RemoteDashboardHost>(sp => sp.GetRequiredService<PocketMC.RemoteControl.Hosting.RemoteDashboardHost>());
+                    // Host stops in reverse order: close remote entry points before
+                    // letting the server supervisor save and stop local instances.
+                    services.AddHostedService<DesktopServerLifetime>();
+                    services.AddHostedService<ServerAutoStart>();
+                    services.AddSingleton<RecentGameRoutes>();
+                    services.AddHostedService<DesktopDiscordPresence>();
+                    services.AddHostedService<DesktopServerNotifications>();
+                    services.AddHostedService<PocketMC.RemoteControl.Hosting.RemoteDashboardStartup>();
+                    services.AddHostedService<PocketMC.RemoteControl.Hosting.PlayitGameAgentStartup>();
                     services.AddSingleton<PocketMC.RemoteControl.Services.LocalNetworkAddressService>();
                     
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.IRemoteTunnelProvider, PocketMC.RemoteControl.Tunnels.CloudflaredQuickTunnelProvider>();
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.IRemoteTunnelProvider, PocketMC.RemoteControl.Tunnels.PlayitHttpsTunnelProvider>();
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.PlayitApiClient>();
+                    services.AddSingleton<PocketMC.RemoteControl.Tunnels.PlayitDashboardLink>();
                     services.AddSingleton<PlayitStatusService>();
                     services.AddSingleton<PocketMC.RemoteControl.Tunnels.RemoteTunnelManager>();
+                    services.AddSingleton(sp => new PocketMC.RemoteControl.Services.DiscordAssociationService(
+                        sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<ISecretStore>()));
                     services.AddSingleton<PocketMC.RemoteControl.Services.RemoteControlCoordinator>();
 
                     services.AddSingleton<INativeMetricsProvider, PocketMC.Platform.Metrics.NativeMetricsProvider>();
@@ -175,6 +191,7 @@ namespace PocketMC.App
                             () => sp.GetRequiredService<IProcessRunner>().GetRunningSlugs().Count,
                             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ServerSleepPreventionCoordinator>>(),
                             sp.GetService<IProcessRunner>()));
+                    services.AddSingleton(sp => DesktopLoginItem.ForCurrentProcess());
                     services.AddSingleton<ISingleInstanceService, SingleInstanceService>();
                     services.AddSingleton<INotificationService, NativeNotificationService>();
                     services.AddSingleton<IDiscordRpcService, DiscordRpcService>();
@@ -208,7 +225,7 @@ namespace PocketMC.App
                         sp.GetRequiredService<DashboardMetricsViewModel>(),
                         sp.GetRequiredService<DashboardActionsViewModel>(),
                         sp.GetService<IGeyserDetector>(),
-                        sp.GetService<ISimpleVoiceChatDetector>()));
+                        sp.GetService<ISimpleVoiceChatDetector>(), sp.GetRequiredService<RecentGameRoutes>()));
                     services.AddTransient<DashboardView>();
                     services.AddTransient<NewInstanceViewModel>();
                     services.AddTransient<NewInstancePage>();

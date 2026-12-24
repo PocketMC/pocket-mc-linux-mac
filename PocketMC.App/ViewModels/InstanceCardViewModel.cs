@@ -10,6 +10,7 @@ namespace PocketMC.App.ViewModels
         private ServerInstance _instance;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(StatusLabel))]
         [NotifyPropertyChangedFor(nameof(IsRunning))]
         [NotifyPropertyChangedFor(nameof(IsSettledOnline))]
         [NotifyPropertyChangedFor(nameof(ShowRunningBorder))]
@@ -108,8 +109,26 @@ namespace PocketMC.App.ViewModels
         public string Name => _instance.Name;
         public string Slug => _instance.Slug;
         public string Description => _instance.Description;
+        public bool IsHidden => _instance.IsHidden;
+        public string StatusLabel => Localization.L.T(StatusText);
+        public void RefreshDisplayLabels() => OnPropertyChanged(string.Empty);
+        public string VisibilityMenuHeader => Localization.L.T(IsHidden ? "Unhide Instance" : "Hide Instance");
+
+        public void SetHidden(bool hidden)
+        {
+            _instance.IsHidden = hidden;
+            OnPropertyChanged(nameof(IsHidden));
+            OnPropertyChanged(nameof(VisibilityMenuHeader));
+        }
+
+        public void RefreshMetadata(ServerInstance instance)
+        {
+            _instance = instance;
+            OnPropertyChanged(string.Empty);
+        }
+
         public bool IsPinned => _instance.PinnedAt.HasValue;
-        public string PinMenuHeader => IsPinned ? "Unpin from Top" : "Pin to Top";
+        public string PinMenuHeader => Localization.L.T(IsPinned ? "Unpin from Top" : "Pin to Top");
         public string PinButtonTooltip => IsPinned ? "Pinned to Top" : "Pin to Top";
         public string MinecraftVersion => _instance.EngineVersion;
         public string ServerType => _instance.EngineType.ToString();
@@ -144,7 +163,7 @@ namespace PocketMC.App.ViewModels
 
         public bool ShowRunningControls => IsRunning || IsWaitingToRestart;
         public bool ShowStoppedControls => !ShowRunningControls;
-        public string StopButtonText => IsWaitingToRestart ? "Cancel Restart" : "Stop";
+        public string StopButtonText => Localization.L.T(IsWaitingToRestart ? "Cancel Restart" : "Stop");
         public bool IsRestartCountdownActive => IsWaitingToRestart && RestartCountdownSeconds > 0;
         public string RestartCountdownText => IsRestartCountdownActive ? $"Restarting in {RestartCountdownSeconds}s..." : string.Empty;
 
@@ -156,7 +175,7 @@ namespace PocketMC.App.ViewModels
             _ => "#9ca3af"
         };
 
-        public string LastPlayedLabelText => IsRunning ? "Uptime" : "Last played";
+        public string LastPlayedLabelText => Localization.L.T(IsRunning ? "Uptime" : "Last played");
 
         public string LastPlayedValueText
         {
@@ -168,7 +187,7 @@ namespace PocketMC.App.ViewModels
                 }
                 if (_instance.LastPlayedAt == null)
                 {
-                    return "Never";
+                    return Localization.L.T("Never");
                 }
                 return FormatRelativeTime(_instance.LastPlayedAt.Value);
             }
@@ -190,7 +209,7 @@ namespace PocketMC.App.ViewModels
             }
         }
 
-        public string CreatedValueText => _instance.CreatedAt.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.CurrentCulture);
+        public string CreatedValueText => Localization.L.Date(_instance.CreatedAt.ToLocalTime());
 
         public string PlatformSummaryText => _instance.EngineType switch
         {

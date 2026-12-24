@@ -11,6 +11,100 @@ namespace PocketMC.Tests
 {
     public class InstanceUpdateTests
     {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task StaleIdentityOrFailedRealRegistryWriteNeverCommitsNewEngine(bool reuseSlug)
+        {
+            var dir = Directory.CreateTempSubdirectory("pocket-registry-");
+            try
+            {
+                var settings = new SettingsService(dir.FullName);
+                settings.Settings.CustomDataRoot = dir.FullName;
+                var registry = new InstanceService(settings);
+                var original = await registry.CreateInstanceAsync("Keep world", EngineType.Paper, "1.20.4");
+                var plan = await new InstanceUpdatePlanner().BuildPlanAsync(original, "1.21.1");
+                var instance = original;
+                if (reuseSlug)
+                {
+                    await registry.DeleteInstanceAsync(original.Slug);
+                    instance = await registry.CreateInstanceAsync(original.Name, EngineType.Paper, "1.20.4");
+                    Assert.NotEqual(original.Id, instance.Id);
+                }
+                else
+                {
+                    // Simulate a nonwritable registry destination, including on root-owned CI.
+                    var registryPath = Path.Combine(dir.FullName, "instances.json");
+                    File.Move(registryPath, registryPath + ".saved");
+                    Directory.CreateDirectory(registryPath);
+                }
+                var jar = Path.Combine(instance.Path, "server.jar");
+                File.WriteAllText(jar, "original");
+                var stage = Directory.CreateDirectory(Path.Combine(dir.FullName, "fabricated-update"));
+                var nextJar = Path.Combine(stage.FullName, "server.jar");
+                File.WriteAllText(nextJar, "new");
+                var result = await new InstanceUpdateApplier(new FakeRunner(), registry, new InstanceOperationCoordinator())
+                    .ApplyAsync(plan, new InstanceUpdateStagedArtifacts { StagingDirectory = stage.FullName, ServerArtifactPath = nextJar });
+                Assert.False(result.Success);
+                Assert.Equal("original", File.ReadAllText(jar));
+                Assert.Equal("1.20.4", Assert.Single(await registry.ListInstancesAsync()).EngineVersion);
+                Assert.Equal("1.20.4", JsonSerializer.Deserialize<ServerInstance>(File.ReadAllText(Path.Combine(instance.Path, "instance.json")))!.EngineVersion);
+            }
+            finally { dir.Delete(true); }
+        }
+
+        [Fact]
+        public async Task UpdateRetainsNetworkHeapSchedulesAndWorldAndCanTakeCoordinatedBackup()
+        {
+            var dir = Directory.CreateTempSubdirectory("pocket-update-");
+            try
+            {
+                var settings = new SettingsService(dir.FullName);
+                settings.Load();
+                settings.Settings.CustomDataRoot = dir.FullName;
+                var service = new InstanceService(settings);
+                var instance = await service.CreateInstanceAsync("Parity Test", EngineType.VanillaJava, "1.20.4");
+                instance.ServerPort = 26661; instance.MinRamMb = 768; instance.MaxRamMb = 3072;
+                instance.RebootSchedule = new RebootScheduleSettings { Enabled = true, IntervalHours = 7 };
+                instance.EnableAutoRestart = true;
+                await service.SaveInstanceAsync(instance);
+                File.WriteAllText(Path.Combine(instance.Path, "world-save.txt"), "untouched");
+                var plan = await new InstanceUpdatePlanner().BuildPlanAsync(instance, "1.21");
+                var staging = Directory.CreateDirectory(Path.Combine(instance.Path, ".staged"));
+                string artifact = Path.Combine(staging.FullName, "server.jar");
+                File.WriteAllText(artifact, "new-jar");
+                var coord = new InstanceOperationCoordinator();
+                var backup = new CoordinatedBackup(coord);
+                var result = await new InstanceUpdateApplier(new FakeRunner(), service, coord, backup)
+                    .ApplyAsync(plan, new InstanceUpdateStagedArtifacts { StagingDirectory = staging.FullName, ServerArtifactPath = artifact })
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.True(result.Success, result.ErrorMessage);
+                Assert.True(backup.Called);
+                var saved = (await service.ListInstancesAsync()).Single(x => x.Id == instance.Id);
+                Assert.Equal("1.21", saved.EngineVersion);
+                Assert.Equal(26661, saved.ServerPort);
+                Assert.Equal(768, saved.MinRamMb); Assert.Equal(3072, saved.MaxRamMb);
+                Assert.True(saved.EnableAutoRestart); Assert.Equal(7, saved.RebootSchedule?.IntervalHours);
+                Assert.Equal("untouched", File.ReadAllText(Path.Combine(instance.Path, "world-save.txt")));
+            }
+            finally { dir.Delete(recursive: true); }
+        }
+
+        private sealed class CoordinatedBackup(InstanceOperationCoordinator coordinator) : IBackupService
+        {
+            public bool Called { get; private set; }
+            public async Task<BackupMetadataEntry> CreateBackupAsync(ServerInstance instance, BackupTrigger trigger, string? label = null,
+                string? notes = null, Action<string>? onProgress = null, IProgress<double>? progress = null)
+            {
+                using var lease = await coordinator.AcquireAsync(instance.Path);
+                Called = true;
+                return new BackupMetadataEntry();
+            }
+            public Task RestoreBackupAsync(ServerInstance instance, string backupZipPath, Action<string>? onProgress = null,
+                IProgress<double>? progress = null) => throw new NotSupportedException();
+            public bool? VerifyBackupIntegrity(ServerInstance instance, string fileName, string? zipPath = null) => null;
+        }
+
         [Fact]
         public async Task InstanceUpdatePlanner_PlansTargetVersionCorrectly()
         {

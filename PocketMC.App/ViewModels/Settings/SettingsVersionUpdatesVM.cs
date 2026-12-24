@@ -57,9 +57,13 @@ namespace PocketMC.App.ViewModels.Settings
         {
             if (value != null && _instance != null)
             {
-                if (_instance.EngineType == EngineType.PocketMine)
+                if (_instance.EngineType == EngineType.Pumpkin)
                 {
-                    UpdateRuntimeChangeText = "PHP 8.2+ managed runtime";
+                    UpdateRuntimeChangeText = "Native Pumpkin server binary";
+                }
+                else if (_instance.EngineType == EngineType.PocketMine)
+                {
+                    UpdateRuntimeChangeText = $"PHP {EnginePlatform.PocketMinePhpVersion(value.Id)} managed runtime";
                 }
                 else if (_instance.EngineType == EngineType.Bedrock)
                 {

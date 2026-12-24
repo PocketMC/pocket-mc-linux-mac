@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Threading;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using PocketMC.Core.Models;
@@ -12,6 +13,11 @@ namespace PocketMC.Infrastructure.Services;
 
 public static class BedrockSnapshotService
 {
+    private static readonly Regex Ready = new(@"^Data saved\.\s*Files are now ready to be copied\.\s*",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    private static readonly Regex Resumed = new(@"^Changes to the (?:level|world) are resumed\.?$", RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    private static readonly Regex Prefix = new(@"^\s*(?:\[[^\]\r\n]+\]\s*)+",RegexOptions.CultureInvariant);
+    private const int MaxFiles=500_000;
+    private const long MaxSnapshotBytes=64L*1024*1024*1024;
     public static async Task<string> StageAsync(
         IProcessRunner processRunner,
         IConsoleLogService logService,
@@ -28,7 +34,7 @@ public static class BedrockSnapshotService
         }
 
         var lines = Channel.CreateBounded<string>(256);
-        bool overflow = false;
+        int overflow = 0;
 
         void Receive(string slug, string line)
         {
@@ -39,7 +45,7 @@ public static class BedrockSnapshotService
 
             if (line.Length > 1_048_576 || !lines.Writer.TryWrite(line))
             {
-                overflow = true;
+                Interlocked.Exchange(ref overflow,1);
             }
         }
 
@@ -57,56 +63,52 @@ public static class BedrockSnapshotService
 
             var entries = new List<(string Path, long Length)>();
             bool ready = false;
-
+            long totalBytes=0;
+            void Parse(string message)
+            {
+                string text=NormalizeConsoleLine(message);
+                var marker=Ready.Match(text);
+                if(marker.Success){ready=true;text=text[marker.Length..].Trim();}
+                if(!ready || text.Length==0) return;
+                // Normal server activity can be interleaved; file responses end
+                // in a decimal snapshot length (including zero).
+                if(!Regex.IsMatch(text,@":\s*\d+\s*(?:,|$)")) return;
+                foreach(string entry in text.Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries))
+                {
+                    int delimiter=entry.LastIndexOf(':');
+                    if(delimiter<=0 || !long.TryParse(entry[(delimiter+1)..].Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out long length))
+                        throw new InvalidDataException("BDS returned an invalid file list.");
+                    totalBytes=checked(totalBytes+length);
+                    if(entries.Count>=MaxFiles || totalBytes>MaxSnapshotBytes) throw new InvalidDataException("BDS snapshot exceeds supported bounds.");
+                    entries.Add((entry[..delimiter].Trim(),length));
+                }
+            }
             while (entries.Count == 0)
             {
                 deadline.Token.ThrowIfCancellationRequested();
                 if (!processRunner.TryGetRunningInfo(instance.Slug, out _, out string currentState) ||
-                    !string.Equals(currentState, "Running", StringComparison.OrdinalIgnoreCase) ||
-                    overflow)
-                {
+                    !string.Equals(currentState,"Running",StringComparison.OrdinalIgnoreCase) || Volatile.Read(ref overflow)!=0)
                     throw new InvalidOperationException("BDS snapshot output was interrupted or exceeded its safe limit.");
-                }
-
-                await processRunner.SendCommandAsync(instance, "save query")
-                    .WaitAsync(TimeSpan.FromSeconds(5), deadline.Token);
-
-                using var window = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+                await processRunner.SendCommandAsync(instance,"save query").WaitAsync(TimeSpan.FromSeconds(5),deadline.Token);
+                using var window=CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
                 window.CancelAfter(TimeSpan.FromSeconds(1));
-                try
-                {
-                    while (entries.Count == 0)
-                    {
-                        string line = NormalizeConsoleLine(await lines.Reader.ReadAsync(window.Token));
-                        if (line.Equals("Data saved. Files are now ready to be copied.", StringComparison.OrdinalIgnoreCase))
-                        {
-                            ready = true;
-                            continue;
-                        }
-
-                        if (!ready || !line.Contains(':', StringComparison.Ordinal))
-                        {
-                            continue;
-                        }
-
-                        foreach (string entry in line.Split(", ", StringSplitOptions.RemoveEmptyEntries))
-                        {
-                            int delimiter = entry.LastIndexOf(':');
-                            if (delimiter <= 0 ||
-                                !long.TryParse(entry[(delimiter + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out long length))
-                            {
-                                throw new InvalidDataException("BDS returned an invalid snapshot file list.");
-                            }
-
-                            entries.Add((entry[..delimiter], length));
-                        }
-                    }
-                }
-                catch (OperationCanceledException) when (!deadline.IsCancellationRequested)
-                {
-                }
+                try{while(entries.Count==0) Parse(await lines.Reader.ReadAsync(window.Token));}
+                catch(OperationCanceledException) when(!deadline.IsCancellationRequested){}
             }
-
+            // Some BDS versions emit the list across several console lines.
+            // Collect following lines until a brief quiet window; don't publish
+            // the first partial response as a complete snapshot.
+            while(true)
+            {
+                deadline.Token.ThrowIfCancellationRequested();
+                using var quiet=CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+                quiet.CancelAfter(TimeSpan.FromMilliseconds(150));
+                try{Parse(await lines.Reader.ReadAsync(quiet.Token));}
+                catch(OperationCanceledException) when(!deadline.IsCancellationRequested){break;}
+            }
+            if (Volatile.Read(ref overflow)!=0) throw new InvalidDataException("Incomplete BDS console file list.");
+            using var copyBudget=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            copyBudget.CancelAfter(TimeSpan.FromMinutes(20));
             string worldRelative = Path.GetRelativePath(instance.Path, worldDirectory)
                 .Replace('\\', '/')
                 .TrimEnd('/');
@@ -120,7 +122,7 @@ public static class BedrockSnapshotService
 
             foreach ((string rawEntryPath, long expectedLength) in entries)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                copyBudget.Token.ThrowIfCancellationRequested();
                 string relative = rawEntryPath.Replace('\\', '/');
                 string? worldRelativeFile = ExtractWorldRelativePath(relative, worldRelative, worldLeaf);
                 if (worldRelativeFile == null || !seen.Add(worldRelativeFile))
@@ -133,17 +135,17 @@ public static class BedrockSnapshotService
                 string destination = PathSafety.ValidateContainedPath(stagedWorldDir, worldRelativeFile)
                     ?? throw new InvalidDataException("Unsafe BDS snapshot destination.");
 
-                if (PathSafety.HasReparsePoint(source))
+                if (LinkedComponent(worldDirectory,worldRelativeFile))
                 {
                     throw new InvalidDataException("Symbolic links are not permitted in BDS snapshot sources.");
                 }
 
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                if (PathSafety.HasReparsePoint(destination))
+                if (LinkedComponent(stagingDirectory,Path.GetRelativePath(stagingDirectory,destination)))
                 {
                     throw new InvalidDataException("Symbolic links are not permitted in BDS snapshot destinations.");
                 }
 
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                 if (input.Length < expectedLength)
                 {
@@ -156,13 +158,13 @@ public static class BedrockSnapshotService
                 {
                     int readCount = await input.ReadAsync(
                         buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)),
-                        cancellationToken);
+                        copyBudget.Token);
                     if (readCount == 0)
                     {
                         throw new EndOfStreamException("BDS snapshot copying ended before the confirmed length.");
                     }
 
-                    await output.WriteAsync(buffer.AsMemory(0, readCount), cancellationToken);
+                    await output.WriteAsync(buffer.AsMemory(0, readCount), copyBudget.Token);
                     remaining -= readCount;
                 }
             }
@@ -189,7 +191,7 @@ public static class BedrockSnapshotService
                     while (true)
                     {
                         string line = NormalizeConsoleLine(await lines.Reader.ReadAsync(resumeTimeout.Token));
-                        if (line.Equals("Changes to the level are resumed.", StringComparison.OrdinalIgnoreCase))
+                        if (Resumed.IsMatch(line))
                         {
                             break;
                         }
@@ -210,16 +212,17 @@ public static class BedrockSnapshotService
         }
     }
 
-    private static string NormalizeConsoleLine(string line)
+    private static string NormalizeConsoleLine(string line) => Prefix.Replace(line, "").Trim();
+    private static bool LinkedComponent(string root,string relative)
     {
-        if (line.StartsWith('[') && line.IndexOf("] ", StringComparison.Ordinal) is int prefix && prefix >= 0)
+        string current=root;
+        foreach(var part in relative.Replace('\\','/').Split('/').Prepend(""))
         {
-            return line[(prefix + 2)..];
+            current=Path.Combine(current,part);
+            if(new FileInfo(current).LinkTarget!=null || PathSafety.HasReparsePoint(current)) return true;
         }
-
-        return line;
+        return false;
     }
-
     private static string? ExtractWorldRelativePath(string normalizedEntry, string worldRelative, string worldLeaf)
     {
         if (PathSafety.ContainsTraversal(normalizedEntry))
@@ -243,6 +246,9 @@ public static class BedrockSnapshotService
             }
         }
 
-        return null;
+        // BDS also emits paths relative to the configured world (including
+        // level.dat and db files). Never reinterpret another "worlds/" prefix.
+        if(normalizedEntry.StartsWith("worlds/",StringComparison.OrdinalIgnoreCase)) return null;
+        return normalizedEntry;
     }
 }

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.IO.Compression;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -24,22 +26,85 @@ public sealed class WorldManager
         _operations = operations ?? new InstanceOperationCoordinator();
     }
 
+    private static readonly HashSet<string> Protected = new(StringComparer.OrdinalIgnoreCase)
+        { "worlds", "plugins", "mods", "libraries", "config", "backups", "runtime", "logs", "versions",
+          "cache", "crash-reports", "resourcepacks", "datapacks", "bin", "behavior_packs", "resource_packs" };
+
+    public static string DefaultName(EngineType engine) => engine == EngineType.Bedrock ? "Bedrock level" : "world";
+    private static bool WorldsParent(EngineType engine) => engine is EngineType.Bedrock or EngineType.PocketMine;
+
+    public static string ConfiguredName(string serverDir, EngineType engine)
+    {
+        var path = Path.Combine(serverDir, "server.properties");
+        CheckLink(path);
+        string name = DefaultName(engine);
+        if (File.Exists(path))
+            foreach (var line in File.ReadLines(path))
+            {
+                var parts = line.Split('=', 2);
+                if (parts.Length == 2 && string.Equals(parts[0].Trim(), "level-name", StringComparison.OrdinalIgnoreCase))
+                    name = parts[1].Trim();
+            }
+        return name;
+    }
+
     public static string ResolveWorldDirectory(string serverDir, EngineType engineType, string? levelName = null)
     {
-        if (string.IsNullOrWhiteSpace(serverDir))
-        {
-            return string.Empty;
-        }
+        if (string.IsNullOrWhiteSpace(serverDir)) throw new InvalidDataException("No instance directory.");
+        var name = levelName?.Trim() ?? ConfiguredName(serverDir, engineType);
+        string root = Path.GetFullPath(serverDir);
+        string parent = WorldsParent(engineType) ? Path.Combine(root, "worlds") : root;
+        CheckName(name);
+        CheckLink(root);
+        CheckLink(parent);
+        string path = Path.Combine(parent, name);
+        CheckLink(path);
+        return path;
+    }
 
-        if (engineType == EngineType.Bedrock)
+    public static IReadOnlyList<string> ListWorlds(string root, EngineType engine)
+    {
+        string container = WorldsParent(engine) ? Path.Combine(root, "worlds") : root;
+        CheckLink(root);
+        CheckLink(container);
+        if (!Directory.Exists(container)) return Array.Empty<string>();
+        var names = new List<string>();
+        foreach (var dir in Directory.EnumerateDirectories(container))
         {
-            string folderName = string.IsNullOrWhiteSpace(levelName) ? "Bedrock level" : levelName.Trim();
-            string? contained = PathSafety.ValidateContainedPath(Path.Combine(serverDir, "worlds"), folderName);
-            return contained ?? Path.Combine(serverDir, "worlds", "Bedrock level");
+            string name = Path.GetFileName(dir);
+            if (name.StartsWith('.') || Protected.Contains(name) || IsLink(dir) || !File.Exists(Path.Combine(dir, "level.dat"))) continue;
+            // Paper may give the two companion dimensions their own level.dat.
+            if (!WorldsParent(engine) && (name.EndsWith("_nether") || name.EndsWith("_the_end")) &&
+                (Directory.Exists(Path.Combine(dir, "DIM-1")) || Directory.Exists(Path.Combine(dir, "DIM1")))) continue;
+            names.Add(name);
         }
+        return names.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 
-        string javaName = string.IsNullOrWhiteSpace(levelName) ? "world" : levelName.Trim();
-        return PathSafety.ValidateContainedPath(serverDir, javaName) ?? Path.Combine(serverDir, "world");
+    private static bool IsLink(string path) => PathSafety.HasReparsePoint(path) || new FileInfo(path).LinkTarget != null;
+    private static void CheckLink(string path)
+    { if (IsLink(path)) throw new InvalidDataException("Linked world paths cannot be modified."); }
+    private static void CheckName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.StartsWith('.') || name.Any(char.IsControl) || Protected.Contains(name))
+            throw new InvalidDataException("Choose a world folder name, not a server or hidden directory.");
+        BackupService.ValidateBedrockLevelName(name);
+    }
+
+    private static void CheckTarget(string root, string target)
+    {
+        string relative = Path.GetRelativePath(root, target).Replace(Path.DirectorySeparatorChar, '/');
+        var parts = relative.Split('/');
+        if ((parts.Length != 1 && (parts.Length != 2 || parts[0] != "worlds")) ||
+            PathSafety.ValidateContainedPath(root, relative) == null)
+            throw new InvalidDataException("Not a world folder in this instance.");
+        CheckName(parts[^1]);
+        string current = root;
+        CheckLink(current);
+        foreach (var part in parts) { current = Path.Combine(current, part); CheckLink(current); }
+        if (File.Exists(target) || (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() &&
+            !File.Exists(Path.Combine(target,"level.dat")) && !File.Exists(Path.Combine(target,"level.dat_old"))))
+            throw new InvalidDataException("Existing folder is not a recognizable Minecraft world. Nothing was changed.");
     }
 
     public static (bool Exists, string StatusText, string SizeText) InspectWorld(string worldPath)
@@ -51,7 +116,7 @@ public sealed class WorldManager
 
         try
         {
-            long totalBytes = Directory.EnumerateFiles(worldPath, "*", SearchOption.AllDirectories)
+            long totalBytes = Directory.EnumerateFiles(worldPath, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
                 .Sum(path =>
                 {
                     try { return new FileInfo(path).Length; }
@@ -78,18 +143,25 @@ public sealed class WorldManager
         string archivePath,
         string targetWorldPath,
         Action<double, string>? onDetailedProgress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? knownInstanceRoot = null, EngineType? expectedEngine = null)
     {
         ValidateArchiveExtension(archivePath);
-        string instanceRoot = InstanceOperationCoordinator.FindInstanceRoot(targetWorldPath);
+        string instanceRoot = knownInstanceRoot ?? InstanceOperationCoordinator.FindInstanceRoot(targetWorldPath);
         using var operation = await _operations.AcquireAsync(instanceRoot, requiresStopped: true, cancellationToken);
         InstanceFileTransaction.Recover(instanceRoot);
+        CheckTarget(instanceRoot, targetWorldPath);
 
         string tempDir = Path.Combine(Path.GetTempPath(), "PocketMC", $"WorldExtract-{Guid.NewGuid():N}");
         try
         {
             onDetailedProgress?.Invoke(10, "Extracting world archive...");
-            await Task.Run(() => SafeZipExtractor.ExtractZip(archivePath, tempDir), cancellationToken);
+            using (var zip = ZipFile.OpenRead(archivePath))
+            {
+                LocalWorldArchive.CheckZip(zip);
+                if (zip.GetEntry(".pocketmc-worlds.json") != null)
+                    throw new InvalidDataException("Use Restore Backup for PocketMC multiworld archives.");
+            }
+            await SafeZipExtractor.ExtractAsync(archivePath, tempDir, (_, _) => cancellationToken.ThrowIfCancellationRequested());
 
             onDetailedProgress?.Invoke(65, "Scanning for level.dat...");
             string? worldRoot = await Task.Run(() => FindWorldRoot(tempDir), cancellationToken);
@@ -97,6 +169,15 @@ public sealed class WorldManager
             {
                 throw new InvalidOperationException(
                     "Could not find level.dat in the archive. This does not appear to be a valid Minecraft world.");
+            }
+
+            if (expectedEngine != null)
+            {
+                bool isBedrock = Directory.Exists(Path.Combine(worldRoot, "db"));
+                bool javaRegion = Directory.Exists(Path.Combine(worldRoot, "region"));
+                if ((expectedEngine != EngineType.Bedrock && expectedEngine != EngineType.PocketMine && isBedrock) ||
+                    (expectedEngine == EngineType.Bedrock && javaRegion && !isBedrock))
+                    throw new InvalidDataException("The map is for a different Minecraft edition; no world was changed.");
             }
 
             string? parentDir = Path.GetDirectoryName(targetWorldPath);
@@ -150,7 +231,8 @@ public sealed class WorldManager
         }
 
         using var operation = await _operations.AcquireAsync(instanceRoot, requiresStopped: true, cancellationToken);
-        await FileUtils.CleanDirectoryAsync(targetWorldPath, cancellationToken);
+        CheckTarget(instanceRoot, targetWorldPath);
+        InstanceFileTransaction.Commit(instanceRoot, new[] { new InstanceFileTransaction.Replacement(null, Path.GetRelativePath(instanceRoot, targetWorldPath)) }, cancellationToken);
     }
 
     private static void ValidateArchiveExtension(string archivePath)
@@ -165,20 +247,9 @@ public sealed class WorldManager
 
     private static string? FindWorldRoot(string searchDir)
     {
-        if (File.Exists(Path.Combine(searchDir, "level.dat")))
-        {
-            return searchDir;
-        }
-
-        foreach (string subDir in Directory.GetDirectories(searchDir))
-        {
-            string? match = FindWorldRoot(subDir);
-            if (match != null)
-            {
-                return match;
-            }
-        }
-
-        return null;
+        var roots = Directory.EnumerateFiles(searchDir, "level.dat", SearchOption.AllDirectories)
+            .Select(Path.GetDirectoryName).Where(p => p != null).Take(2).ToArray();
+        if (roots.Length > 1) throw new InvalidDataException("The archive contains multiple worlds. Select a single-world archive or use Restore Backup.");
+        return roots.FirstOrDefault();
     }
 }

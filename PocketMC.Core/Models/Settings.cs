@@ -9,7 +9,10 @@ namespace PocketMC.Core.Models
         public bool HasCompletedInitialSetup { get; set; } = false;
         public string? CustomDataRoot { get; set; }
         public Dictionary<string, Dictionary<string, string>> DownloadedRuntimes { get; set; } = new Dictionary<string, Dictionary<string, string>>();
+        // Host-local executable choices never travel inside imported/exported instances.
+        public Dictionary<Guid, string> InstanceJavaOverrides { get; set; } = new();
         public string? LastSelectedInstanceSlug { get; set; }
+        public string Language { get; set; } = "system";
         public string Theme { get; set; } = "System";
 
         // Appearance & Backdrop
@@ -21,6 +24,7 @@ namespace PocketMC.Core.Models
         public double WallpaperTintOpacity { get; set; } = 0.72;
 
         // Window State
+        public int UiScaling { get; set; } = 100;
         public double? WindowWidth { get; set; }
         public double? WindowHeight { get; set; }
         public bool IsWindowMaximized { get; set; }
@@ -29,7 +33,10 @@ namespace PocketMC.Core.Models
 
         // Power Management & Behavior
         public bool KeepComputerAwakeWhileServersRunning { get; set; } = true;
-        public bool EnableTelemetry { get; set; } = true;
+        public bool EnableTelemetry { get; set; }
+        public int TelemetryConsentVersion { get; set; }
+        public Guid? TelemetryClientId { get; set; }
+        public Guid? TelemetryRegisteredClientId { get; set; }
 
         // CurseForge
         public string? CurseForgeApiKey { get; set; }
@@ -75,6 +82,7 @@ namespace PocketMC.Core.Models
 
         // Remote Control & Networking
         public RemoteControlSettings RemoteControl { get; set; } = new();
+        public bool RestoreGameTunnelsOnLaunch { get; set; } // Missing from older profiles: keep manual.
         public PlayitPartnerConnection? PlayitPartnerConnection { get; set; } = new();
 
         // Discord Rich Presence & Bot Integration
@@ -86,7 +94,8 @@ namespace PocketMC.Core.Models
         }
         public string? DiscordUserId { get; set; }
         public string? DiscordApiUrl { get; set; }
-        public string? DiscordApiKey { get; set; }
+        public string? DiscordApiKey { get; set; } // Legacy profiles only; new links use the platform secret store.
+        public Guid? DiscordCredentialId { get; set; }
         public bool EnableDiscordNotifications { get; set; } = true;
         public bool EnableServerOnlineNotifications { get; set; } = true;
         public bool EnableAgentConnectNotifications { get; set; } = true;
@@ -113,6 +122,9 @@ namespace PocketMC.Core.Models
 
     public class DiscordRpcSettings
     {
+        // Earlier releases displayed a preview but did not actually broadcast. Never
+        // treat a legacy default as permission to start sharing in the real client.
+        public bool DesktopBroadcastOptIn { get; set; }
         public bool Enabled { get; set; } = true;
         public bool ShowIdle { get; set; } = true;
         public bool ShowServerName { get; set; } = false;

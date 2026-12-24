@@ -28,6 +28,8 @@ namespace PocketMC.App.ViewModels
         private readonly GeyserProvisioningService? _geyserProvisioningService;
         private readonly PumpkinProvider? _pumpkinProvider;
 
+        private CancellationTokenSource? _creationCts;
+
         private string _name = string.Empty;
 
         [Required(ErrorMessage = "Instance name is required")]
@@ -229,7 +231,9 @@ namespace PocketMC.App.ViewModels
         }
 
         public ObservableCollection<string> Versions { get; } = new();
-        public List<EngineType> EngineTypes { get; } = Enum.GetValues(typeof(EngineType)).Cast<EngineType>().ToList();
+        public bool IsOfficialBedrockSupported => EnginePlatform.IsOfficialBedrockSupported;
+        public List<EngineType> EngineTypes { get; } = Enum.GetValues<EngineType>()
+            .Where(e => e != EngineType.Bedrock || EnginePlatform.IsOfficialBedrockSupported).ToList();
 
         public IAsyncRelayCommand CreateInstanceCommand { get; }
         public IAsyncRelayCommand CancelCommand { get; }
@@ -936,7 +940,11 @@ namespace PocketMC.App.ViewModels
         private async Task CreateInstanceAsync()
         {
             ValidateAllProperties();
-            if (HasErrors || !AcceptEula) return;
+            if (IsCreating || HasErrors || !AcceptEula) return;
+            using var creationCts = new CancellationTokenSource();
+            _creationCts = creationCts;
+            var ct = creationCts.Token;
+            ServerInstance? allocated = null;
 
             IsCreating = true;
             ErrorMessage = null;
@@ -945,7 +953,9 @@ namespace PocketMC.App.ViewModels
 
             try
             {
-                var instance = await _instanceService.CreateInstanceAsync(Name, SelectedEngine, SelectedVersion);
+                if (SelectedEngine == EngineType.Bedrock) EnginePlatform.RequireBedrockHost();
+                var instance = allocated = await _instanceService.CreateInstanceAsync(Name, SelectedEngine, SelectedVersion);
+                ct.ThrowIfCancellationRequested();
                 var targetDir = instance.Path;
 
                 if (int.TryParse(ServerPort, out int parsedMainPort) && parsedMainPort > 0 && parsedMainPort <= 65535)
@@ -971,7 +981,7 @@ namespace PocketMC.App.ViewModels
                     SelectedEngine == EngineType.Forge ||
                     SelectedEngine == EngineType.NeoForge)
                 {
-                    string javaVersion = MapMinecraftVersionToJavaVersion(SelectedVersion);
+                    string javaVersion = InstanceUpdatePlanner.MapMinecraftVersionToJavaVersion(SelectedVersion).ToString();
                     var javaProgress = new Progress<double>(p =>
                     {
                         Dispatcher.UIThread.Post(() =>
@@ -981,6 +991,7 @@ namespace PocketMC.App.ViewModels
                         });
                     });
                     await _javaService.ProvisionJavaRuntimeAsync(javaVersion, javaProgress);
+                    ct.ThrowIfCancellationRequested();
 
                     string eulaPath = Path.Combine(targetDir, "eula.txt");
                     await File.WriteAllTextAsync(eulaPath, "eula=true\n");
@@ -1048,7 +1059,7 @@ namespace PocketMC.App.ViewModels
                                           $"difficulty={SelectedDifficulty.ToLower()}\n" +
                                           $"max-players={(string.IsNullOrWhiteSpace(MaxPlayers) ? "20" : MaxPlayers)}\n" +
                                           $"motd={(string.IsNullOrWhiteSpace(Description) ? "A Minecraft Server created with PocketMC" : Description)}\n" +
-                                          $"server-port=25565\n" +
+                                          $"server-port={instance.ServerPort ?? 25565}\n" +
                                           $"enable-rcon=false\n";
                     await File.WriteAllTextAsync(propPath, propsContent);
 
@@ -1096,7 +1107,8 @@ namespace PocketMC.App.ViewModels
                             ProgressText = $"Downloading PHP runtime: {p * 100.0:F0}%";
                         });
                     });
-                    await _phpService.ProvisionPHPRuntimeAsync("8.2", phpProgress);
+                    await _phpService.ProvisionPHPRuntimeAsync(EnginePlatform.PocketMinePhpVersion(SelectedVersion), phpProgress);
+                    ct.ThrowIfCancellationRequested();
 
                     ProgressText = $"Downloading PocketMine-MP {SelectedVersion} server file...";
                     Progress = 0.5;
@@ -1119,15 +1131,10 @@ namespace PocketMC.App.ViewModels
                     System.IO.Compression.ZipFile.ExtractToDirectory(zipPath, targetDir);
                     try { File.Delete(zipPath); } catch { }
 
-                    try
-                    {
-                        string execPath = Path.Combine(targetDir, "bedrock_server");
-                        if (File.Exists(execPath))
-                        {
-                            System.Diagnostics.Process.Start("chmod", $"+x \"{execPath}\"")?.WaitForExit();
-                        }
-                    }
-                    catch { }
+                    string execPath = Path.Combine(targetDir, "bedrock_server");
+                    if (OperatingSystem.IsLinux())
+                        File.SetUnixFileMode(execPath, File.GetUnixFileMode(execPath) | UnixFileMode.UserExecute);
+                    PocketMC.RemoteControl.Services.ServerPropertiesHelper.UpdateProperty(targetDir, "server-port", (instance.ServerPort ?? 19132).ToString());
                     Progress = 0.9;
                 }
                 else if (SelectedEngine == EngineType.Pumpkin)
@@ -1171,6 +1178,7 @@ namespace PocketMC.App.ViewModels
                     Progress = 0.95;
                 }
 
+                ct.ThrowIfCancellationRequested();
                 if (!string.IsNullOrWhiteSpace(CustomWorldPath) && File.Exists(CustomWorldPath))
                 {
                     try
@@ -1180,19 +1188,23 @@ namespace PocketMC.App.ViewModels
                         Directory.CreateDirectory(worldDir);
                         System.IO.Compression.ZipFile.ExtractToDirectory(CustomWorldPath, worldDir, true);
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        throw new InvalidDataException("The world archive could not be imported.", ex);
+                    }
                 }
 
+                ct.ThrowIfCancellationRequested();
+                allocated = null; // From this point, presentation errors must not delete the completed instance.
                 Progress = 1.0;
                 ProgressText = "Created successfully!";
-                await Task.Delay(1000);
 
                 var navService = App.Services?.GetService(typeof(IAppNavigationService)) as IAppNavigationService;
                 var dashVM = App.Services?.GetService(typeof(DashboardViewModel)) as DashboardViewModel;
                 if (dashVM != null)
                 {
                     await dashVM.LoadInstancesAsync();
-                    var createdInstance = dashVM.Instances.FirstOrDefault(i => string.Equals(i.Name, instance.Name, StringComparison.OrdinalIgnoreCase)) ?? dashVM.Instances.LastOrDefault();
+                    var createdInstance = dashVM.Instances.FirstOrDefault(i => i.Id == instance.Id);
                     if (createdInstance != null)
                     {
                         dashVM.SelectedInstance = createdInstance;
@@ -1208,15 +1220,14 @@ namespace PocketMC.App.ViewModels
                     mainVM.CurrentViewModel = dashVM;
                 }
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                ProgressText = "Creation cancelled.";
+            }
             catch (Exception ex)
             {
                 ErrorMessage = ex.Message;
                 ProgressText = $"Creation failed: {ex.Message}";
-                try
-                {
-                    await _instanceService.DeleteInstanceAsync(Slugify(Name));
-                }
-                catch { }
 
                 Dispatcher.UIThread.Post(async () =>
                 {
@@ -1229,42 +1240,35 @@ namespace PocketMC.App.ViewModels
             }
             finally
             {
+                try
+                {
+                    if (allocated != null)
+                    {
+                        var current = await _instanceService.ListInstancesAsync();
+                        if (current.Any(item => item.Id == allocated.Id && item.Slug == allocated.Slug))
+                            await _instanceService.DeleteInstanceAsync(allocated.Slug);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ErrorMessage = $"Could not clean up '{allocated?.Name}': {ex.Message}";
+                }
+                _creationCts = null;
                 IsCreating = false;
             }
         }
 
-        private string MapMinecraftVersionToJavaVersion(string mcVersion)
-        {
-            if (Version.TryParse(mcVersion, out var version))
-            {
-                if (version >= new Version(1, 22, 0)) return "25";
-                if (version >= new Version(1, 20, 5)) return "21";
-                if (version >= new Version(1, 17, 0)) return "17";
-                if (version >= new Version(1, 12, 0)) return "11";
-                return "8";
-            }
-            if (mcVersion.StartsWith("1.22") || mcVersion.StartsWith("1.23") || mcVersion.StartsWith("1.24")) return "25";
-            if (mcVersion.StartsWith("1.21")) return "21";
-            if (mcVersion.StartsWith("1.20") || mcVersion.StartsWith("1.19") || mcVersion.StartsWith("1.18") || mcVersion.StartsWith("1.17")) return "17";
-            return "8";
-        }
-
-        private string Slugify(string name)
-        {
-            return string.Concat(name.Select(c => char.IsLetterOrDigit(c) ? char.ToLower(c) : '-'))
-                .Replace("--", "-").Trim('-');
-        }
-
         private async Task DownloadFileWithProgressAsync(HttpClient client, string url, string destinationPath, string prefixText)
         {
+            var ct = _creationCts?.Token ?? CancellationToken.None;
             var currentUrl = url;
             HttpResponseMessage response;
             int redirects = 0;
 
             while (true)
             {
-                var request = new HttpRequestMessage(HttpMethod.Get, currentUrl);
-                response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                using var request = new HttpRequestMessage(HttpMethod.Get, currentUrl);
+                response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
 
                 int statusCode = (int)response.StatusCode;
                 if ((statusCode == 301 || statusCode == 302 || statusCode == 303 || statusCode == 307 || statusCode == 308) && response.Headers.Location != null)
@@ -1288,6 +1292,7 @@ namespace PocketMC.App.ViewModels
                 break;
             }
 
+            using var finalResponse = response;
             response.EnsureSuccessStatusCode();
 
             var totalBytes = response.Content.Headers.ContentLength ?? -1L;
@@ -1299,9 +1304,9 @@ namespace PocketMC.App.ViewModels
             var bytesRead = 0;
             var startTime = DateTime.UtcNow;
 
-            while ((bytesRead = await downloadStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+            while ((bytesRead = await downloadStream.ReadAsync(buffer.AsMemory(), ct)) > 0)
             {
-                await fs.WriteAsync(buffer, 0, bytesRead);
+                await fs.WriteAsync(buffer.AsMemory(0, bytesRead), ct);
                 totalReadBytes += bytesRead;
 
                 double elapsedSeconds = (DateTime.UtcNow - startTime).TotalSeconds;
@@ -1529,18 +1534,6 @@ namespace PocketMC.App.ViewModels
 
             if (string.IsNullOrEmpty(downloadUrl))
             {
-                foreach (var prop in releases.EnumerateObject())
-                {
-                    if (prop.Value.TryGetProperty("linux", out var linuxObj))
-                    {
-                        downloadUrl = linuxObj.GetProperty("url").GetString();
-                        break;
-                    }
-                }
-            }
-
-            if (string.IsNullOrEmpty(downloadUrl))
-            {
                 throw new Exception($"Could not find Bedrock Dedicated Server download URL for version {versionId}.");
             }
 
@@ -1602,6 +1595,8 @@ namespace PocketMC.App.ViewModels
                 catch { }
             }
 
+            if (!string.IsNullOrWhiteSpace(SelectedLoaderVersion) && SelectedLoaderVersion != "Latest Recommended")
+                forgeVersion = SelectedLoaderVersion;
             if (forgeVersion == "latest")
                 throw new Exception($"Could not find a valid Forge version for Minecraft {mcVersion}.");
 
@@ -1643,6 +1638,8 @@ namespace PocketMC.App.ViewModels
             }
             catch { }
 
+            if (!string.IsNullOrWhiteSpace(SelectedLoaderVersion) && SelectedLoaderVersion != "Latest Recommended")
+                neoforgeVersion = SelectedLoaderVersion;
             if (string.IsNullOrEmpty(neoforgeVersion))
                 throw new Exception($"Could not find a valid NeoForge version for Minecraft {mcVersion}.");
 
@@ -1695,20 +1692,16 @@ namespace PocketMC.App.ViewModels
             {
                 bool confirmed = await PocketMC.App.Views.ConfirmationDialogWindow.ShowAsync(
                     "Cancel Download?",
-                    "A server instance download is currently in progress. Navigating away or cancelling will abort the download and clean up temporary files.",
+                    "A server instance download is currently in progress. The current download will be cancelled. If an installer is already running, cleanup waits for it to finish.",
                     "Yes, Cancel Download");
 
                 if (!confirmed) return;
 
-                _loadVersionsCts?.Cancel();
-                IsCreating = false;
-                ProgressText = "Download cancelled.";
-                
-                try
-                {
-                    await _instanceService.DeleteInstanceAsync(Slugify(Name));
-                }
-                catch { }
+                // A runtime provider or installer can still be finishing. Its owning creation
+                // task handles cleanup after it exits; cancellation never deletes a guessed slug.
+                _creationCts?.Cancel();
+                ProgressText = "Cancelling after the current step…";
+                return;
             }
 
             var navService = App.Services?.GetService(typeof(IAppNavigationService)) as IAppNavigationService;

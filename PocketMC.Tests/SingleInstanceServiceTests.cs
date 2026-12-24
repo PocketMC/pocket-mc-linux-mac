@@ -18,6 +18,21 @@ public class SingleInstanceServiceTests
     }
 
     [Fact]
+    public void ReacquireOwnerAfterExitWithoutRemovingTheLeaseFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "pmc_test_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (var first = new SingleInstanceService(path)) Assert.True(first.TryAcquireLock());
+            using var next = new SingleInstanceService(path);
+            Assert.True(next.TryAcquireLock());
+            if (!OperatingSystem.IsWindows())
+                Assert.Equal(0, (int)File.GetUnixFileMode(path + ".ipc") & 63);
+        }
+        finally { if (Directory.Exists(path + ".ipc")) Directory.Delete(path + ".ipc", true); }
+    }
+
+    [Fact]
     public async Task SingleInstance_FirstInstanceAcquiresLock_SecondForwardsArguments()
     {
         string testSocket = Path.Combine(Path.GetTempPath(), $"pmc_test_{Guid.NewGuid():N}.sock");
@@ -47,6 +62,7 @@ public class SingleInstanceServiceTests
         }
         finally
         {
+            if (Directory.Exists(testSocket + ".ipc")) Directory.Delete(testSocket + ".ipc", true);
             if (File.Exists(testSocket))
             {
                 try { File.Delete(testSocket); } catch { }

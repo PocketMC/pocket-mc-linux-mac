@@ -46,7 +46,10 @@ public sealed class RemoteDashboardHost : IHostedService
 
     private readonly InstanceOperationCoordinator _operations = new();
     private readonly ConcurrentDictionary<Guid, bool> _activeBackups = new();
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _revokedSessions = new();
+    private const string SessionCookie = "PocketMCRemoteAuth";
+    private readonly RemoteDashboardSessions _sessions = new();
+    private readonly RemoteChunkUploads _uploads = new();
+    private bool _publicBound;
     private readonly SemaphoreSlim _startGate = new(1, 1);
 
     private WebApplication? _app;
@@ -124,7 +127,10 @@ public sealed class RemoteDashboardHost : IHostedService
     private async Task StartServerInternalAsync(int port, CancellationToken cancellationToken)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseUrls($"http://*:{port}");
+        var lanListener = _settingsService.Settings.RemoteControl.AccessMode == RemoteAccessMode.LanOnly;
+        builder.WebHost.UseUrls(lanListener ? $"http://*:{port}" : $"http://127.0.0.1:{port}");
+        // Never relax auth on a running public listener during a settings change.
+        _publicBound = !lanListener;
 
         _app = builder.Build();
         _app.UseWebSockets();
@@ -169,12 +175,19 @@ public sealed class RemoteDashboardHost : IHostedService
                 return await next(context);
             }
 
-            if (_settingsService.Settings.RemoteControl.RequireAuthentication)
+            if (NeedsAuthentication())
             {
-                if (!IsSessionValid(http))
+                if (GetAccess(http) == null)
                 {
                     return Results.Unauthorized();
                 }
+            }
+
+            if (http.Request.RouteValues.TryGetValue("instanceId", out var target))
+            {
+                var instance = await ResolveInstanceAsync(target?.ToString() ?? "");
+                if (instance == null || GetAccess(http)?.CanAccess(instance.Id) != true)
+                    return Results.NotFound();
             }
 
             try
@@ -211,28 +224,34 @@ public sealed class RemoteDashboardHost : IHostedService
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             }
 
-            string? password = null;
+            string? username, password;
             if (context.Request.HasFormContentType)
             {
                 var form = await context.Request.ReadFormAsync();
+                username = form["username"].ToString();
                 password = form["password"].ToString();
             }
             else
             {
                 var req = await ReadJsonAsync<RemoteLoginRequest>(context);
+                username = req?.Username;
                 password = req?.Password;
             }
 
             var settings = _settingsService.Settings.RemoteControl;
-            if (settings.RequireAuthentication)
+            if (NeedsAuthentication() || !string.IsNullOrWhiteSpace(password))
             {
                 if (string.IsNullOrWhiteSpace(password))
                 {
                     return Results.BadRequest(new { error = "Password is required" });
                 }
 
-                bool valid = !string.IsNullOrWhiteSpace(settings.PasswordHash) &&
-                             _authService.VerifyPassword(password, settings.PasswordHash);
+                var owner = string.IsNullOrWhiteSpace(username) ||
+                    string.Equals(username.Trim(), settings.Username?.Trim(), StringComparison.OrdinalIgnoreCase);
+                var user = owner ? null : settings.Users?.FirstOrDefault(u =>
+                    string.Equals(u.Username?.Trim(), username?.Trim(), StringComparison.OrdinalIgnoreCase));
+                var hash = owner ? settings.PasswordHash : user?.PasswordHash;
+                bool valid = !string.IsNullOrWhiteSpace(hash) && _authService.VerifyPassword(password, hash);
 
                 if (!valid)
                 {
@@ -243,19 +262,13 @@ public sealed class RemoteDashboardHost : IHostedService
                 var cookieOptions = new CookieOptions
                 {
                     HttpOnly = true,
+                    Secure = _publicBound || context.Request.IsHttps,
+                    Path = "/",
                     SameSite = SameSiteMode.Strict,
                     Expires = DateTimeOffset.UtcNow.AddDays(1)
                 };
 
-                var stamp = settings.SecurityStamp;
-                if (string.IsNullOrEmpty(stamp))
-                {
-                    stamp = Guid.NewGuid().ToString("N");
-                    settings.SecurityStamp = stamp;
-                    _settingsService.Save();
-                }
-
-                context.Response.Cookies.Append("PocketMCRemoteAuth", stamp, cookieOptions);
+                context.Response.Cookies.Append(SessionCookie, _sessions.Create(settings, user), cookieOptions);
                 _auditLogService.Log(ip, "login", null, null, true);
                 return Results.Ok(new { success = true });
             }
@@ -267,7 +280,8 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPost("/logout", (HttpContext context) =>
         {
-            context.Response.Cookies.Delete("PocketMCRemoteAuth");
+            _sessions.Revoke(context.Request.Cookies[SessionCookie]);
+            context.Response.Cookies.Delete(SessionCookie, new CookieOptions { Path = "/" });
             return Results.Ok(new { success = true });
         });
 
@@ -282,7 +296,8 @@ public sealed class RemoteDashboardHost : IHostedService
         api.MapGet("/instances", async (HttpContext context) =>
         {
             var instances = await _statusService.GetInstancesAsync();
-            return Results.Ok(instances);
+            var access = GetAccess(context);
+            return Results.Ok(instances.Where(i => access?.CanAccess(i.Id) == true));
         });
 
         api.MapGet("/instances/{instanceId}/status", async (HttpContext context, string instanceId) =>
@@ -296,7 +311,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPost("/instances/batch", async (HttpContext context) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemotePlayerActions)
+            if (!HasPermission(context, settings => settings.AllowRemotePlayerActions, user => user.AllowRemotePlayerActions))
             {
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
@@ -308,7 +323,7 @@ public sealed class RemoteDashboardHost : IHostedService
             var results = await _instanceControlService.ExecuteBatchAsync(
                 request.InstanceIds,
                 request.Action,
-                hasAccess: _ => true,
+                hasAccess: id => GetAccess(context)?.CanAccess(id) == true,
                 audit: item => _auditLogService.Log(clientIp, $"batch.{request.Action}", item.InstanceId, null, item.Status == "success", item.Message),
                 cancellationToken: context.RequestAborted);
 
@@ -317,7 +332,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPost("/instances/{instanceId}/start", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemotePlayerActions) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemotePlayerActions, user => user.AllowRemotePlayerActions)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null) return Results.NotFound();
 
@@ -328,7 +343,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPost("/instances/{instanceId}/stop", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemotePlayerActions) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemotePlayerActions, user => user.AllowRemotePlayerActions)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null) return Results.NotFound();
 
@@ -339,7 +354,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPost("/instances/{instanceId}/restart", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemotePlayerActions) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemotePlayerActions, user => user.AllowRemotePlayerActions)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null) return Results.NotFound();
 
@@ -356,13 +371,14 @@ public sealed class RemoteDashboardHost : IHostedService
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null) return Results.NotFound();
 
+            if (!HasPermission(context, settings => settings.AllowRemoteConsoleCommands, user => user.AllowRemoteConsoleCommands)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var history = _consoleLogService?.GetLogs(instance.Slug) ?? Array.Empty<string>();
             return Results.Ok(history);
         });
 
         api.MapPost("/instances/{instanceId}/console/command", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteConsoleCommands) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteConsoleCommands, user => user.AllowRemoteConsoleCommands)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null) return Results.NotFound();
 
@@ -403,7 +419,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPost("/instances/{instanceId}/players/{name}/{action}", async (HttpContext context, string instanceId, string name, string action) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemotePlayerActions) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemotePlayerActions, user => user.AllowRemotePlayerActions)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null) return Results.NotFound();
 
@@ -423,7 +439,7 @@ public sealed class RemoteDashboardHost : IHostedService
         // ---------------------------------------------------------
         api.MapGet("/instances/{instanceId}/properties", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteServerSettings) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteServerSettings, user => user.AllowRemoteServerSettings)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound();
 
@@ -433,7 +449,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPut("/instances/{instanceId}/properties", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteServerSettings) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteServerSettings, user => user.AllowRemoteServerSettings)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound();
 
@@ -448,7 +464,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapGet("/instances/{instanceId}/reboot-schedule", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteServerSettings) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteServerSettings, user => user.AllowRemoteServerSettings)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null) return Results.NotFound();
 
@@ -462,7 +478,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPut("/instances/{instanceId}/reboot-schedule", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteServerSettings) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteServerSettings, user => user.AllowRemoteServerSettings)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null) return Results.NotFound();
 
@@ -495,7 +511,7 @@ public sealed class RemoteDashboardHost : IHostedService
         // ---------------------------------------------------------
         api.MapGet("/instances/{instanceId}/addons", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteServerAddons) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteServerAddons, user => user.AllowRemoteServerAddons)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound();
 
@@ -505,7 +521,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPost("/instances/{instanceId}/addons/uninstall", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteServerAddons) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteServerAddons, user => user.AllowRemoteServerAddons)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound();
 
@@ -538,9 +554,53 @@ public sealed class RemoteDashboardHost : IHostedService
         // ---------------------------------------------------------
         // File Manager
         // ---------------------------------------------------------
+        // Separate, deliberately narrow operator files surface. The owner's general file manager
+        // remains unchanged. Assignment is rechecked immediately before each modifying operation.
+        bool CanUseNotes(HttpContext context, Guid id) =>
+            _settingsService.Settings.RemoteControl.AllowRemoteFileManager &&
+            SignedInAccess(context) is { } access && access.CanAccess(id) && access.Allows(user => user.AllowRemoteFileManager);
+
+        api.MapGet("/instances/{instanceId}/notes", async (HttpContext context, string instanceId) =>
+        {
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !CanUseNotes(context, instance.Id)) return Results.StatusCode(403);
+            return RemoteOperatorNotes.List(instance.Path);
+        });
+        api.MapGet("/instances/{instanceId}/notes/{name}", async (HttpContext context, string instanceId, string name) =>
+        {
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !CanUseNotes(context, instance.Id)) return Results.StatusCode(403);
+            return await RemoteOperatorNotes.ReadAsync(instance.Path,name,context.RequestAborted);
+        });
+        api.MapPut("/instances/{instanceId}/notes/{name}", async (HttpContext context, string instanceId, string name) =>
+        {
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !CanUseNotes(context, instance.Id)) return Results.StatusCode(403);
+            const int limit = 400 * 1024;
+            if (context.Request.ContentLength > limit) return Results.StatusCode(413);
+            if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly:false } body)
+                body.MaxRequestBodySize = limit;
+            var note = await ReadJsonAsync<OperatorNoteRequest>(context);
+            using var operation = await _operations.AcquireAsync(instance.Path,cancellationToken:context.RequestAborted);
+            if (!CanUseNotes(context,instance.Id)) return Results.StatusCode(403);
+            var result = await RemoteOperatorNotes.SaveAsync(instance.Path,name,note?.Content,context.RequestAborted);
+            if (result is IStatusCodeHttpResult { StatusCode:200 }) _auditLogService.Log(context.Connection.RemoteIpAddress?.ToString(),"notes.save",instance.Id,name);
+            return result;
+        });
+        api.MapDelete("/instances/{instanceId}/notes/{name}", async (HttpContext context, string instanceId, string name) =>
+        {
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !CanUseNotes(context,instance.Id)) return Results.StatusCode(403);
+            using var operation = await _operations.AcquireAsync(instance.Path,cancellationToken:context.RequestAborted);
+            if (!CanUseNotes(context,instance.Id)) return Results.StatusCode(403);
+            var result = RemoteOperatorNotes.Delete(instance.Path,name);
+            if (result is IStatusCodeHttpResult { StatusCode:200 }) _auditLogService.Log(context.Connection.RemoteIpAddress?.ToString(),"notes.delete",instance.Id,name);
+            return result;
+        });
+
         api.MapGet("/instances/{instanceId}/files", async (HttpContext context, string instanceId, string? path) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteFileManager) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteFileManager, user => user.AllowRemoteFileManager)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound(new { error = "Instance folder not found." });
 
@@ -608,7 +668,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapGet("/instances/{instanceId}/files/content", async (HttpContext context, string instanceId, string? path) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteFileManager) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteFileManager, user => user.AllowRemoteFileManager)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound(new { error = "Instance folder not found." });
 
@@ -646,7 +706,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPut("/instances/{instanceId}/files/content", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteFileManager) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteFileManager, user => user.AllowRemoteFileManager)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound(new { error = "Instance folder not found." });
 
@@ -679,7 +739,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapDelete("/instances/{instanceId}/files", async (HttpContext context, string instanceId, string? path) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteFileManager) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteFileManager, user => user.AllowRemoteFileManager)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound(new { error = "Instance folder not found." });
 
@@ -712,7 +772,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPost("/instances/{instanceId}/files/upload", async (HttpContext context, string instanceId, string? path) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteFileManager) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteFileManager, user => user.AllowRemoteFileManager)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound(new { error = "Instance folder not found." });
 
@@ -763,11 +823,41 @@ public sealed class RemoteDashboardHost : IHostedService
         });
 
         // ---------------------------------------------------------
+        api.MapPost("/instances/{instanceId}/files/upload/chunk", async (HttpContext context, string instanceId) =>
+        {
+            bool Authorized() => SignedInAccess(context)?.Owner == true && _settingsService.Settings.RemoteControl.AllowRemoteFileManager;
+            if (!Authorized()) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            var instance = await ResolveInstanceAsync(instanceId);
+            if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound();
+            if (!context.Request.HasFormContentType) return Results.BadRequest();
+            var limit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+            const int maxRequest = RemoteChunkUploads.MaxChunk + 64 * 1024;
+            if (context.Request.ContentLength > maxRequest) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = maxRequest;
+            var form = await context.Request.ReadFormAsync(context.RequestAborted);
+            var name = form["fileName"].ToString();
+            var directory = form["path"].ToString();
+            if (string.IsNullOrWhiteSpace(name) || name.Contains('/') || name.Contains('\\') ||
+                !Guid.TryParseExact(form["uploadId"], "N", out var uploadId) ||
+                !int.TryParse(form["chunkIndex"], out var index) || !int.TryParse(form["totalChunks"], out var count) ||
+                form.Files.Count != 1 || form.Files.GetFile("chunk") is not { } chunk)
+                return Results.BadRequest(new { error = "Invalid chunk metadata." });
+            string relative = Path.Combine(directory, name);
+            if (!CanAccessRemoteFile(context, relative)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            using var operation = await _operations.AcquireAsync(instance.Path, cancellationToken: context.RequestAborted);
+            var result = await _uploads.AcceptAsync(instance.Id, instance.Path, relative, context.Request.Cookies[SessionCookie]!,
+                uploadId, index, count, chunk, Authorized, context.RequestAborted);
+            if (index + 1 == count && result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK })
+                _auditLogService.Log(context.Connection.RemoteIpAddress?.ToString(), "file.upload", instance.Id, relative);
+            return result;
+        });
+
+        // ---------------------------------------------------------
         // Backups
         // ---------------------------------------------------------
         api.MapGet("/instances/{instanceId}/backups", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteServerBackups) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteServerBackups, user => user.AllowRemoteServerBackups)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound(new { error = "Instance folder not found." });
 
@@ -819,7 +909,7 @@ public sealed class RemoteDashboardHost : IHostedService
 
         api.MapPost("/instances/{instanceId}/backups", async (HttpContext context, string instanceId) =>
         {
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteServerBackups) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!HasPermission(context, settings => settings.AllowRemoteServerBackups, user => user.AllowRemoteServerBackups)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var instance = await ResolveInstanceAsync(instanceId);
             if (instance == null || !Directory.Exists(instance.Path)) return Results.NotFound(new { error = "Instance folder not found." });
 
@@ -856,13 +946,13 @@ public sealed class RemoteDashboardHost : IHostedService
         // ---------------------------------------------------------
         _app.Map("/ws/instances/{instanceId}/console", async (HttpContext context, string instanceId) =>
         {
-            if (_settingsService.Settings.RemoteControl.RequireAuthentication && !IsSessionValid(context))
+            if (NeedsAuthentication() && GetAccess(context) == null)
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 return;
             }
 
-            if (!_settingsService.Settings.RemoteControl.AllowRemoteConsoleCommands)
+            if (!HasPermission(context, settings => settings.AllowRemoteConsoleCommands, user => user.AllowRemoteConsoleCommands))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
@@ -875,10 +965,15 @@ public sealed class RemoteDashboardHost : IHostedService
                 return;
             }
 
+            if (GetAccess(context)?.CanAccess(instance.Id) != true) { context.Response.StatusCode = 404; return; }
+
             if (context.WebSockets.IsWebSocketRequest)
             {
                 using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
-                await _wsHandler.HandleWebSocketAsync(context, webSocket, instance.Slug);
+                bool Authorized() => GetAccess(context)?.CanAccess(instance.Id) == true &&
+                    HasPermission(context, settings => settings.AllowRemoteConsoleCommands, user => user.AllowRemoteConsoleCommands);
+                if (!Authorized()) { webSocket.Abort(); return; }
+                await _wsHandler.HandleWebSocketAsync(context, webSocket, instance.Slug, Authorized);
             }
             else
             {
@@ -886,7 +981,17 @@ public sealed class RemoteDashboardHost : IHostedService
             }
         });
 
-        await _app.StartAsync(cancellationToken);
+        try
+        {
+            await _app.StartAsync(cancellationToken);
+        }
+        catch
+        {
+            var failedHost = _app;
+            _app = null;
+            await failedHost.DisposeAsync();
+            throw;
+        }
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
@@ -906,16 +1011,18 @@ public sealed class RemoteDashboardHost : IHostedService
     {
         try
         {
-            await _tunnelManager.StopAllTunnelsAsync();
+            await _tunnelManager.StopAsync(cancellationToken);
         }
         catch { }
 
+        _sessions.Clear();
         if (_app != null)
         {
             await _app.StopAsync(cancellationToken);
             await _app.DisposeAsync();
             _app = null;
         }
+        await _uploads.ClearAsync();
     }
 
     private async Task<ServerInstance?> ResolveInstanceAsync(string instanceIdOrSlug)
@@ -930,23 +1037,24 @@ public sealed class RemoteDashboardHost : IHostedService
         return all.FirstOrDefault(i => string.Equals(i.Slug, instanceIdOrSlug, StringComparison.OrdinalIgnoreCase));
     }
 
-    private bool IsSessionValid(HttpContext context)
-    {
-        var settings = _settingsService.Settings.RemoteControl;
-        if (!settings.RequireAuthentication) return true;
+    private bool NeedsAuthentication() => _publicBound || _settingsService.Settings.RemoteControl.PlayitDashboardMayBeActive ||
+        _settingsService.Settings.RemoteControl.AccessMode != RemoteAccessMode.LanOnly ||
+        _settingsService.Settings.RemoteControl.RequireAuthentication;
 
-        if (!context.Request.Cookies.TryGetValue("PocketMCRemoteAuth", out var sessionValue) ||
-            string.IsNullOrWhiteSpace(sessionValue))
-        {
-            return false;
-        }
+    private RemoteDashboardSessions.Access? SignedInAccess(HttpContext context) =>
+        _sessions.Resolve(context.Request.Cookies[SessionCookie], _settingsService.Settings.RemoteControl);
 
-        return string.Equals(sessionValue, settings.SecurityStamp, StringComparison.Ordinal);
-    }
+    private RemoteDashboardSessions.Access? GetAccess(HttpContext context) =>
+        SignedInAccess(context) ?? (NeedsAuthentication() ? null : new RemoteDashboardSessions.Access(true, null));
+
+    private bool HasPermission(HttpContext context, Func<RemoteControlSettings, bool> global, Func<RemoteControlUser, bool> permission) =>
+        global(_settingsService.Settings.RemoteControl) && GetAccess(context)?.Allows(permission) == true;
 
     private RemoteDashboardStatus BuildDashboardStatus(HttpContext context)
     {
         var settings = _settingsService.Settings.RemoteControl;
+        bool signedInOrOpen = GetAccess(context) != null;
+        var link = _tunnelManager.GetStatus();
 
         return new RemoteDashboardStatus
         {
@@ -954,22 +1062,25 @@ public sealed class RemoteDashboardHost : IHostedService
             HostRunning = IsRunning,
             Port = settings.Port,
             AccessMode = settings.AccessMode,
-            LocalUrls = _localNetworkAddressService.GetLocalUrls(settings.Port),
-            PublicUrl = null,
-            TunnelRunning = false,
-            TunnelError = null,
-            AllowRemoteConsoleCommands = settings.AllowRemoteConsoleCommands,
-            AllowRemotePlayerActions = settings.AllowRemotePlayerActions,
-            AllowRemoteServerSettings = settings.AllowRemoteServerSettings,
-            AllowRemoteServerAddons = settings.AllowRemoteServerAddons,
-            AllowRemoteFileManager = settings.AllowRemoteFileManager,
-            AllowRemoteServerBackups = settings.AllowRemoteServerBackups
+            LocalUrls = signedInOrOpen && settings.AccessMode == RemoteAccessMode.LanOnly ? _localNetworkAddressService.GetLocalUrls(settings.Port) : Array.Empty<string>(),
+            PublicUrl = signedInOrOpen ? link.PublicUrl : null,
+            TunnelRunning = signedInOrOpen && link.IsRunning,
+            TunnelError = signedInOrOpen ? link.ErrorMessage : null,
+            AllowRemoteConsoleCommands = HasPermission(context, settings => settings.AllowRemoteConsoleCommands, user => user.AllowRemoteConsoleCommands),
+            AllowRemotePlayerActions = HasPermission(context, settings => settings.AllowRemotePlayerActions, user => user.AllowRemotePlayerActions),
+            AllowRemoteServerSettings = HasPermission(context, settings => settings.AllowRemoteServerSettings, user => user.AllowRemoteServerSettings),
+            AllowRemoteServerAddons = HasPermission(context, settings => settings.AllowRemoteServerAddons, user => user.AllowRemoteServerAddons),
+            AllowRemoteFileManager = SignedInAccess(context)?.Owner == true && settings.AllowRemoteFileManager,
+            AllowOperatorNotes = SignedInAccess(context)?.Allows(user => user.AllowRemoteFileManager) == true && settings.AllowRemoteFileManager,
+            AllowRemoteServerBackups = HasPermission(context, settings => settings.AllowRemoteServerBackups, user => user.AllowRemoteServerBackups)
         };
     }
 
+    private sealed record OperatorNoteRequest(string? Content);
+
     private bool CanAccessRemoteFile(HttpContext context, string relativePath)
     {
-        return RemoteFileAccessPolicy.CanAccess(relativePath, authenticatedAdmin: true);
+        return RemoteFileAccessPolicy.CanAccess(relativePath, authenticatedAdmin: SignedInAccess(context)?.Owner == true);
     }
 
     private static string? GetSanitizedPath(string baseDir, string relativePath)

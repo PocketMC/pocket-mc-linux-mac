@@ -1,8 +1,20 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PocketMC.Core.Models;
 
 namespace PocketMC.App.ViewModels;
+
+public partial class RemoteInstanceChoice : ObservableObject
+{
+    public Guid Id { get; }
+    public string Name { get; }
+    [ObservableProperty] private bool _isAllowed;
+    public RemoteInstanceChoice(ServerInstance instance, bool selected)
+    { Id = instance.Id; Name = instance.Name; _isAllowed = selected; }
+}
 
 public partial class RemoteControlUserViewModel : ObservableObject
 {
@@ -65,6 +77,14 @@ public partial class RemoteControlUserViewModel : ObservableObject
         _allowAllInstances = model.AllowAllInstances;
     }
 
+    public ObservableCollection<RemoteInstanceChoice> InstanceChoices { get; } = new();
+    public void SetInstances(IEnumerable<ServerInstance> instances)
+    {
+        InstanceChoices.Clear();
+        foreach (var instance in instances)
+            InstanceChoices.Add(new RemoteInstanceChoice(instance, Model.AllowedInstanceIds?.Contains(instance.Id) == true));
+    }
+
     public void ApplyToModel()
     {
         Model.Username = Username;
@@ -75,6 +95,9 @@ public partial class RemoteControlUserViewModel : ObservableObject
         Model.AllowRemoteFileManager = AllowRemoteFileManager;
         Model.AllowRemoteServerBackups = AllowRemoteServerBackups;
         Model.AllowAllInstances = AllowAllInstances;
+        var displayed = InstanceChoices.Select(c => c.Id).ToHashSet();
+        var retained = (Model.AllowedInstanceIds ?? new List<Guid>()).Where(id => !displayed.Contains(id));
+        Model.AllowedInstanceIds = retained.Concat(InstanceChoices.Where(c => c.IsAllowed).Select(c => c.Id)).Distinct().ToList();
         _onModified?.Invoke();
     }
 }

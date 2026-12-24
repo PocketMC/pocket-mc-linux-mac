@@ -654,8 +654,11 @@ function renderStatus(remoteStatus, instanceStatus) {
 
   const fileManagerTabBtn = document.querySelector('.tab-button[data-tab="files"]');
   if (fileManagerTabBtn) {
-    fileManagerTabBtn.hidden = !remoteStatus.allowRemoteFileManager;
-    if (!remoteStatus.allowRemoteFileManager && fileManagerTabBtn.classList.contains("active")) {
+    notesOnly = Boolean(remoteStatus.allowOperatorNotes && !remoteStatus.allowRemoteFileManager);
+    document.getElementById("tab-files")?.classList.toggle("notes-only", notesOnly);
+    const panel = document.getElementById("operatorNotesPanel"); if (panel) panel.hidden = !remoteStatus.allowOperatorNotes;
+    fileManagerTabBtn.hidden = !(remoteStatus.allowRemoteFileManager || remoteStatus.allowOperatorNotes);
+    if (fileManagerTabBtn.hidden && fileManagerTabBtn.classList.contains("active")) {
       resetTabsToOverview();
     }
   }
@@ -1579,8 +1582,47 @@ if (addonSearch) {
 let currentFileDirectoryPath = "";
 let currentEditingFilePath = null;
 
+let notesOnly = false;
+let notesServer = null;
+const notesList = document.getElementById("operatorNoteList");
+const noteName = document.getElementById("operatorNoteName");
+const noteText = document.getElementById("operatorNoteText");
+async function loadOperatorNotes(id) {
+  if (!id || !notesList || document.getElementById("operatorNotesPanel")?.hidden) return;
+  if (notesServer !== id) { notesServer=id; noteName.value=""; noteText.value=""; notesList.replaceChildren(); }
+  const base = "/api/instances/" + encodeURIComponent(id) + "/notes";
+  try {
+    const names = await api(base);
+    if (selectedInstanceId !== id) return;
+    notesList.replaceChildren();
+    for (const name of names) {
+      const button = document.createElement("button"); button.type="button"; button.textContent=name;
+      button.addEventListener("click", async () => {
+        try { const note = await api(base + "/" + encodeURIComponent(name)); if (selectedInstanceId === id) { noteName.value=note.name; noteText.value=note.content; } }
+        catch (error) { showSnackbar(formatFriendlyError(error), "error"); }
+      });
+      notesList.appendChild(button);
+    }
+  } catch (error) { if (selectedInstanceId===id) showSnackbar(formatFriendlyError(error), "error"); }
+}
+async function editNote(remove) {
+  const id=selectedInstanceId, name=noteName.value.trim();
+  if (!id || notesServer!==id || !name) return;
+  if (remove && !window.confirm("Delete " + name + " from this server?")) return;
+  try {
+    await api("/api/instances/"+encodeURIComponent(id)+"/notes/"+encodeURIComponent(name), remove?{method:"DELETE"}:{method:"PUT",body:JSON.stringify({content:noteText.value})});
+    if (selectedInstanceId!==id) return;
+    if(remove){ noteName.value=""; noteText.value=""; }
+    await loadOperatorNotes(id);
+  } catch(error) { showSnackbar(formatFriendlyError(error), "error"); }
+}
+document.getElementById("operatorNoteSave")?.addEventListener("click",()=>editNote(false));
+document.getElementById("operatorNoteRemove")?.addEventListener("click",()=>editNote(true));
+
 async function loadFiles(instanceId, path = "") {
   if (!instanceId) return;
+  void loadOperatorNotes(instanceId);
+  if (notesOnly) return;
   currentFileDirectoryPath = path;
   const container = document.getElementById("filesListContainer");
   const noMsg = document.getElementById("noFilesMsg");
@@ -1831,17 +1873,22 @@ if (uploadFilesBtn && fileUploadInput) {
 async function uploadFilesList(files) {
   if (!files || files.length === 0 || !selectedInstanceId) return;
 
-  const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB Cloudflare Tunnel HTTP limit
+  const targetInstance = selectedInstanceId;
+  const targetDirectory = currentFileDirectoryPath || "";
+  const MAX_TOTAL_UPLOAD_SIZE = 500 * 1024 * 1024; // 500 MB server limit
+  const CHUNK_SIZE = 16 * 1024 * 1024; // 16 MB chunks stay well under Cloudflare's 100 MB request cap
+  const DIRECT_UPLOAD_THRESHOLD = 16 * 1024 * 1024;
+
   for (let i = 0; i < files.length; i++) {
-    if (files[i].size > MAX_FILE_SIZE) {
-      showSnackbar(`"${files[i].name}" exceeds the 100 MB upload limit for Cloudflare Tunnels.`, "error");
+    if (files[i].size > MAX_TOTAL_UPLOAD_SIZE) {
+      showSnackbar(`"${files[i].name}" exceeds the 500 MB remote upload limit.`, "error");
       return;
     }
   }
 
-  // Prepend skeleton loader rows for each uploading file
   const container = document.getElementById("filesListContainer");
   const noMsg = document.getElementById("noFilesMsg");
+  const rowBadges = [];
   if (container) {
     if (noMsg) noMsg.hidden = true;
     for (let i = 0; i < files.length; i++) {
@@ -1855,7 +1902,7 @@ async function uploadFilesList(files) {
           </span>
           <div>
             <div class="file-name">${escapeHtml(file.name)}</div>
-            <div class="file-meta">Uploading &bull; ${formatFileSize(file.size / 1024)}</div>
+            <div class="file-meta">Queued &bull; ${formatFileSize(file.size / 1024)}</div>
           </div>
         </div>
         <div class="file-actions">
@@ -1865,26 +1912,67 @@ async function uploadFilesList(files) {
         </div>
       `;
       container.insertBefore(skeletonRow, container.firstChild);
+      rowBadges.push(skeletonRow.querySelector(".skeleton-badge"));
     }
   }
 
-  const formData = new FormData();
-  formData.append("path", currentFileDirectoryPath || "");
-  for (let i = 0; i < files.length; i++) {
-    formData.append("files", files[i]);
-  }
-
+  let uploadedCount = 0;
   try {
     showSnackbar(`Uploading ${files.length} file${files.length > 1 ? "s" : ""}...`, "info");
-    const result = await api(`/api/instances/${selectedInstanceId}/files/upload`, {
-      method: "POST",
-      body: formData
-    });
-    showSnackbar(`Successfully uploaded ${result.uploaded || files.length} file(s).`, "success");
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const badge = rowBadges[i];
+
+      if (file.size <= DIRECT_UPLOAD_THRESHOLD) {
+        if (badge) badge.textContent = "Uploading...";
+        const formData = new FormData();
+        formData.append("path", targetDirectory);
+        formData.append("files", file);
+        const result = await api(`/api/instances/${targetInstance}/files/upload`, {
+          method: "POST",
+          body: formData
+        });
+        uploadedCount += Number(result.uploaded || 0);
+        if (badge) badge.textContent = "Done";
+      } else {
+        const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+        const uploadId = (crypto?.randomUUID ? crypto.randomUUID().replace(/-/g, "") : `${Date.now().toString(16).padStart(16, "0")}${Math.random().toString(16).slice(2, 18).padEnd(16, "0")}`).slice(0, 32);
+
+        for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+          const start = chunkIndex * CHUNK_SIZE;
+          const end = Math.min(file.size, start + CHUNK_SIZE);
+          const pct = Math.round(((chunkIndex + 1) / totalChunks) * 100);
+          if (badge) badge.textContent = `${pct}%`;
+
+          const formData = new FormData();
+          formData.append("path", targetDirectory);
+          formData.append("fileName", file.name);
+          formData.append("uploadId", uploadId);
+          formData.append("chunkIndex", String(chunkIndex));
+          formData.append("totalChunks", String(totalChunks));
+          formData.append("chunk", file.slice(start, end), file.name);
+
+          const res = await api(`/api/instances/${targetInstance}/files/upload/chunk`, {
+            method: "POST",
+            body: formData
+          });
+          if (res.completed) {
+            uploadedCount += Number(res.uploaded || 1);
+          }
+        }
+        if (badge) badge.textContent = "Done";
+      }
+    }
+
+    if (uploadedCount > 0) {
+      showSnackbar(`Successfully uploaded ${uploadedCount} file(s).`, "success");
+    } else {
+      showSnackbar("No files were uploaded.", "error");
+    }
   } catch (err) {
     showSnackbar(`Upload failed: ${err.message}`, "error");
   } finally {
-    loadFiles(selectedInstanceId, currentFileDirectoryPath);
+    if (selectedInstanceId === targetInstance && (currentFileDirectoryPath || "") === targetDirectory) loadFiles(targetInstance, targetDirectory);
   }
 }
 

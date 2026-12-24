@@ -36,24 +36,46 @@ public sealed record DependencyHealthRow(string Name, string Status, string Stat
 
 public partial class AppSettingsViewModel : ObservableObject
 {
+    public DesktopUpdateControls? DesktopUpdates { get; }
     private readonly ISettingsService _settingsService;
+    private readonly PocketMC.Platform.Lifecycle.DesktopLoginItem? _login;
+    [ObservableProperty] private bool _startAtLogin;
+    public bool CanChangeStartAtLogin => _login?.Available == true;
     private readonly AccentColorService _accentColorService;
     private readonly WallpaperBackdropService _wallpaperService;
     private readonly SettingsBackupService _backupService;
     private readonly IDialogService? _dialogService;
     private readonly IOllamaService? _ollamaService;
     private readonly ThemeManager? _themeManager;
+    private readonly PocketMC.Infrastructure.Power.ServerSleepPreventionCoordinator? _sleepCoordinator;
 
     // 1. App Behavior
     [ObservableProperty] private bool _startMinimizedToTray;
     [ObservableProperty] private bool _minimizeToTrayOnClose;
     [ObservableProperty] private bool _keepComputerAwakeWhileServersRunning = true;
-    [ObservableProperty] private bool _enableTelemetry = true;
+    [ObservableProperty] private bool _enableTelemetry;
     [ObservableProperty] private int _consoleBufferSize = 5000;
 
     // 2. Storage & Data Root
     [ObservableProperty] private string _dataRootPath = string.Empty;
     [ObservableProperty] private string? _externalBackupDirectory;
+
+    public IReadOnlyList<Localization.LanguageOption> Languages { get; } = Localization.LocalizationService.Instance.Languages;
+    [ObservableProperty] private Localization.LanguageOption? _selectedLanguage;
+
+    public IReadOnlyList<int> UiScales => UiScalePreference.Options;
+    [ObservableProperty] private int _selectedUiScaling = 100;
+    partial void OnSelectedUiScalingChanged(int value)
+    {
+        var normalized = UiScalePreference.Normalize(value);
+        if (normalized != value) { SelectedUiScaling = normalized; return; }
+        if (_settingsService.Settings.UiScaling == normalized) return;
+        _settingsService.Settings.UiScaling = normalized;
+        _settingsService.Save();
+        (App.Services?.GetService(typeof(MainWindowViewModel)) as MainWindowViewModel)?.RefreshUiScaling();
+    }
+
+    [RelayCommand] private void ResetUiScaling() => SelectedUiScaling = 100;
 
     // 3. Appearance & Wallpaper Backdrop
     [ObservableProperty] private string _selectedTheme = "System";
@@ -139,7 +161,7 @@ public partial class AppSettingsViewModel : ObservableObject
 
     public string CurrentVersionLabel => $"Installed Version: {AppConfig.AppVersion} ({AppConfig.Channel})";
     public string CustomBgDisplayName => string.IsNullOrWhiteSpace(CustomBackgroundImagePath)
-        ? "PocketMC Default Wallpaper"
+        ? Localization.L.T("System wallpaper (PocketMC image if unavailable)")
         : Path.GetFileName(CustomBackgroundImagePath);
 
     public bool IsOllamaProvider => string.Equals(AiProvider, "Ollama", StringComparison.OrdinalIgnoreCase);
@@ -199,9 +221,14 @@ public partial class AppSettingsViewModel : ObservableObject
         IDialogService? dialogService = null,
         IOllamaService? ollamaService = null,
         ThemeManager? themeManager = null,
-        IEnumerable<ICloudBackupProvider>? cloudProviders = null)
+        IEnumerable<ICloudBackupProvider>? cloudProviders = null,
+        PocketMC.Infrastructure.Power.ServerSleepPreventionCoordinator? sleepCoordinator = null,
+        PocketMC.Platform.Lifecycle.DesktopLoginItem? login = null, DesktopUpdateControls? desktopUpdates = null)
     {
         _settingsService = settingsService;
+        _sleepCoordinator = sleepCoordinator;
+        _login = login;
+        DesktopUpdates = desktopUpdates;
         _accentColorService = accentColorService;
         _wallpaperService = wallpaperService;
         _backupService = backupService;
@@ -217,6 +244,19 @@ public partial class AppSettingsViewModel : ObservableObject
         }
 
         LoadFromSettings();
+    }
+
+    partial void OnSelectedLanguageChanged(Localization.LanguageOption? value)
+    {
+        if (value is null) return;
+        var config = _settingsService.Settings;
+        if (!string.Equals(config.Language, value.Tag, StringComparison.OrdinalIgnoreCase))
+        {
+            // Change only this preference, without committing the form's other unsaved edits.
+            config.Language = value.Tag;
+            _settingsService.Save();
+        }
+        Localization.LocalizationService.Instance.SetLanguage(value.Tag);
     }
 
     partial void OnCustomBackgroundImagePathChanged(string? value)
@@ -236,6 +276,8 @@ public partial class AppSettingsViewModel : ObservableObject
     {
         var s = _settingsService.Settings;
 
+        SelectedLanguage = Languages.FirstOrDefault(l => string.Equals(l.Tag, s.Language, StringComparison.OrdinalIgnoreCase)) ?? Languages[0];
+        SelectedUiScaling = UiScalePreference.Normalize(s.UiScaling);
         SelectedTheme = s.Theme;
         AccentColorMode = s.AccentColorMode;
         CustomAccentColor = s.CustomAccentColor ?? "#008B00";
@@ -244,10 +286,11 @@ public partial class AppSettingsViewModel : ObservableObject
         WallpaperTintOpacity = s.WallpaperTintOpacity;
         CustomBackgroundImagePath = s.CustomBackgroundImagePath;
 
+        try { StartAtLogin = _login?.IsEnabled() == true; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StartAtLogin = false; }
         StartMinimizedToTray = s.StartMinimizedToTray;
         MinimizeToTrayOnClose = s.MinimizeToTrayOnClose;
         KeepComputerAwakeWhileServersRunning = s.KeepComputerAwakeWhileServersRunning;
-        EnableTelemetry = s.EnableTelemetry;
+        EnableTelemetry = DesktopTelemetryConsent.Enabled(s);
         ConsoleBufferSize = s.ConsoleBufferSize;
 
         EnableServerOnlineNotifications = s.EnableServerOnlineNotifications;
@@ -255,7 +298,7 @@ public partial class AppSettingsViewModel : ObservableObject
         EnableRemoteControlNotifications = s.EnableRemoteControlNotifications;
         EnableAiSummaryNotifications = s.EnableAiSummaryNotifications;
 
-        EnableDiscordRpc = s.EnableDiscordRpc;
+        EnableDiscordRpc = s.EnableDiscordRpc && s.DiscordRpc.DesktopBroadcastOptIn;
         DiscordRpcShowIdle = s.DiscordRpc.ShowIdle;
         DiscordRpcShowServerName = s.DiscordRpc.ShowServerName;
         DiscordRpcShowServerAddress = s.DiscordRpc.ShowServerAddress;
@@ -287,6 +330,7 @@ public partial class AppSettingsViewModel : ObservableObject
     {
         var s = _settingsService.Settings;
 
+        s.Language = SelectedLanguage?.Tag ?? Localization.LocalizationService.SystemPreference;
         s.Theme = SelectedTheme;
         s.AccentColorMode = AccentColorMode;
         s.CustomAccentColor = CustomAccentColor;
@@ -298,7 +342,7 @@ public partial class AppSettingsViewModel : ObservableObject
         s.StartMinimizedToTray = StartMinimizedToTray;
         s.MinimizeToTrayOnClose = MinimizeToTrayOnClose;
         s.KeepComputerAwakeWhileServersRunning = KeepComputerAwakeWhileServersRunning;
-        s.EnableTelemetry = EnableTelemetry;
+        DesktopTelemetryConsent.Set(s, EnableTelemetry);
         s.ConsoleBufferSize = ConsoleBufferSize;
 
         s.EnableServerOnlineNotifications = EnableServerOnlineNotifications;
@@ -308,6 +352,7 @@ public partial class AppSettingsViewModel : ObservableObject
 
         s.EnableDiscordRpc = EnableDiscordRpc;
         s.DiscordRpc.Enabled = EnableDiscordRpc;
+        s.DiscordRpc.DesktopBroadcastOptIn = EnableDiscordRpc;
         s.DiscordRpc.ShowIdle = DiscordRpcShowIdle;
         s.DiscordRpc.ShowServerName = DiscordRpcShowServerName;
         s.DiscordRpc.ShowServerAddress = DiscordRpcShowServerAddress;
@@ -332,6 +377,9 @@ public partial class AppSettingsViewModel : ObservableObject
         s.EnableAutoUpdates = EnableAutoUpdates;
 
         _settingsService.Save();
+        _sleepCoordinator?.Refresh();
+
+        Localization.LocalizationService.Instance.SetLanguage(s.Language);
 
         if (_themeManager != null && Enum.TryParse<ThemeMode>(SelectedTheme, ignoreCase: true, out var themeMode))
         {
@@ -351,7 +399,16 @@ public partial class AppSettingsViewModel : ObservableObject
         var mainVm = App.Services?.GetService(typeof(MainWindowViewModel)) as MainWindowViewModel;
         mainVm?.RequestBackdropRefresh();
 
-        StatusMessage = "Settings saved successfully.";
+        StatusMessage = Localization.L.T("Settings saved successfully.");
+        try
+        {
+            if (_login?.Available == true && _login.IsEnabled() != StartAtLogin) _login.SetEnabled(StartAtLogin);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StartAtLogin = !StartAtLogin;
+            StatusMessage = $"Other settings saved; login setting unchanged: {ex.Message}";
+        }
     }
 
     [RelayCommand]
@@ -492,35 +549,22 @@ public partial class AppSettingsViewModel : ObservableObject
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd($"PocketMC.App/{AppConfig.AppVersion}");
-            string apiUrl = "https://api.github.com/repos/PocketMC/pocket-mc-linux-mac/releases";
-            string json = await http.GetStringAsync(apiUrl);
-            using var doc = JsonDocument.Parse(json);
-
-            foreach (var rel in doc.RootElement.EnumerateArray())
-            {
-                bool isPrerelease = rel.TryGetProperty("prerelease", out var pre) && pre.GetBoolean();
-                if (string.Equals(UpdateChannel, "Stable", StringComparison.OrdinalIgnoreCase) && isPrerelease)
-                {
-                    continue;
-                }
-
-                string? tag = rel.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() : null;
-                if (!string.IsNullOrWhiteSpace(tag))
-                {
-                    UpdateCheckStatus = string.Equals(tag.TrimStart('v'), AppConfig.AppVersion.TrimStart('v'), StringComparison.OrdinalIgnoreCase)
-                        ? $"You are up to date ({AppConfig.AppVersion})."
-                        : $"Update available: {tag} (Visit Releases to upgrade)";
-                    return;
-                }
-            }
-
-            UpdateCheckStatus = $"No newer releases on {UpdateChannel} channel.";
+            var checker = new PocketMC.Infrastructure.Services.UpdateService(AppConfig.AppVersion, http);
+            var result = await checker.CheckForUpdatesAsync(!string.Equals(UpdateChannel, "Stable", StringComparison.OrdinalIgnoreCase));
+            UpdateCheckStatus = result.IsUpdateAvailable ? $"Update available: {result.LatestVersionTag}. Open Releases to download."
+                : $"No newer release on the {UpdateChannel} channel ({AppConfig.AppVersion}).";
         }
         catch (Exception ex)
         {
             UpdateCheckStatus = $"Update check failed: {ex.Message}";
         }
+    }
+
+    [RelayCommand]
+    private void OpenDesktopReleases()
+    {
+        try { Process.Start(new ProcessStartInfo(PocketMC.Infrastructure.Services.UpdateService.ReleasesPage) { UseShellExecute = true }); }
+        catch { UpdateCheckStatus = "Open https://github.com/PocketMC/pocket-mc-linux-mac/releases in your browser."; }
     }
 
     [RelayCommand]
@@ -565,6 +609,8 @@ public partial class AppSettingsViewModel : ObservableObject
     private void ResetToDefaults()
     {
         var defaults = new Core.Models.Settings();
+        SelectedLanguage = Languages[0];
+        SelectedUiScaling = 100;
         SelectedTheme = defaults.Theme;
         AccentColorMode = defaults.AccentColorMode;
         CustomAccentColor = defaults.CustomAccentColor ?? "#008B00";
@@ -577,6 +623,6 @@ public partial class AppSettingsViewModel : ObservableObject
         KeepComputerAwakeWhileServersRunning = true;
         ConsoleBufferSize = 5000;
         SaveSettings();
-        StatusMessage = "Settings reset to defaults.";
+        StatusMessage = Localization.L.T("Settings reset to defaults.");
     }
 }

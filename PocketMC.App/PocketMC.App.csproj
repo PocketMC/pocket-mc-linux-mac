@@ -9,6 +9,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../scripts/apply-desktop-update.sh" LogicalName="PocketMC.ApplyDesktopUpdate.sh"
+                      Condition="Exists('../scripts/apply-desktop-update.sh')" />
     <ProjectReference Include="..\PocketMC.Core\PocketMC.Core.csproj" />
     <ProjectReference Include="..\PocketMC.Infrastructure\PocketMC.Infrastructure.csproj" />
     <ProjectReference Include="..\PocketMC.Platform\PocketMC.Platform.csproj" />
@@ -19,6 +21,8 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
     <PackageReference Include="Avalonia" Version="11.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="11.2.2" />
+    <!-- CVE-2026-39959: vendor fixes backported to the 0.21 line. -->
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.2" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.2.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
@@ -28,6 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Localization/Catalogs/*.json" WithCulture="false" LogicalName="PocketMC.App.i18n.%(Filename)%(Extension)" />
     <AvaloniaResource Include="Assets/**" />
     <Content Include="Assets\WhatsNew.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

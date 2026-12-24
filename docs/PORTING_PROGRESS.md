@@ -1,5 +1,7 @@
 # PocketMC Linux & macOS Porting Progress
 
+> Historical baseline, not a release sign-off. See the [current Windows-to-Linux/macOS port ledger](windows-port-ledger.md) for what was ported and tested, and the [native acceptance checklist](port-acceptance.md) for what remains.
+
 This log tracks architectural decisions, ported capabilities, and verification states for bringing PocketMC Linux & macOS to full feature and experience parity with PocketMC Windows.
 
 ---
@@ -161,7 +163,7 @@ This log tracks architectural decisions, ported capabilities, and verification s
 - [x] Hardened process group management with libc `setpgid` and signal escalation (`SIGTERM` -> `SIGKILL`) across all runners and tunnels.
 - [x] Built native Linux packaging scripts: AppImage (`scripts/build-appimage.sh`), Debian package (`scripts/build-deb.sh`), RPM spec (`scripts/build-rpm.sh`), desktop entry (`scripts/pocketmc.desktop`), MIME types (`scripts/pocketmc.mime.xml`), and AppStream metadata (`scripts/io.github.pocketmc.app.metainfo.xml`).
 - [x] Built native macOS packaging script: DMG installer (`scripts/build-dmg.sh`) with `pocketmc://` custom URL scheme registration.
-- [x] Enhanced GitHub Actions release pipeline (`.github/workflows/release.yml`) to compile and package artifacts for Linux (`.tar.gz`, `.deb`, `.AppImage`) and macOS (`.dmg`).
+- [x] Enhanced GitHub Actions release pipeline (`.github/workflows/release.yml`) to compile and package artifacts for Linux (`.tar.gz`, `.deb`) and macOS (`.zip`, `.dmg`). The AppImage and RPM scripts are separate from the public release workflow.
 - [x] Automated tests verified in `PosixFilePermissionServiceTests`.
 
 ---

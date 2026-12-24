@@ -14,6 +14,14 @@ namespace PocketMC.Tests;
 public class RemoteControlServicesTests
 {
     [Fact]
+    public void MissingNetworkInterfaceAccessLeavesLoopbackAvailableForLocalUse()
+    {
+        var network = new LocalNetworkAddressService(() => throw new System.Net.NetworkInformation.NetworkInformationException(13));
+        Assert.Empty(network.GetLocalIPv4Addresses());
+        Assert.Equal(new[] { "http://127.0.0.1:49152" }, network.GetLocalUrls(49152));
+    }
+
+    [Fact]
     public void RemoteControlActionResult_SuccessfulAndFailedFactoriesWork()
     {
         var success = RemoteControlActionResult.Successful("All good");
@@ -31,13 +39,13 @@ public class RemoteControlServicesTests
     public async Task RemoteInstanceControlService_BatchExecution_ValidatesAndReportsStatus()
     {
         var fakeInstService = new FakeInstanceService();
-        var fakeProcessRunner = new FakeProcessRunner();
+        var lifecycle = new RecordingRemoteLifecycle();
         var inst1 = new ServerInstance { Id = Guid.NewGuid(), Name = "Server 1", Slug = "server-1" };
         var inst2 = new ServerInstance { Id = Guid.NewGuid(), Name = "Server 2", Slug = "server-2" };
         fakeInstService.Instances.Add(inst1);
         fakeInstService.Instances.Add(inst2);
 
-        var controlService = new RemoteInstanceControlService(fakeInstService, fakeProcessRunner);
+        var controlService = new RemoteInstanceControlService(fakeInstService, lifecycle);
 
         var batchResult = await controlService.ExecuteBatchAsync(
             new[] { inst1.Id, inst2.Id, Guid.NewGuid() },
@@ -48,6 +56,13 @@ public class RemoteControlServicesTests
         Assert.Equal("success", batchResult[0].Status);
         Assert.Equal("success", batchResult[1].Status);
         Assert.Equal("notFound", batchResult[2].Status);
+        Assert.Equal(new[] { "start:server-1", "start:server-2" }, lifecycle.Calls);
+        Assert.True((await controlService.RestartAsync(inst1.Id)).Success);
+        Assert.Equal("restart:server-1", lifecycle.Calls[^1]);
+        lifecycle.RejectStart = true;
+        var rejected = await controlService.StartAsync(inst1.Id);
+        Assert.False(rejected.Success);
+        Assert.Equal("Port unavailable", rejected.Message);
     }
 
     [Fact]
@@ -148,4 +163,27 @@ public class RemoteControlServicesTests
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
         }
     }
+}
+
+
+internal sealed class RecordingRemoteLifecycle : IServerLifecycleService
+{
+    internal List<string> Calls { get; } = new();
+    internal bool RejectStart { get; set; }
+    public event Action<string,string>? InstanceStateChanged { add { } remove { } }
+    public event Action<string,int>? RestartCountdownTick { add { } remove { } }
+    public Task StartAsync(ServerInstance instance, bool isAutoRestart = false)
+    {
+        if (RejectStart) throw new InvalidOperationException("Port unavailable");
+        Calls.Add("start:" + instance.Slug);
+        return Task.CompletedTask;
+    }
+    public Task StopAsync(ServerInstance instance) { Calls.Add("stop:" + instance.Slug); return Task.CompletedTask; }
+    public Task RestartAsync(ServerInstance instance, System.Threading.CancellationToken cancellationToken = default)
+    { Calls.Add("restart:" + instance.Slug); return Task.CompletedTask; }
+    public bool IsRunning(string slug) => false;
+    public bool IsWaitingToRestart(string slug) => false;
+    public DateTime? GetSessionStartTime(string slug) => null;
+    public void Kill(ServerInstance instance) => throw new NotSupportedException();
+    public void AbortRestartDelay(string slug) => throw new NotSupportedException();
 }

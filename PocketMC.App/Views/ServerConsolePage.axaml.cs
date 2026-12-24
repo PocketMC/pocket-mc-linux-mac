@@ -86,10 +86,10 @@ namespace PocketMC.App.Views
 
         private void ScrollToEnd()
         {
-            var scrollViewer = this.FindControl<ScrollViewer>("LogScrollViewer");
-            if (scrollViewer != null)
+            var list = this.FindControl<ListBox>("LogList");
+            if (list != null)
             {
-                Dispatcher.UIThread.Post(() => scrollViewer.ScrollToEnd(), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => { if (list.ItemCount > 0) list.ScrollIntoView(list.ItemCount - 1); }, DispatcherPriority.Background);
             }
         }
 
@@ -97,20 +97,32 @@ namespace PocketMC.App.Views
         {
             if (_boundViewModel == null) return;
 
-            if (e.Key == Key.Enter)
+            if (sender is not TextBox box) return;
+            if (e.Key == Key.Tab)
             {
-                _boundViewModel.SendCommandCommand.Execute(null);
+                if (!_boundViewModel.ShowSuggestions) _boundViewModel.RefreshSuggestions(includeAll:true);
+                else if (_boundViewModel.AcceptSuggestion() is int caret) box.CaretIndex = caret;
+                e.Handled = _boundViewModel.IsServerOnline;
             }
-            else if (e.Key == Key.Up)
+            else if (e.Key == Key.Escape && _boundViewModel.ShowSuggestions) { _boundViewModel.DismissSuggestions(); e.Handled = true; }
+            else if (e.Key == Key.Enter) { _boundViewModel.SendCommandCommand.Execute(null); e.Handled = true; }
+            else if (e.Key is Key.Up or Key.Down)
             {
-                _boundViewModel.CycleHistory(true);
+                var up = e.Key == Key.Up;
+                if (!_boundViewModel.MoveSuggestion(up ? -1 : 1))
+                {
+                    _boundViewModel.CycleHistory(up);
+                    _boundViewModel.DismissSuggestions();
+                    box.CaretIndex = box.Text?.Length ?? 0;
+                }
                 e.Handled = true;
             }
-            else if (e.Key == Key.Down)
-            {
-                _boundViewModel.CycleHistory(false);
-                e.Handled = true;
-            }
+        }
+        private void OnSuggestionClick(object? sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { DataContext: PocketMC.Infrastructure.Services.CommandSuggestionItem item } || _boundViewModel == null) return;
+            if (_boundViewModel.AcceptSuggestion(item) is int caret && this.FindControl<TextBox>("CommandTextBox") is { } box)
+            { box.Focus(); box.CaretIndex = caret; }
         }
 
         private void OnAnalyzeLogLineClick(object? sender, RoutedEventArgs e)

@@ -12,7 +12,7 @@ namespace PocketMC.Infrastructure.Services
     {
         private readonly ISettingsService _settingsService;
         private readonly ConcurrentDictionary<string, ConcurrentQueue<string>> _buffers = new();
-        private readonly ConcurrentDictionary<string, string> _lastWriteDate = new();
+        private readonly ConsoleLogHistoryService _history = new(Microsoft.Extensions.Logging.Abstractions.NullLogger<ConsoleLogHistoryService>.Instance);
         private readonly object _fileLock = new();
 
         public event Action<string, string>? LogReceived;
@@ -74,11 +74,7 @@ namespace PocketMC.Infrastructure.Services
                 try
                 {
                     var instancesRoot = _settingsService.GetInstancesDirectory();
-                    var activeLogPath = Path.Combine(instancesRoot, slug, "logs", "pocketmc-latest.log");
-                    if (File.Exists(activeLogPath))
-                    {
-                        File.Delete(activeLogPath);
-                    }
+                    _history.PrepareNewSessionLog(Path.Combine(instancesRoot, slug));
                 }
                 catch (Exception ex)
                 {
@@ -110,27 +106,6 @@ namespace PocketMC.Infrastructure.Services
 
                     var activeLogPath = Path.Combine(logDir, "pocketmc-latest.log");
                     var cleanLine = AnsiRegex.Replace(line, string.Empty);
-                    var todayStr = DateTime.UtcNow.ToString("yyyy-MM-day");
-
-                    // Check for daily rotation
-                    if (File.Exists(activeLogPath))
-                    {
-                        var lastWrite = File.GetLastWriteTimeUtc(activeLogPath);
-                        if (lastWrite.Date != DateTime.UtcNow.Date)
-                        {
-                            var rotateName = $"pocketmc-{lastWrite:yyyy-MM-dd}.log";
-                            var rotatedPath = Path.Combine(logDir, rotateName);
-                            if (!File.Exists(rotatedPath))
-                            {
-                                File.Move(activeLogPath, rotatedPath);
-                            }
-                            else
-                            {
-                                File.Delete(activeLogPath); // Clear if rotated file already exists
-                            }
-                        }
-                    }
-
                     File.AppendAllText(activeLogPath, cleanLine + Environment.NewLine);
                 }
                 catch (Exception ex)

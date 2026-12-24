@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using PocketMC.App.Services;
 using PocketMC.App.ViewModels;
@@ -17,8 +18,12 @@ public partial class MainWindow : Window
             nameof(TitleBarContentMargin),
             o => o.TitleBarContentMargin);
 
+    private readonly Avalonia.Threading.DispatcherTimer _wallpaperRefresh = new() { Interval = TimeSpan.FromSeconds(60) };
+    private DateTime _lastBackdropRequest;
+    private int _backdropRevision;
     private Thickness _titleBarContentMargin;
     private MainWindowViewModel? _subscribedVm;
+    private bool _checkedForDesktopUpdate;
 
     public Thickness TitleBarContentMargin
     {
@@ -30,6 +35,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         TitleBarContentMargin = GetDefaultTitleBarMargin();
+        _wallpaperRefresh.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) ApplyBackdropFromSettings(); };
+        Activated += (_, _) => { if (IsVisible && (DateTime.UtcNow - _lastBackdropRequest).TotalSeconds > 10) ApplyBackdropFromSettings(); };
     }
 
     public MainWindow(MainWindowViewModel viewModel) : this()
@@ -66,6 +73,7 @@ public partial class MainWindow : Window
         if (_subscribedVm != null)
         {
             _subscribedVm.BackdropRefreshRequested -= ApplyBackdropFromSettings;
+            _subscribedVm.UiScalingChanged -= ApplyClientZoom;
             _subscribedVm = null;
         }
 
@@ -73,17 +81,27 @@ public partial class MainWindow : Window
         {
             _subscribedVm = vm;
             _subscribedVm.BackdropRefreshRequested += ApplyBackdropFromSettings;
+            _subscribedVm.UiScalingChanged += ApplyClientZoom;
+            ApplyClientZoom();
         }
     }
 
     protected override void OnOpened(EventArgs e)
     {
+        RestoreShellGeometry();
         base.OnOpened(e);
 
         try
         {
-            App.Services?.GetService<AccentColorService>()?.ApplyCurrentAccent();
+            var accent = App.Services?.GetService<AccentColorService>();
+            accent?.ObservePlatform(Application.Current?.PlatformSettings);
+            accent?.ApplyCurrentAccent();
             ApplyBackdropFromSettings();
+            if (!_checkedForDesktopUpdate && DataContext is MainWindowViewModel vm)
+            {
+                _checkedForDesktopUpdate = true;
+                _ = vm.CheckDesktopUpdateAsync(); // Non-blocking; no package installation.
+            }
         }
         catch
         {
@@ -91,11 +109,30 @@ public partial class MainWindow : Window
         }
     }
 
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel && ShouldHideInsteadOfClosing(e.CloseReason, e.IsProgrammatic,
+                App.Services?.GetService<ISettingsService>()?.Settings.MinimizeToTrayOnClose == true))
+        {
+            e.Cancel = true;
+            Hide(); // Tray Open or launching PocketMC again will restore this window.
+        }
+    }
+
+    public static bool ShouldHideInsteadOfClosing(WindowCloseReason reason, bool isProgrammatic, bool enabled)
+        => enabled && !isProgrammatic && reason == WindowCloseReason.WindowClosing;
+
     protected override void OnClosed(EventArgs e)
     {
+        _wallpaperRefresh.Stop();
+        ++_backdropRevision;
+        App.Services?.GetService<WallpaperBackdropService>()?.Detach(WallpaperBlurLayer, WallpaperTintOverlay);
+        SaveShellGeometry();
         if (_subscribedVm != null)
         {
             _subscribedVm.BackdropRefreshRequested -= ApplyBackdropFromSettings;
+            _subscribedVm.UiScalingChanged -= ApplyClientZoom;
             _subscribedVm.Dispose();
             _subscribedVm = null;
         }
@@ -103,8 +140,12 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    public void ApplyBackdropFromSettings()
+    public void ApplyBackdropFromSettings() => _ = RefreshWallpaperAsync();
+
+    private async Task RefreshWallpaperAsync()
     {
+        int revision = ++_backdropRevision;
+        _lastBackdropRequest = DateTime.UtcNow;
         try
         {
             var wallpaperService = App.Services?.GetService<WallpaperBackdropService>();
@@ -122,6 +163,7 @@ public partial class MainWindow : Window
 
             if (settings != null && string.Equals(settings.WindowBackdrop, "None", StringComparison.OrdinalIgnoreCase))
             {
+                _wallpaperRefresh.Stop();
                 wallpaperService.Detach(WallpaperBlurLayer, WallpaperTintOverlay);
                 if (vm != null)
                 {
@@ -134,15 +176,14 @@ public partial class MainWindow : Window
             double tint = settings?.WallpaperTintOpacity ?? 0.72;
             string? customPath = settings?.CustomBackgroundImagePath;
 
-            wallpaperService.Apply(WallpaperBlurLayer, WallpaperTintOverlay, blur, tint, customPath);
-            if (vm != null)
-            {
-                vm.IsWallpaperActive = WallpaperBlurLayer.IsVisible;
-            }
+            _wallpaperRefresh.Start();
+            var visible = await wallpaperService.ApplyAsync(WallpaperBlurLayer, WallpaperTintOverlay, blur, tint, customPath,
+                ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark);
+            if (revision == _backdropRevision && vm != null) vm.IsWallpaperActive = visible;
         }
         catch
         {
-            if (DataContext is MainWindowViewModel vm)
+            if (revision == _backdropRevision && DataContext is MainWindowViewModel vm)
             {
                 vm.IsWallpaperActive = false;
             }
@@ -151,100 +192,53 @@ public partial class MainWindow : Window
 
     private void TitleBar_OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        BeginMoveDrag(e);
+        if (e.Source is Visual source && (source is Button || source.GetVisualAncestors().OfType<Button>().Any())) return;
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         var vm = DataContext as MainWindowViewModel;
 
-        // Escape: Back navigation
-        if (e.Key == Key.Escape)
+        if (vm != null && !e.Handled)
         {
-            if (vm != null && vm.CanNavigateBack)
+            var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+            if ((e.Key == Key.D0 || e.Key == Key.NumPad0) && e.KeyModifiers == primary)
             {
-                vm.NavigateBackCommand.Execute(null);
+                vm.ResetUiScaling();
+                e.Handled = true;
+                return;
+            }
+            var action = ShellShortcut.Resolve(e.Key, e.KeyModifiers, OperatingSystem.IsMacOS(), e.Source is TextBox);
+            if (action == ShellShortcutAction.TogglePane && CompactNavigationButton.IsVisible)
+            {
+                CompactNavigationButton.Flyout?.ShowAt(CompactNavigationButton);
+                e.Handled = true;
+                return;
+            }
+            var command = action switch
+            {
+                ShellShortcutAction.Back when vm.CanNavigateBack => vm.NavigateBackCommand,
+                ShellShortcutAction.Forward when vm.CanNavigateForward => vm.NavigateForwardCommand,
+                ShellShortcutAction.Dashboard => vm.NavigateDashboardCommand,
+                ShellShortcutAction.Tunnel => vm.NavigateTunnelCommand,
+                ShellShortcutAction.Remote => vm.NavigateRemoteControlCommand,
+                ShellShortcutAction.Runtimes => vm.NavigateRuntimesCommand,
+                ShellShortcutAction.Settings => vm.NavigateSettingsCommand,
+                ShellShortcutAction.About => vm.NavigateAboutCommand,
+                ShellShortcutAction.News => vm.NavigateNewsCommand,
+                ShellShortcutAction.TogglePane => vm.TogglePaneCommand,
+                ShellShortcutAction.Refresh => App.Services?.GetService<DashboardViewModel>()?.RefreshInstancesCommand,
+                ShellShortcutAction.New => App.Services?.GetService<DashboardViewModel>()?.NewInstanceCommand,
+                _ => (System.Windows.Input.ICommand?) null,
+            };
+            if (command?.CanExecute(null) == true)
+            {
+                command.Execute(null);
                 e.Handled = true;
                 return;
             }
         }
-        // Alt+Left: Back navigation
-        else if (e.Key == Key.Left && e.KeyModifiers.HasFlag(KeyModifiers.Alt))
-        {
-            if (vm != null && vm.CanNavigateBack)
-            {
-                vm.NavigateBackCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-        }
-        // Alt+Right: Forward navigation
-        else if (e.Key == Key.Right && e.KeyModifiers.HasFlag(KeyModifiers.Alt))
-        {
-            if (vm != null && vm.CanNavigateForward)
-            {
-                vm.NavigateForwardCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-        }
-        // Ctrl+B: Toggle navigation rail
-        else if (e.Key == Key.B && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.TogglePaneCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+1: Dashboard
-        else if (e.Key == Key.D1 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateDashboardCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+2: Tunnel
-        else if (e.Key == Key.D2 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateTunnelCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+3: Remote Control
-        else if (e.Key == Key.D3 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateRemoteControlCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+4: Runtimes
-        else if (e.Key == Key.D4 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateRuntimesCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+5 or Ctrl+,: Settings
-        else if ((e.Key == Key.D5 || e.Key == Key.OemComma) && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateSettingsCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+6: About
-        else if (e.Key == Key.D6 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateAboutCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-        // Ctrl+7: News
-        else if (e.Key == Key.D7 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            vm?.NavigateNewsCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-
         base.OnKeyDown(e);
     }
 }

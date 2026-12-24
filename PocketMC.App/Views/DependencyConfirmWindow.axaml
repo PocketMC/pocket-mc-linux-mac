@@ -1,11 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:infra="using:PocketMC.Infrastructure.Services"
         xmlns:mkt="using:PocketMC.App.ViewModels.Marketplace"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.DependencyConfirmWindow"
         x:DataType="mkt:DependencyConfirmationViewModel"
-        Title="Confirm Installation"
+        Title="{loc:Tr 'Confirm Installation'}"
         Width="600" Height="500"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
@@ -14,10 +15,10 @@
   <Grid RowDefinitions="Auto, Auto, *, Auto" Margin="20">
     <!-- Header -->
     <StackPanel Grid.Row="0" Spacing="5" Margin="0,6,0,12">
-      <TextBlock Text="Ready to Install"
+      <TextBlock Text="{loc:Tr 'Ready to Install'}"
                  FontSize="22" FontWeight="Bold"
                  Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-      <TextBlock Text="The following items will be installed on your server."
+      <TextBlock Text="{loc:Tr 'The following items will be installed on your server.'}"
                  FontSize="13"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                  TextWrapping="Wrap"/>
@@ -34,7 +35,7 @@
             IsVisible="{Binding HasErrors}">
       <StackPanel Orientation="Horizontal" Spacing="10">
         <lucide:LucideIcon Kind="TriangleAlert" Size="18" Foreground="#F59E0B" VerticalAlignment="Center"/>
-        <TextBlock Text="Some dependencies could not be resolved or have issues."
+        <TextBlock Text="{loc:Tr 'Some dependencies could not be resolved or have issues.'}"
                    FontWeight="SemiBold" FontSize="12"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    VerticalAlignment="Center"/>
@@ -100,7 +101,7 @@
                         Margin="0,4,0,0"
                         IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                   <StackPanel Spacing="2">
-                    <TextBlock Text="Technical Details" FontSize="11" FontWeight="Bold"
+                    <TextBlock Text="{loc:Tr 'Technical Details'}" FontSize="11" FontWeight="Bold"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBlock Text="{Binding ProjectId, StringFormat='Project ID: {0}'}" FontSize="11"
                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
@@ -114,7 +115,7 @@
                 <Border Background="{DynamicResource ControlFillColorSecondaryBrush}"
                         CornerRadius="4" Padding="10,4"
                         IsVisible="{Binding IsAlreadyInstalled}">
-                  <TextBlock Text="Already Installed" FontSize="11" FontWeight="SemiBold"
+                  <TextBlock Text="{loc:Tr 'Already Installed'}" FontSize="11" FontWeight="SemiBold"
                              Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                 </Border>
                 <Border Background="{DynamicResource AccentFillColorDefaultBrush}"
@@ -131,11 +132,11 @@
 
     <!-- Actions -->
     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
-      <Button Content="Cancel"
+      <Button Content="{loc:Tr 'Cancel'}"
               Click="BtnCancel_Click"
               Classes="secondary"
               Width="100"/>
-      <Button Content="Install"
+      <Button Content="{loc:Tr 'Install'}"
               Click="BtnProceed_Click"
               Classes="primary"
               IsEnabled="{Binding CanInstall}"

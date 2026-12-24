@@ -10,16 +10,17 @@ public class SettingsBackupCategories
     public bool IncludeStoragePaths { get; set; } = true;
     public bool IncludeNotifications { get; set; } = true;
     public bool IncludeAiConfiguration { get; set; } = true;
-    public bool IncludeAiApiKeys { get; set; } = true;
-    public bool IncludeCurseForgeApiKey { get; set; } = true;
-    public bool IncludeDiscord { get; set; } = true;
-    public bool IncludePlayitTunnel { get; set; } = true;
-    public bool IncludeCloudBackups { get; set; } = true;
-    public bool IncludeRemoteControl { get; set; } = true;
+    public bool IncludeAiApiKeys { get; set; }
+    public bool IncludeCurseForgeApiKey { get; set; }
+    public bool IncludeDiscord { get; set; }
+    public bool IncludePlayitTunnel { get; set; }
+    public bool IncludeCloudBackups { get; set; }
+    public bool IncludeRemoteControl { get; set; }
 }
 
 public class AppBehaviorBackupData
 {
+    public string? Language { get; set; }
     public bool StartMinimizedToTray { get; set; }
     public bool MinimizeToTrayOnClose { get; set; }
     public bool KeepComputerAwakeWhileServersRunning { get; set; } = true;
@@ -30,6 +31,7 @@ public class AppBehaviorBackupData
 
 public class AppearanceBackupData
 {
+    public int? UiScaling { get; set; }
     public string WindowBackdrop { get; set; } = "BlurredWallpaper";
     public string AccentColorMode { get; set; } = "Custom";
     public string? CustomAccentColor { get; set; } = "#008B00";

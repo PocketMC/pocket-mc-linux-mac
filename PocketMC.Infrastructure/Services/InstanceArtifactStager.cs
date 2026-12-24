@@ -55,13 +55,24 @@ namespace PocketMC.Infrastructure.Services
             };
         }
 
-        private async Task DownloadServerArtifactAsync(
+        internal async Task DownloadServerArtifactAsync(
             EngineType engineType,
             string targetVersion,
             string destinationPath,
             IProgress<double>? progress,
-            CancellationToken ct)
+            CancellationToken ct, string? pinnedLoader = null)
         {
+            if (!string.IsNullOrEmpty(pinnedLoader) &&
+                !System.Text.RegularExpressions.Regex.IsMatch(pinnedLoader, @"^[A-Za-z0-9][A-Za-z0-9._+\-]{0,100}$"))
+                throw new InvalidDataException("The requested loader version is invalid.");
+            if (!string.IsNullOrEmpty(pinnedLoader) && engineType is EngineType.Forge or EngineType.NeoForge)
+            {
+                string pinnedUrl = engineType == EngineType.Forge
+                    ? $"https://maven.minecraftforge.net/net/minecraftforge/forge/{targetVersion}-{pinnedLoader}/forge-{targetVersion}-{pinnedLoader}-installer.jar"
+                    : $"https://maven.neoforged.net/releases/net/neoforged/neoforge/{pinnedLoader}/neoforge-{pinnedLoader}-installer.jar";
+                await DownloadFileAsync(pinnedUrl, destinationPath, progress, ct);
+                return;
+            }
             switch (engineType)
             {
                 case EngineType.VanillaJava:
@@ -71,7 +82,7 @@ namespace PocketMC.Infrastructure.Services
                     await DownloadPaperAsync(targetVersion, destinationPath, progress, ct);
                     break;
                 case EngineType.Fabric:
-                    await DownloadFabricAsync(targetVersion, destinationPath, progress, ct);
+                    await DownloadFabricAsync(targetVersion, destinationPath, progress, ct, pinnedLoader);
                     break;
                 case EngineType.Forge:
                     await DownloadForgeAsync(targetVersion, destinationPath, progress, ct);
@@ -82,7 +93,14 @@ namespace PocketMC.Infrastructure.Services
                 case EngineType.PocketMine:
                     await DownloadPocketMineAsync(targetVersion, destinationPath, progress, ct);
                     break;
+                case EngineType.Pumpkin:
+                    var provider = new PumpkinProvider(_httpClient, new DownloaderService(_httpClient));
+                    await provider.DownloadSoftwareAsync(targetVersion, destinationPath, null, ct);
+                    if (!OperatingSystem.IsWindows())
+                        File.SetUnixFileMode(destinationPath, File.GetUnixFileMode(destinationPath) | UnixFileMode.UserExecute);
+                    break;
                 case EngineType.Bedrock:
+                    EnginePlatform.RequireBedrockHost();
                     await DownloadBedrockAsync(targetVersion, destinationPath, progress, ct);
                     break;
                 default:
@@ -153,7 +171,7 @@ namespace PocketMC.Infrastructure.Services
             await DownloadFileAsync(downloadUrl, dest, progress, ct, sha256, "sha256");
         }
 
-        private async Task DownloadFabricAsync(string mcVersion, string dest, IProgress<double>? progress, CancellationToken ct)
+        private async Task DownloadFabricAsync(string mcVersion, string dest, IProgress<double>? progress, CancellationToken ct, string? pinnedLoader)
         {
             string loaderVersion = "0.15.11";
             try
@@ -171,6 +189,7 @@ namespace PocketMC.Infrastructure.Services
             }
             catch { }
 
+            if (!string.IsNullOrWhiteSpace(pinnedLoader)) loaderVersion = pinnedLoader;
             string installerVersion = "1.0.1";
             try
             {

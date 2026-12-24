@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.PortsMapPage"
@@ -10,10 +11,10 @@
     <!-- HEADER -->
     <StackPanel Grid.Row="0" Margin="0,0,0,22" Spacing="8">
       <StackPanel Orientation="Horizontal" Spacing="12">
-        <Button Command="{Binding GoBackCommand}" Classes="subtle" Padding="6" ToolTip.Tip="Back">
+        <Button Command="{Binding GoBackCommand}" Classes="subtle" Padding="6" ToolTip.Tip="{loc:Tr 'Back'}">
           <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
         </Button>
-        <TextBlock Text="Interactive Ports Map"
+        <TextBlock Text="{loc:Tr 'Interactive Ports Map'}"
                    FontSize="24" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    VerticalAlignment="Center"/>
@@ -21,7 +22,7 @@
 
       <Grid ColumnDefinitions="*, Auto" Margin="42,0,0,0">
         <TextBlock Grid.Column="0"
-                   Text="Live network topology showing public endpoints routed into local instance ports."
+                   Text="{loc:Tr 'Live network topology showing public endpoints routed into local instance ports.'}"
                    FontSize="13"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    TextWrapping="Wrap"
@@ -30,7 +31,7 @@
         <Button Grid.Column="1" Command="{Binding RefreshMapCommand}" Classes="secondary" Padding="14,7">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <lucide:LucideIcon Kind="RefreshCw" Size="14"/>
-            <TextBlock Text="Refresh Map" VerticalAlignment="Center"/>
+            <TextBlock Text="{loc:Tr 'Refresh Map'}" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
       </Grid>
@@ -40,7 +41,7 @@
     <Grid Grid.Row="1">
       <StackPanel IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
         <ProgressBar IsIndeterminate="True" Width="160" Height="6"/>
-        <TextBlock Text="Discovering server ports and active routes..."
+        <TextBlock Text="{loc:Tr 'Discovering server ports and active routes...'}"
                    FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
       </StackPanel>
 
@@ -83,7 +84,7 @@
                                                    Foreground="{DynamicResource AccentPrimaryBrush}"
                                                    VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                  <TextBlock Text="Public Endpoint" FontSize="10" FontWeight="SemiBold"
+                                  <TextBlock Text="{loc:Tr 'Public Endpoint'}" FontSize="10" FontWeight="SemiBold"
                                              Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                   <TextBlock Text="{Binding PublicAddressLabel}" FontSize="12" FontWeight="SemiBold"
                                              Foreground="{DynamicResource TextFillColorPrimaryBrush}"
@@ -94,7 +95,7 @@
                                         CommandParameter="{Binding PublicAddress}"
                                         IsVisible="{Binding HasTunnel}"
                                         Classes="subtle" Padding="6"
-                                        ToolTip.Tip="Copy public address">
+                                        ToolTip.Tip="{loc:Tr 'Copy public address'}">
                                   <lucide:LucideIcon Kind="Copy" Size="13"/>
                                 </Button>
                               </Grid>
@@ -125,7 +126,7 @@
                                   <Button Grid.Column="1"
                                           Command="{Binding $parent[UserControl].((vm:PortsMapViewModel)DataContext).EditPortCommand}"
                                           CommandParameter="{Binding}"
-                                          Classes="subtle" Padding="5" ToolTip.Tip="Edit Port">
+                                          Classes="subtle" Padding="5" ToolTip.Tip="{loc:Tr 'Edit Port'}">
                                     <lucide:LucideIcon Kind="Pen" Size="13"/>
                                   </Button>
                                 </Grid>
@@ -133,18 +134,18 @@
                                 <!-- Edit Mode -->
                                 <Grid ColumnDefinitions="*, Auto, Auto" IsVisible="{Binding IsEditingPort}">
                                   <TextBox Grid.Column="0" Text="{Binding EditingPortText, Mode=TwoWay}"
-                                           Watermark="Port" FontSize="12" FontWeight="Bold" Padding="4,2"
+                                           Watermark="{loc:Tr 'Port'}" FontSize="12" FontWeight="Bold" Padding="4,2"
                                            HorizontalContentAlignment="Center"/>
                                   <Button Grid.Column="1"
                                           Command="{Binding $parent[UserControl].((vm:PortsMapViewModel)DataContext).SavePortCommand}"
                                           CommandParameter="{Binding}"
-                                          Classes="subtle" Padding="4" Margin="2,0,0,0" ToolTip.Tip="Save">
+                                          Classes="subtle" Padding="4" Margin="2,0,0,0" ToolTip.Tip="{loc:Tr 'Save'}">
                                     <lucide:LucideIcon Kind="Check" Size="14" Foreground="#10B981"/>
                                   </Button>
                                   <Button Grid.Column="2"
                                           Command="{Binding $parent[UserControl].((vm:PortsMapViewModel)DataContext).CancelEditPortCommand}"
                                           CommandParameter="{Binding}"
-                                          Classes="subtle" Padding="4" ToolTip.Tip="Cancel">
+                                          Classes="subtle" Padding="4" ToolTip.Tip="{loc:Tr 'Cancel'}">
                                     <lucide:LucideIcon Kind="X" Size="14" Foreground="#EF4444"/>
                                   </Button>
                                 </Grid>

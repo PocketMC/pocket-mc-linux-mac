@@ -1,8 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:lucide="using:Lucide.Avalonia"
         x:Class="PocketMC.App.Views.ConfirmationDialogWindow"
-        Title="Confirmation"
+        Title="{loc:Tr 'Confirmation'}"
         Width="460" Height="200"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
@@ -16,26 +17,26 @@
       </Border>
 
       <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center">
-        <TextBlock x:Name="TxtTitle" Text="Confirm Action" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-        <TextBlock x:Name="TxtMessage" Text="Are you sure you want to proceed?" FontSize="13" LineHeight="18" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="TxtTitle" Text="{loc:Tr 'Confirm Action'}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+        <TextBlock x:Name="TxtMessage" Text="{loc:Tr 'Are you sure you want to proceed?'}" FontSize="13" LineHeight="18" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
       </StackPanel>
     </Grid>
 
     <!-- Buttons -->
     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
-      <Button Content="Cancel" 
-              Click="BtnCancel_Click" 
-              Background="{DynamicResource InputBackgroundBrush}" 
-              Foreground="{DynamicResource TextPrimaryBrush}" 
+      <Button Content="{loc:Tr 'Cancel'}"
+              Click="BtnCancel_Click"
+              Background="{DynamicResource InputBackgroundBrush}"
+              Foreground="{DynamicResource TextPrimaryBrush}"
               BorderBrush="{DynamicResource CardBorderBrush}"
               BorderThickness="1"
               Padding="18,8"
               CornerRadius="8"
               Cursor="Hand"/>
       <Button x:Name="BtnConfirm"
-              Content="Delete" 
-              Click="BtnConfirm_Click" 
-              Background="#E74C3C" 
+              Content="{loc:Tr 'Delete'}"
+              Click="BtnConfirm_Click"
+              Background="#E74C3C"
               Foreground="White"
               Padding="18,8"
               CornerRadius="8"

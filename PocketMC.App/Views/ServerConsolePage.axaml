@@ -1,5 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
+             xmlns:cmd="using:PocketMC.Infrastructure.Services"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.ServerConsolePage"
@@ -9,22 +11,22 @@
   <Grid RowDefinitions="Auto, Auto, *, Auto" Margin="20,16">
 
     <!-- Row 0: TOOLBAR -->
-    <Grid Grid.Row="0" Margin="0,0,0,12" ColumnDefinitions="Auto, Auto, Auto, *, Auto, Auto, Auto, Auto, Auto, Auto">
+    <WrapPanel Grid.Row="0" Margin="0,0,0,6">
 
-      <Button Grid.Column="0" Command="{Binding GoBackCommand}" Classes="secondary" Padding="10,7" Margin="0,0,8,0">
+      <Button Command="{Binding GoBackCommand}" Classes="secondary" Padding="10,7" Margin="0,0,8,6">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="ArrowLeft" Size="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-          <TextBlock Text="Back" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Back'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
 
-      <ToggleButton Grid.Column="1" IsChecked="{Binding AutoScroll, Mode=TwoWay}"
-                    Padding="10,7" Margin="0,0,8,0" FontSize="12" CornerRadius="6" Cursor="Hand"
-                    ToolTip.Tip="Automatically scroll to newest console lines">
-        <TextBlock Text="Auto-scroll" FontSize="12" VerticalAlignment="Center"/>
+      <ToggleButton IsChecked="{Binding AutoScroll, Mode=TwoWay}"
+                    Padding="10,7" Margin="0,0,8,6" FontSize="12" CornerRadius="6" Cursor="Hand"
+                    ToolTip.Tip="{loc:Tr 'Automatically scroll to newest console lines'}">
+        <TextBlock Text="{loc:Tr 'Auto-scroll'}" FontSize="12" VerticalAlignment="Center"/>
       </ToggleButton>
 
-      <Button Grid.Column="2" Command="{Binding CopyLogsCommand}" Classes="secondary" Padding="10,7" Margin="0,0,8,0">
+      <Button Command="{Binding CopyLogsCommand}" Classes="secondary" Padding="10,7" Margin="0,0,8,6">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="Check" Size="14" Foreground="#10b981" VerticalAlignment="Center" IsVisible="{Binding IsCopied}"/>
           <lucide:LucideIcon Kind="Copy" Size="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" IsVisible="{Binding !IsCopied}"/>
@@ -32,61 +34,61 @@
         </StackPanel>
       </Button>
 
-      <TextBox Grid.Column="3" Text="{Binding SearchQuery, Mode=TwoWay}"
-               Watermark="Search logs (use -term to exclude)..."
-               Padding="10,7" FontSize="12" CornerRadius="6" Margin="0,0,6,0" MinWidth="160"/>
+      <TextBox Text="{Binding SearchQuery, Mode=TwoWay}"
+               Watermark="{loc:Tr 'Search logs (use -term to exclude)...'}"
+               Padding="10,7" FontSize="12" CornerRadius="6" Margin="0,0,6,6" Width="184"/>
 
-      <ToggleButton Grid.Column="4" IsChecked="{Binding IsRegexEnabled, Mode=TwoWay}"
-                    ToolTip.Tip="Toggle Regular Expression (Regex) Search"
-                    Padding="10,7" Margin="0,0,8,0" FontSize="12" FontWeight="Bold" CornerRadius="6" Cursor="Hand">
+      <ToggleButton IsChecked="{Binding IsRegexEnabled, Mode=TwoWay}"
+                    ToolTip.Tip="{loc:Tr 'Toggle Regular Expression (Regex) Search'}"
+                    Padding="10,7" Margin="0,0,8,6" FontSize="12" FontWeight="Bold" CornerRadius="6" Cursor="Hand">
         <TextBlock Text=".*" FontSize="12" VerticalAlignment="Center"/>
       </ToggleButton>
 
-      <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" Margin="0,0,8,0" VerticalAlignment="Center">
-        <ToggleButton Content="Chat" IsChecked="{Binding IsFilterChat, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
-        <ToggleButton Content="Info" IsChecked="{Binding IsFilterInfo, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
-        <ToggleButton Content="Warn" IsChecked="{Binding IsFilterWarn, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
-        <ToggleButton Content="Error" IsChecked="{Binding IsFilterError, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
-        <ToggleButton Content="Sys" IsChecked="{Binding IsFilterSystem, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
+      <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,8,6" VerticalAlignment="Center">
+        <ToggleButton Content="{loc:Tr 'Chat'}" IsChecked="{Binding IsFilterChat, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
+        <ToggleButton Content="{loc:Tr 'Info'}" IsChecked="{Binding IsFilterInfo, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
+        <ToggleButton Content="{loc:Tr 'Warn'}" IsChecked="{Binding IsFilterWarn, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
+        <ToggleButton Content="{loc:Tr 'Error'}" IsChecked="{Binding IsFilterError, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
+        <ToggleButton Content="{loc:Tr 'Sys'}" IsChecked="{Binding IsFilterSystem, Mode=TwoWay}" Padding="8,5" FontSize="11" CornerRadius="4" Cursor="Hand"/>
       </StackPanel>
 
-      <Button Grid.Column="6" Command="{Binding NavigateToPlayersCommand}" Classes="secondary"
-              Padding="10,7" Margin="0,0,8,0"
-              ToolTip.Tip="View and manage players">
+      <Button Command="{Binding NavigateToPlayersCommand}" Classes="secondary"
+              Padding="10,7" Margin="0,0,8,6"
+              ToolTip.Tip="{loc:Tr 'View and manage players'}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="Users" Size="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-          <TextBlock Text="Players" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Players'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
           <Border Background="{DynamicResource ControlFillColorDefaultBrush}" CornerRadius="10" Padding="6,1">
             <TextBlock Text="{Binding PlayerStatusText}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           </Border>
         </StackPanel>
       </Button>
 
-      <Button Grid.Column="7" Command="{Binding StopServerCommand}" Classes="danger"
-              Padding="10,7" Margin="0,0,8,0" IsEnabled="{Binding IsServerOnline}"
-              ToolTip.Tip="Stop the running server gracefully">
+      <Button Command="{Binding StopServerCommand}" Classes="danger"
+              Padding="10,7" Margin="0,0,8,6" IsEnabled="{Binding CanSendToLive}"
+              ToolTip.Tip="{loc:Tr 'Stop the running server gracefully'}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="Square" Size="12" Foreground="White" VerticalAlignment="Center"/>
-          <TextBlock Text="Stop" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Stop'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
 
-      <Button Grid.Column="8" Command="{Binding RestartServerCommand}" Classes="secondary"
-              Padding="10,7" Margin="0,0,8,0" IsEnabled="{Binding IsServerOnline}"
-              ToolTip.Tip="Restart the server">
+      <Button Command="{Binding RestartServerCommand}" Classes="secondary"
+              Padding="10,7" Margin="0,0,8,6" IsEnabled="{Binding CanSendToLive}"
+              ToolTip.Tip="{loc:Tr 'Restart the server'}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="RotateCw" Size="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-          <TextBlock Text="Restart" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Restart'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
 
-      <Button Grid.Column="9" Command="{Binding ToggleAiSummaryCommand}" Classes="primary" Padding="12,7">
+      <Button Command="{Binding ToggleAiSummaryCommand}" Classes="primary" Padding="12,7" Margin="0,0,0,6">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="Sparkles" Size="14" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-          <TextBlock Text="AI Summary" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'AI Summary'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
-    </Grid>
+    </WrapPanel>
 
     <!-- Row 1: BANNERS (ReadOnly, RAM Resource Warning, Crash Report) -->
     <StackPanel Grid.Row="1" Spacing="8" Margin="0,0,0,10">
@@ -99,8 +101,8 @@
         <StackPanel Orientation="Horizontal" Spacing="10">
           <lucide:LucideIcon Kind="Info" Size="16" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center"/>
           <StackPanel Spacing="1">
-            <TextBlock Text="Historical Session Log (Read-Only)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            <TextBlock Text="The server is currently offline. Showing last recorded session output. Start the server to run commands."
+            <TextBlock Text="{loc:Tr 'Historical Session Log (Read-Only)'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <TextBlock Text="{loc:Tr 'The server is currently offline. Showing last recorded session output. Start the server to run commands.'}"
                        FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
           </StackPanel>
         </StackPanel>
@@ -118,7 +120,7 @@
             <TextBlock Text="{Binding ResourceWarningMessage}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
           </StackPanel>
           <Button Grid.Column="2" Command="{Binding OptimizeServerCommand}" Classes="primary"
-                  Content="Optimize" Padding="12,6" FontSize="12" IsVisible="{Binding !IsResourceWarningSuccess}"/>
+                  Content="{loc:Tr 'Optimize'}" Padding="12,6" FontSize="12" IsVisible="{Binding !IsResourceWarningSuccess}"/>
         </Grid>
       </Border>
 
@@ -131,23 +133,23 @@
           <Grid ColumnDefinitions="Auto, *, Auto, Auto, Auto">
             <lucide:LucideIcon Grid.Column="0" Kind="ShieldAlert" Size="18" Foreground="#FF5555" VerticalAlignment="Center" Margin="0,0,10,0"/>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="Server Process Crashed" FontSize="13" FontWeight="Bold" Foreground="#FF6B6B"/>
-              <TextBlock Text="The server exited unexpectedly. Analyze inline with AI or copy the crash context below."
+              <TextBlock Text="{loc:Tr 'Server Process Crashed'}" FontSize="13" FontWeight="Bold" Foreground="#FF6B6B"/>
+              <TextBlock Text="{loc:Tr 'The server exited unexpectedly. Analyze inline with AI or copy the crash context below.'}"
                          FontSize="11" Foreground="#D4D4D8" TextWrapping="Wrap"/>
             </StackPanel>
             <Button Grid.Column="2" Command="{Binding AnalyzeCrashCommand}" Classes="primary" Padding="10,6" Margin="0,0,8,0">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <lucide:LucideIcon Kind="Sparkles" Size="13" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                <TextBlock Text="AI Analyze" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Text="{loc:Tr 'AI Analyze'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Grid.Column="3" Command="{Binding CopyCrashReportCommand}" Classes="secondary" Padding="10,6" Margin="0,0,8,0">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <lucide:LucideIcon Kind="Copy" Size="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                <TextBlock Text="Copy Report" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Text="{loc:Tr 'Copy Report'}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
-            <Button Grid.Column="4" Command="{Binding DismissCrashBannerCommand}" Classes="subtle" Padding="6" ToolTip.Tip="Dismiss crash banner">
+            <Button Grid.Column="4" Command="{Binding DismissCrashBannerCommand}" Classes="subtle" Padding="6" ToolTip.Tip="{loc:Tr 'Dismiss crash banner'}">
               <lucide:LucideIcon Kind="X" Size="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </Button>
           </Grid>
@@ -177,6 +179,7 @@
                   BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
             <Grid ColumnDefinitions="*, Auto">
               <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ComboBox ItemsSource="{Binding SessionChoices}" SelectedItem="{Binding SelectedSession, Mode=TwoWay}" MaxWidth="170" ToolTip.Tip="Select a console session"/>
                 <Ellipse Width="8" Height="8" Fill="{Binding StatusDotBrush}" VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding SelectedInstance.Name, StringFormat='{}Console: {0}'}"
                            FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
@@ -189,10 +192,17 @@
             </Grid>
           </Border>
 
-          <ScrollViewer Grid.Row="1" Name="LogScrollViewer"
-                        HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding LogLines}" HorizontalAlignment="Stretch">
-              <ItemsControl.ItemTemplate>
+          <ListBox Grid.Row="1" Name="LogList" ItemsSource="{Binding LogLines}"
+                   Background="Transparent" Padding="0" BorderThickness="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:LogLine">
                   <SelectableTextBlock Text="{Binding Text}"
                                        Foreground="{Binding ColorBrush}"
@@ -204,15 +214,14 @@
                                        Margin="0,1">
                     <SelectableTextBlock.ContextMenu>
                       <ContextMenu>
-                        <MenuItem Header="AI Analyze Selection" Click="OnAnalyzeLogLineClick"/>
-                        <MenuItem Header="Copy Line" Click="OnCopyLogLineClick"/>
+                        <MenuItem Header="{loc:Tr 'AI Analyze Selection'}" Click="OnAnalyzeLogLineClick"/>
+                        <MenuItem Header="{loc:Tr 'Copy Line'}" Click="OnCopyLogLineClick"/>
                       </ContextMenu>
                     </SelectableTextBlock.ContextMenu>
                   </SelectableTextBlock>
                 </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </Grid>
       </Border>
 
@@ -229,13 +238,13 @@
           <Grid Grid.Row="0" ColumnDefinitions="*, Auto, Auto" Margin="0,0,0,10">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <lucide:LucideIcon Kind="Sparkles" Size="16" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center"/>
-              <TextBlock Text="AI Intelligence" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'AI Intelligence'}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
             </StackPanel>
             <Button Grid.Column="1" Command="{Binding SummarizeNowCommand}" Classes="subtle" Padding="6,4" Margin="0,0,4,0"
-                    ToolTip.Tip="Regenerate session summary from current log">
+                    ToolTip.Tip="{loc:Tr 'Regenerate session summary from current log'}">
               <lucide:LucideIcon Kind="RefreshCw" Size="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </Button>
-            <Button Grid.Column="2" Command="{Binding CloseAiPanelCommand}" Classes="subtle" Padding="6,4" ToolTip.Tip="Close AI panel">
+            <Button Grid.Column="2" Command="{Binding CloseAiPanelCommand}" Classes="subtle" Padding="6,4" ToolTip.Tip="{loc:Tr 'Close AI panel'}">
               <lucide:LucideIcon Kind="X" Size="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </Button>
           </Grid>
@@ -243,8 +252,8 @@
           <!-- Action / Loading Subheader -->
           <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,10">
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Command="{Binding SummarizeNowCommand}" Classes="secondary" Padding="10,5" FontSize="11" Content="Summarize Session"/>
-              <Button Command="{Binding NavigateToAiDiagnosticCommand}" Classes="secondary" Padding="10,5" FontSize="11" Content="Full AI Diagnostics"/>
+              <Button Command="{Binding SummarizeNowCommand}" Classes="secondary" Padding="10,5" FontSize="11" Content="{loc:Tr 'Summarize Session'}"/>
+              <Button Command="{Binding NavigateToAiDiagnosticCommand}" Classes="secondary" Padding="10,5" FontSize="11" Content="{loc:Tr 'Full AI Diagnostics'}"/>
             </StackPanel>
 
             <StackPanel IsVisible="{Binding IsAiLoading}" Spacing="6" Margin="0,4,0,0">
@@ -262,20 +271,35 @@
     </Grid>
 
     <!-- Row 3: COMMAND INPUT BAR -->
-    <Grid Grid.Row="3" ColumnDefinitions="*, Auto" Margin="0,12,0,0">
-      <TextBox Grid.Column="0" Name="CommandTextBox"
+    <Grid Grid.Row="3" RowDefinitions="Auto,Auto" ColumnDefinitions="*, Auto" Margin="0,12,0,0">
+      <StackPanel Grid.ColumnSpan="2" IsVisible="{Binding ShowSuggestions}" Margin="0,0,0,6">
+        <TextBlock Text="{Binding CompletionUsage}" FontSize="12" FontWeight="SemiBold" Margin="6,0,0,4"/>
+        <ListBox ItemsSource="{Binding Suggestions}" SelectedIndex="{Binding SuggestionIndex, Mode=TwoWay}" MaxHeight="120">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="cmd:CommandSuggestionItem">
+              <Button Padding="2" Click="OnSuggestionClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding DisplayText}" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Description}" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </StackPanel>
+      <TextBox Grid.Row="1" Grid.Column="0" Name="CommandTextBox"
                Text="{Binding CommandInput, Mode=TwoWay}"
-               Watermark="Type a server command (e.g., list, say Hello)..."
+               Watermark="{loc:Tr 'Type a server command (e.g., list, say Hello)...'}"
                Padding="14,10" FontSize="13" CornerRadius="6"
                FontFamily="Cascadia Code, JetBrains Mono, Fira Code, Consolas, Menlo, Monospace"
-               IsEnabled="{Binding IsServerOnline}"
+               IsEnabled="{Binding CanSendToLive}"
                KeyDown="OnCommandBoxKeyDown"/>
 
-      <Button Grid.Column="1" Command="{Binding SendCommandCommand}" Classes="primary"
-              Margin="10,0,0,0" Padding="20,10" IsEnabled="{Binding IsServerOnline}">
+      <Button Grid.Row="1" Grid.Column="1" Command="{Binding SendCommandCommand}" Classes="primary"
+              Margin="10,0,0,0" Padding="20,10" IsEnabled="{Binding CanSendToLive}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:LucideIcon Kind="Send" Size="14" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-          <TextBlock Text="Send" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:Tr 'Send'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
     </Grid>

@@ -66,6 +66,22 @@ Your servers run locally on your hardware. PocketMC is not a cloud hosting servi
 
 ---
 
+## Screenshots
+
+Actual PocketMC desktop UI captured on Linux from this cross-platform build using disposable example data. macOS uses the same Avalonia UI; native macOS screenshots will follow on-device verification.
+
+### Desktop app
+
+| | |
+| :---: | :---: |
+| **Dashboard (dark)**<br><img src="docs/assets/screenshots/dashboard-dark.png" width="420" alt="PocketMC dashboard with three example servers, dark theme" /> | **Dashboard (light)**<br><img src="docs/assets/screenshots/dashboard-light.png" width="420" alt="PocketMC dashboard with three example servers, light theme" /> |
+| **Create a server**<br><img src="docs/assets/screenshots/create-server.png" width="420" alt="New server form with software, presets and world settings" /> | **Server settings**<br><img src="docs/assets/screenshots/server-settings.png" width="420" alt="Server identity, ports and memory configuration" /> |
+| **Automated backups**<br><img src="docs/assets/screenshots/backups.png" width="420" alt="Backup scheduling, storage location and retention controls" /> | **Remote Control**<br><img src="docs/assets/screenshots/remote-control.png" width="420" alt="Remote Control network and access permissions" /> |
+| **Public tunnels**<br><img src="docs/assets/screenshots/tunnels.png" width="420" alt="Playit.gg tunnel setup and port mapping controls" /> | **Appearance and app settings**<br><img src="docs/assets/screenshots/app-settings.png" width="420" alt="UI scaling, theme, backdrop and accent color settings" /> |
+| **Settings backup**<br><img src="docs/assets/screenshots/settings-backup.png" width="300" alt="Settings export dialog with credential categories excluded by default" /> | **About PocketMC**<br><img src="docs/assets/screenshots/about.png" width="420" alt="PocketMC about page, support links and team" /> |
+
+---
+
 ## Installation & Setup
 
 ### Universal Installer (Linux & macOS)
@@ -75,6 +91,8 @@ Install or update PocketMC on Linux or macOS using a single command:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/PocketMC/pocket-mc-linux-mac/main/install.sh | bash
 ```
+
+The script installs into a new payload directory before replacing the launcher. If extraction or validation fails, your old launcher still works. The Linux uninstaller preserves worlds and unlisted files; older flat installations without a file list are deliberately not purged. On macOS the upgrade keeps a backup of the previous app bundle and prints its location.
 
 ### Uninstallation
 
@@ -94,26 +112,27 @@ Or from a local clone:
 Prebuilt installers and standalone archives are available on [GitHub Releases](https://github.com/PocketMC/pocket-mc-linux-mac/releases):
 
 - **macOS Disk Image (`.dmg` Drag-and-Drop)**:
-  - Apple Silicon (M1-M4): `PocketMC-osx-arm64.dmg`
+  - Apple Silicon (arm64): `PocketMC-osx-arm64.dmg`
   - Intel Macs: `PocketMC-osx-x64.dmg`
   Open the downloaded `.dmg` and drag `PocketMC.app` into your `Applications` folder.
 
-  *Note on macOS Gatekeeper*: If macOS displays an unverified developer or damaged warning on first open, run this one-time command in Terminal to clear the browser quarantine flag:
-  ```bash
-  xattr -cr /Applications/PocketMC.app
-  ```
-  *(The universal `install.sh` script automatically handles this during installation).*
+  The development bundle is ad-hoc signed, not Developer ID notarized. Keep your Mac's security checks enabled. If your policy requires notarized software, use a trusted source build or wait for a notarized release.
 
-- **Linux Archive (`.tar.gz`)**:
+- **Linux (Debian or Ubuntu):** Check your architecture with `dpkg --print-architecture`, then download that release's `pocketmc_<version>_amd64.deb` or `pocketmc_<version>_arm64.deb`. From the download directory, run `sudo apt install ./<downloaded-file>.deb` using the actual filename, then open PocketMC from your apps menu.
+- **Linux Archive (`.tar.gz`)**: Use `PocketMC-linux-x64.tar.gz` for `uname -m` = `x86_64`, or `PocketMC-linux-arm64.tar.gz` for `aarch64`. For example, on x64:
   ```bash
-  tar -xzf PocketMC-linux-x64.tar.gz
-  ./publish/PocketMC.App
+  mkdir -p PocketMC-linux
+  tar -xzf PocketMC-linux-x64.tar.gz -C PocketMC-linux
+  cd PocketMC-linux
+  ./PocketMC.App
   ```
 
 - **macOS Archive (`.zip`)**:
-  - Apple Silicon (M1-M4): `PocketMC-osx-arm64.zip`
+  - Apple Silicon (arm64): `PocketMC-osx-arm64.zip`
   - Intel Macs: `PocketMC-osx-x64.zip`
-  Extract the archive and move `PocketMC.app` to `/Applications`.
+  Newly built ZIPs contain `PocketMC.app`. Older ZIPs including v1.0.4.0 contain a flat publish directory; use the matching DMG for those versions.
+
+See [desktop updates](docs/desktop-updates.md) for how each install type updates. The [Windows port ledger](docs/windows-port-ledger.md) distinguishes implemented workflows from tests actually run; the [platform acceptance checklist](docs/port-acceptance.md) covers what to verify on your machine.
 
 ---
 

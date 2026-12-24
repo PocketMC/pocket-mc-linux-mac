@@ -75,41 +75,22 @@ namespace PocketMC.Infrastructure.Services
             return path1;
         }
 
-        public Task<bool> ValidatePHPRuntimeAsync(string executablePath, string expectedVersion)
+        public async Task<bool> ValidatePHPRuntimeAsync(string executablePath, string expectedVersion)
         {
-            if (!File.Exists(executablePath)) return Task.FromResult(false);
-
-            try
-            {
-                using (var process = new Process())
-                {
-                    process.StartInfo.FileName = executablePath;
-                    process.StartInfo.Arguments = "-v";
-                    process.StartInfo.RedirectStandardOutput = true;
-                    process.StartInfo.RedirectStandardError = true;
-                    process.StartInfo.UseShellExecute = false;
-                    process.StartInfo.CreateNoWindow = true;
-                    process.Start();
-
-                    string output = process.StandardOutput.ReadToEnd();
-                    process.WaitForExit();
-
-                    // Check if it runs and mentions PHP and the expected major/minor version
-                    return Task.FromResult(output.Contains("PHP") && output.Contains(expectedVersion));
-                }
-            }
-            catch
-            {
-                return Task.FromResult(false);
-            }
+            var output = await RuntimeProbe.VersionAsync(executablePath, "-v").ConfigureAwait(false);
+            return output is not null && System.Text.RegularExpressions.Regex.IsMatch(output,
+                @"\bPHP\s+" + System.Text.RegularExpressions.Regex.Escape(expectedVersion) + @"(?:\.|\s|$)");
         }
 
         public static PhpDownloadSpec ResolveDownloadSpec(string version, bool isMacOs, Architecture arch)
         {
             string os = isMacOs ? "MacOS" : "Linux";
-            string archName = isMacOs && arch == Architecture.Arm64
-                ? "arm64"
-                : (!isMacOs && arch == Architecture.Arm64 ? "aarch64" : "x86_64");
+            string archName = arch switch
+            {
+                Architecture.X64 => "x86_64",
+                Architecture.Arm64 => isMacOs ? "arm64" : "aarch64",
+                _ => throw new PlatformNotSupportedException($"Automatic PocketMine PHP provisioning is not available for {arch}.")
+            };
 
             bool isLegacyPm4 = string.Equals(version, "8.0", StringComparison.OrdinalIgnoreCase) ||
                                string.Equals(version, "8.1", StringComparison.OrdinalIgnoreCase);
@@ -174,37 +155,15 @@ namespace PocketMC.Infrastructure.Services
 
         public Task DeletePHPRuntimeAsync(string version)
         {
-            var runtimes = _settingsService.Settings.DownloadedRuntimes;
-            if (runtimes.TryGetValue("php", out var phpVersions))
-            {
-                if (phpVersions.TryGetValue(version, out var configuredDir) &&
-                    !string.IsNullOrWhiteSpace(configuredDir) &&
-                    Directory.Exists(configuredDir))
-                {
-                    try
-                    {
-                        Directory.Delete(configuredDir, true);
-                    }
-                    catch
-                    {
-                    }
-                }
-
-                phpVersions.Remove(version);
+            var root = Path.Combine(_settingsService.GetSettingsDirectory(), "Runtimes");
+            var managed = Path.Combine(root, $"php-{version}");
+            // The configured path may point at a PHP installation outside PocketMC.
+            // Unregister those paths; only delete the canonical application-owned directory.
+            if (System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d+\.\d+$") && Directory.Exists(managed)
+                && new DirectoryInfo(root).LinkTarget is null && new DirectoryInfo(managed).LinkTarget is null)
+                Directory.Delete(managed, true);
+            if (_settingsService.Settings.DownloadedRuntimes.TryGetValue("php", out var registered) && registered.Remove(version))
                 _settingsService.Save();
-            }
-
-            string managedDir = Path.Combine(_settingsService.GetSettingsDirectory(), "Runtimes", $"php-{version}");
-            if (Directory.Exists(managedDir))
-            {
-                try
-                {
-                    Directory.Delete(managedDir, true);
-                }
-                catch
-                {
-                }
-            }
 
             return Task.CompletedTask;
         }

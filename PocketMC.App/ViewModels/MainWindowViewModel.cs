@@ -42,7 +42,7 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
     private string? _globalHealthStatusText = "System RAM: Calculating...";
 
     [ObservableProperty]
-    private string _globalHealthStatusColor = "#D4D4D8";
+    private bool _isMemoryUnderPressure;
 
     [ObservableProperty]
     private bool _isGlobalHealthVisible = true;
@@ -73,6 +73,21 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
 
     [ObservableProperty]
     private bool _isWallpaperActive;
+
+    public int UiScalePercent => PocketMC.Core.Models.UiScalePreference.Normalize(_settingsService.Settings.UiScaling);
+    public event Action? UiScalingChanged;
+    public void RefreshUiScaling() => UiScalingChanged?.Invoke();
+
+    public void ResetUiScaling()
+    {
+        if (CurrentViewModel is AppSettingsViewModel page) page.SelectedUiScaling = 100;
+        if (_settingsService.Settings.UiScaling != 100)
+        {
+            _settingsService.Settings.UiScaling = 100;
+            _settingsService.Save();
+            RefreshUiScaling();
+        }
+    }
 
     public event Action? BackdropRefreshRequested;
 
@@ -168,6 +183,7 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
     {
         if (_disposed) return;
         _disposed = true;
+        (CurrentViewModel as IActiveDesktopRoute)?.SetRouteActive(false);
         _metricsTimer?.Stop();
         _metricsTimer?.Dispose();
         _navigationService.NavigationChanged -= OnNavigationChanged;
@@ -190,8 +206,9 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
 
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                GlobalHealthStatusText = $"System RAM: {usedGb:0.0} / {totalGb:0.0} GB";
-                GlobalHealthStatusColor = isHighUsage ? "#C42B1C" : "#D4D4D8";
+                if (_disposed) return;
+                GlobalHealthStatusText = Localization.L.F("System RAM: {0:0.0} / {1:0.0} GB", usedGb, totalGb);
+                IsMemoryUnderPressure = isHighUsage;
             });
         }
         catch
@@ -221,6 +238,12 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
                 _ => SelectedNavSection
             };
         }
+    }
+
+    partial void OnCurrentViewModelChanged(object? oldValue, object newValue)
+    {
+        (oldValue as IActiveDesktopRoute)?.SetRouteActive(false);
+        (newValue as IActiveDesktopRoute)?.SetRouteActive(true);
     }
 
     public void SetContent(object page)
@@ -332,11 +355,32 @@ public partial class MainWindowViewModel : ObservableObject, IShellHost, IDispos
         }
     }
 
-    [RelayCommand]
-    public void RestartAndApplyUpdate()
+    public async Task CheckDesktopUpdateAsync()
     {
-        // Dismiss banner and restart application
-        IsUpdateBannerVisible = false;
+        if (!_settingsService.Settings.EnableAutoUpdates || !_settingsService.Settings.HasCompletedInitialSetup) return;
+        if (_serviceProvider.GetService(typeof(PocketMC.Infrastructure.Services.UpdateService)) is not PocketMC.Infrastructure.Services.UpdateService checker) return;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var update = await checker.CheckForUpdatesAsync(!string.Equals(_settingsService.Settings.UpdateChannel, "Stable", StringComparison.OrdinalIgnoreCase),timeout.Token);
+            if (!update.IsUpdateAvailable || string.Equals(update.LatestVersionTag, _settingsService.Settings.SkipUpdateVersion,StringComparison.OrdinalIgnoreCase)) return;
+            UpdateStatusMessage = $"PocketMC {update.LatestVersionTag} is available.";
+            IsUpdateBannerVisible = true;
+        }
+        catch (Exception ex) when(ex is HttpRequestException or System.Text.Json.JsonException or OperationCanceledException or FormatException)
+        {
+            // Offline startup is normal. The explicit Settings check reports errors.
+        }
+    }
+
+    [RelayCommand]
+    public void OpenAvailableRelease()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PocketMC.Infrastructure.Services.UpdateService.ReleasesPage) { UseShellExecute = true });
+        }
+        catch { UpdateStatusMessage = PocketMC.Infrastructure.Services.UpdateService.ReleasesPage; }
     }
 
     [RelayCommand]

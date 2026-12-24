@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels.Instances"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.Instances.InstanceImportPage"
@@ -32,12 +33,12 @@
         <!-- Header -->
         <Grid Grid.Row="0" ColumnDefinitions="Auto, 16, *">
             <Button Grid.Column="0" Command="{Binding GoBackCommand}"
-                    Background="Transparent" BorderThickness="0" Padding="8" Cursor="Hand" ToolTip.Tip="Go Back">
+                    Background="Transparent" BorderThickness="0" Padding="8" Cursor="Hand" ToolTip.Tip="{loc:Tr 'Go Back'}">
                 <lucide:LucideIcon Kind="ArrowLeft" Size="20" StrokeWidth="2" Foreground="{DynamicResource TextPrimaryBrush}"/>
             </Button>
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                <TextBlock Text="Import Server Instance" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <TextBlock Text="Restore a server from a PocketMC export ZIP package or external backup archive." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Import Server Instance'}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock Text="{loc:Tr 'Restore a server from a PocketMC export ZIP package or external backup archive.'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
             </StackPanel>
         </Grid>
 
@@ -49,11 +50,11 @@
                 <Border Classes="import-card">
                     <Grid ColumnDefinitions="*, Auto">
                         <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,16,0">
-                            <TextBlock Text="Export Package Archive" Classes="import-title" />
-                            <TextBlock Text="Select a .zip package exported from PocketMC on any platform." Classes="import-description" />
+                            <TextBlock Text="{loc:Tr 'Export Package Archive'}" Classes="import-title" />
+                            <TextBlock Text="{loc:Tr 'Select a .zip package exported from PocketMC on any platform.'}" Classes="import-description" />
                             <TextBox Text="{Binding ZipPath, Mode=TwoWay}" Watermark="/path/to/server-export.zip" CornerRadius="8" Margin="0,4,0,0"/>
                         </StackPanel>
-                        <Button Grid.Column="1" Command="{Binding BrowseZipCommand}" Content="Browse..."
+                        <Button Grid.Column="1" Command="{Binding BrowseZipCommand}" Content="{loc:Tr 'Browse...'}"
                                 Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,8"
                                 VerticalAlignment="Bottom" Cursor="Hand" Margin="0,0,0,2"/>
@@ -63,9 +64,9 @@
                 <!-- TARGET INSTANCE NAME -->
                 <Border Classes="import-card">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="New Instance Name" Classes="import-title" />
-                        <TextBlock Text="The display name for the imported server instance." Classes="import-description" />
-                        <TextBox Text="{Binding RequestedName, Mode=TwoWay}" Watermark="e.g. My Imported Server" CornerRadius="8" Margin="0,4,0,0"/>
+                        <TextBlock Text="{loc:Tr 'New Instance Name'}" Classes="import-title" />
+                        <TextBlock Text="{loc:Tr 'The display name for the imported server instance.'}" Classes="import-description" />
+                        <TextBox Text="{Binding RequestedName, Mode=TwoWay}" Watermark="{loc:Tr 'e.g. My Imported Server'}" CornerRadius="8" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
 
@@ -73,7 +74,7 @@
                 <Border Classes="import-card" IsVisible="{Binding DetectedEngineType, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                     <Grid ColumnDefinitions="*, Auto">
                         <StackPanel Grid.Column="0" Spacing="4">
-                            <TextBlock Text="Package Software Manifest" Classes="import-title" />
+                            <TextBlock Text="{loc:Tr 'Package Software Manifest'}" Classes="import-title" />
                             <TextBlock Text="{Binding CurrentStep}" FontSize="13" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" FontWeight="SemiBold"/>
                         </StackPanel>
                         <Border Grid.Column="1" Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
@@ -103,7 +104,7 @@
                     <StackPanel Spacing="4">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <lucide:LucideIcon Kind="Info" Size="18" Foreground="#E74C3C" VerticalAlignment="Center"/>
-                            <TextBlock Text="Import Failed" Foreground="#E74C3C" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <TextBlock Text="{loc:Tr 'Import Failed'}" Foreground="#E74C3C" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
                         </StackPanel>
                         <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
                     </StackPanel>
@@ -122,12 +123,12 @@
             <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <lucide:LucideIcon Kind="Download" Size="16" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="Importing extracts worlds, configs, and provisions missing binaries." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{loc:Tr 'Importing extracts worlds, configs, and provisions missing binaries.'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <Button Command="{Binding GoBackCommand}" Content="Cancel" Classes="secondary" Padding="18,8"/>
-                    <Button Command="{Binding ImportCommand}" Content="Import Instance" Classes="primary" Padding="18,8" IsEnabled="{Binding CanImport}"/>
+                    <Button Command="{Binding GoBackCommand}" Content="{loc:Tr 'Cancel'}" Classes="secondary" Padding="18,8"/>
+                    <Button Command="{Binding ImportCommand}" Content="{loc:Tr 'Import Instance'}" Classes="primary" Padding="18,8" IsEnabled="{Binding CanImport}"/>
                 </StackPanel>
             </Grid>
         </Border>

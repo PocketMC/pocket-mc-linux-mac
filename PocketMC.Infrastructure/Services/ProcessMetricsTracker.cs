@@ -1,174 +1,85 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using System.Runtime.InteropServices;
 
-namespace PocketMC.Infrastructure.Services
+namespace PocketMC.Infrastructure.Services;
+
+public class ProcessMetricsTracker
 {
-    public class ProcessMetricsTracker
+    public record ProcessMetrics(double CpuPercentage, long MemoryBytes);
+    private sealed record Sample(long Timestamp, Dictionary<int, (long Started, TimeSpan Cpu)> Times);
+    private readonly Dictionary<int, Sample> _samples = new();
+    private readonly object _gate = new();
+    private long _treeTimestamp;
+    private Dictionary<int, List<int>> _children = new();
+
+    public ProcessMetrics GetGroupMetrics(int parentPid)
     {
-        private readonly Dictionary<int, TimeSpan> _lastCpuTimes = new();
-        private DateTime _lastSnapshotTime = DateTime.MinValue;
-        private readonly object _lock = new();
-
-        public record ProcessMetrics(double CpuPercentage, long MemoryBytes);
-
-        public ProcessMetrics GetGroupMetrics(int parentPid)
+        if (parentPid <= 0) return new(0, 0);
+        lock (_gate)
         {
-            lock (_lock)
+            var now = Stopwatch.GetTimestamp();
+            if (_treeTimestamp == 0 || Stopwatch.GetElapsedTime(_treeTimestamp, now).TotalSeconds >= 1)
             {
-                var pids = GetPidsInGroup(parentPid);
-                
-                long totalRss = 0;
-                TimeSpan totalCpuTime = TimeSpan.Zero;
-                var activePids = new List<int>();
-
-                foreach (var pid in pids)
-                {
-                    try
-                    {
-                        using var proc = Process.GetProcessById(pid);
-                        if (proc.HasExited) continue;
-
-                        // RAM (Working Set / RSS)
-                        totalRss += proc.WorkingSet64;
-
-                        // CPU
-                        totalCpuTime += proc.TotalProcessorTime;
-                        activePids.Add(pid);
-                    }
-                    catch
-                    {
-                        // Process terminated during read
-                    }
-                }
-
-                // CPU percentage calculation
-                var now = DateTime.UtcNow;
-                double cpuPercent = 0.0;
-
-                if (_lastSnapshotTime != DateTime.MinValue && activePids.Count > 0)
-                {
-                    double elapsedMs = (now - _lastSnapshotTime).TotalMilliseconds;
-                    if (elapsedMs > 0)
-                    {
-                        double totalCpuMsUsed = 0.0;
-                        foreach (var pid in activePids)
-                        {
-                            // Match with previous tick
-                            if (_lastCpuTimes.TryGetValue(pid, out var lastTime))
-                            {
-                                try
-                                {
-                                    using var proc = Process.GetProcessById(pid);
-                                    var currentCpuTime = proc.TotalProcessorTime;
-                                    totalCpuMsUsed += (currentCpuTime - lastTime).TotalMilliseconds;
-                                    _lastCpuTimes[pid] = currentCpuTime;
-                                }
-                                catch
-                                {
-                                    _lastCpuTimes.Remove(pid);
-                                }
-                            }
-                            else
-                            {
-                                try
-                                {
-                                    using var proc = Process.GetProcessById(pid);
-                                    _lastCpuTimes[pid] = proc.TotalProcessorTime;
-                                }
-                                catch { }
-                            }
-                        }
-
-                        // Total CPU utilization across all cores
-                        cpuPercent = (totalCpuMsUsed / elapsedMs) * 100.0;
-                        // Cap at total logical core percentage
-                        cpuPercent = Math.Clamp(cpuPercent, 0, Environment.ProcessorCount * 100.0);
-                    }
-                }
-                else
-                {
-                    // Bootstrap first measurements
-                    foreach (var pid in activePids)
-                    {
-                        try
-                        {
-                            using var proc = Process.GetProcessById(pid);
-                            _lastCpuTimes[pid] = proc.TotalProcessorTime;
-                        }
-                        catch { }
-                    }
-                }
-
-                // Cleanup stale PIDs from tracker cache
-                var currentPidsSet = new HashSet<int>(activePids);
-                var deadPids = _lastCpuTimes.Keys.Where(p => !currentPidsSet.Contains(p)).ToList();
-                foreach (var dead in deadPids) _lastCpuTimes.Remove(dead);
-
-                _lastSnapshotTime = now;
-
-                return new ProcessMetrics(cpuPercent, totalRss);
+                // One topology snapshot per dashboard tick, not a separate ps for each server.
+                _children = ReadUnixProcessTree();
+                _treeTimestamp = now;
+                foreach (var obsolete in _samples.Where(kv => Stopwatch.GetElapsedTime(kv.Value.Timestamp, now).TotalMinutes > 5)
+                    .Select(kv => kv.Key).ToArray()) _samples.Remove(obsolete);
             }
+            _samples.TryGetValue(parentPid, out var previous);
+            var times = new Dictionary<int, (long Started, TimeSpan Cpu)>();
+            var pending = new Stack<int>(); pending.Push(parentPid);
+            var seen = new HashSet<int>();
+            double usedMs = 0;
+            long rss = 0;
+            while (pending.TryPop(out var pid))
+            {
+                if (!seen.Add(pid)) continue;
+                try
+                {
+                    using var process = Process.GetProcessById(pid);
+                    if (process.HasExited) continue;
+                    var current = (Started: process.StartTime.ToUniversalTime().Ticks, Cpu: process.TotalProcessorTime);
+                    rss += process.WorkingSet64;
+                    times[pid] = current;
+                    if (previous != null && previous.Times.TryGetValue(pid, out var last) && last.Started == current.Started)
+                        usedMs += Math.Max(0, (current.Cpu - last.Cpu).TotalMilliseconds);
+                    if (_children.TryGetValue(pid, out var children))
+                        foreach (var child in children) pending.Push(child);
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+                {
+                    // Process exited or became inaccessible between topology and sampling.
+                }
+            }
+            _samples[parentPid] = new Sample(now, times);
+            var elapsed = previous == null ? 0 : Stopwatch.GetElapsedTime(previous.Timestamp, now).TotalMilliseconds;
+            return new(elapsed <= 0 ? 0 : Math.Clamp(100 * usedMs / elapsed, 0, 100d * Environment.ProcessorCount), rss);
         }
+    }
 
-        private List<int> GetPidsInGroup(int pgid)
+    private static Dictionary<int, List<int>> ReadUnixProcessTree()
+    {
+        var children = new Dictionary<int, List<int>>();
+        if (!(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())) return children;
+        try
         {
-            var pids = new List<int>();
-
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && !RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            using var ps = Process.Start(new ProcessStartInfo("ps", "-A -o pid=,ppid=")
+            { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true });
+            if (ps == null) return children;
+            string? line;
+            while ((line = ps.StandardOutput.ReadLine()) != null)
             {
-                // Fallback to single process on Windows
-                pids.Add(pgid);
-                return pids;
+                var fields = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length != 2 || !int.TryParse(fields[0], out var pid) || !int.TryParse(fields[1], out var parent)) continue;
+                if (!children.TryGetValue(parent, out var list)) children[parent] = list = new();
+                list.Add(pid);
             }
-
-            try
-            {
-                // Execute POSIX standard ps command to fetch PIDs and PGIDs
-                var startInfo = new ProcessStartInfo
-                {
-                    FileName = "ps",
-                    Arguments = "-A -o pid,pgid",
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-
-                using var proc = Process.Start(startInfo);
-                if (proc != null)
-                {
-                    using var reader = proc.StandardOutput;
-                    reader.ReadLine(); // Skip header
-                    string? line;
-                    while ((line = reader.ReadLine()) != null)
-                    {
-                        var parts = line.Split((char[])null!, StringSplitOptions.RemoveEmptyEntries);
-                        if (parts.Length >= 2 &&
-                            int.TryParse(parts[0], out int pid) &&
-                            int.TryParse(parts[1], out int pGroupId) &&
-                            pGroupId == pgid)
-                        {
-                            pids.Add(pid);
-                        }
-                    }
-                    proc.WaitForExit();
-                }
-            }
-            catch
-            {
-                // Safe fallback to root PID
-                pids.Clear();
-                pids.Add(pgid);
-            }
-
-            if (pids.Count == 0)
-            {
-                pids.Add(pgid);
-            }
-
-            return pids;
+            ps.WaitForExit();
         }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Still report the root process on systems without ps.
+        }
+        return children;
     }
 }

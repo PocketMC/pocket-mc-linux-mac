@@ -82,69 +82,16 @@ namespace PocketMC.Infrastructure.Services
             return Path.Combine(rootPath, "bin", "java");
         }
 
-        public Task<bool> ValidateJavaRuntimeAsync(string executablePath, string expectedVersion)
+        public async Task<bool> ValidateJavaRuntimeAsync(string executablePath, string expectedVersion)
         {
-            if (!File.Exists(executablePath)) return Task.FromResult(false);
-
-            try
-            {
-                using (var process = new Process())
-                {
-                    process.StartInfo.FileName = executablePath;
-                    process.StartInfo.Arguments = "-version";
-                    process.StartInfo.RedirectStandardError = true; // Java outputs version to stderr
-                    process.StartInfo.RedirectStandardOutput = true;
-                    process.StartInfo.UseShellExecute = false;
-                    process.StartInfo.CreateNoWindow = true;
-                    process.Start();
-
-                    string err = process.StandardError.ReadToEnd();
-                    string outStr = process.StandardOutput.ReadToEnd();
-                    process.WaitForExit();
-
-                    string fullOutput = err + outStr;
-                    bool hasJavaIndicator = fullOutput.Contains("openjdk", StringComparison.OrdinalIgnoreCase) || 
-                                           fullOutput.Contains("java", StringComparison.OrdinalIgnoreCase) ||
-                                           fullOutput.Contains("hotspot", StringComparison.OrdinalIgnoreCase);
-
-                    if (!hasJavaIndicator || process.ExitCode != 0)
-                    {
-                        return Task.FromResult(false);
-                    }
-
-                    return Task.FromResult(MatchJavaVersion(fullOutput, expectedVersion));
-                }
-            }
-            catch
-            {
-                return Task.FromResult(false);
-            }
+            return RuntimeProbe.JavaMajor(await RuntimeProbe.VersionAsync(executablePath, "-version").ConfigureAwait(false)) == expectedVersion;
         }
 
-        private static bool MatchJavaVersion(string fullOutput, string expectedVersion)
+        public static string AdoptiumArchitecture(Architecture architecture) => architecture switch
         {
-            if (string.IsNullOrWhiteSpace(fullOutput)) return false;
-
-            // Pattern for version "1.8.x" or "11.x" or "17.x" or "21.x" or "25-ea"
-            var match = System.Text.RegularExpressions.Regex.Match(fullOutput, @"version\s*""(?:1\.)?(\d+)");
-            if (match.Success)
-            {
-                string detectedMajor = match.Groups[1].Value;
-                if (string.Equals(detectedMajor, expectedVersion, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            // Fallback matching
-            if (expectedVersion == "8" && (fullOutput.Contains("1.8.") || fullOutput.Contains("\"8."))) return true;
-            if (expectedVersion == "11" && (fullOutput.Contains("\"11.") || fullOutput.Contains(" 11."))) return true;
-            if (expectedVersion == "17" && (fullOutput.Contains("\"17.") || fullOutput.Contains(" 17."))) return true;
-            if (expectedVersion == "21" && (fullOutput.Contains("\"21.") || fullOutput.Contains(" 21."))) return true;
-            if (expectedVersion == "25" && (fullOutput.Contains("\"25.") || fullOutput.Contains(" 25."))) return true;
-
-            return false;
-        }
+            Architecture.X64 => "x64", Architecture.Arm64 => "aarch64",
+            _ => throw new PlatformNotSupportedException($"Automatic JDK provisioning is not available for {architecture}.")
+        };
 
         public async Task ProvisionJavaRuntimeAsync(string version, IProgress<double>? progress = null)
         {
@@ -155,7 +102,7 @@ namespace PocketMC.Infrastructure.Services
             }
 
             string os = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "mac" : "linux";
-            string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "aarch64" : "x64";
+            string arch = AdoptiumArchitecture(RuntimeInformation.OSArchitecture);
 
             string downloadUrl = $"https://api.adoptium.net/v3/binary/latest/{version}/ga/{os}/{arch}/jdk/hotspot/normal/eclipse";
             var downloadsDir = _settingsService.GetDownloadsDirectory();
@@ -382,14 +329,13 @@ namespace PocketMC.Infrastructure.Services
             var runtimes = _settingsService.Settings.DownloadedRuntimes;
             if (runtimes.TryGetValue("java", out var javaVersions) && javaVersions.TryGetValue(version, out var path))
             {
-                try
-                {
-                    if (Directory.Exists(path))
-                    {
-                        Directory.Delete(path, true);
-                    }
-                }
-                catch { }
+                var root = Path.Combine(_settingsService.GetSettingsDirectory(), "Runtimes");
+                var managed = Path.Combine(root, $"java-{version}");
+                // Custom/system installations are registered paths, not owned files.
+                if (version.All(char.IsAsciiDigit) && Directory.Exists(path)
+                    && Path.GetFullPath(path) == Path.GetFullPath(managed)
+                    && new DirectoryInfo(root).LinkTarget is null && new DirectoryInfo(managed).LinkTarget is null)
+                    Directory.Delete(managed, true);
 
                 javaVersions.Remove(version);
                 _settingsService.Save();

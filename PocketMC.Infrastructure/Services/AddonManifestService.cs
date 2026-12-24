@@ -42,7 +42,7 @@ namespace PocketMC.Infrastructure.Services
     public class AddonManifestService
     {
         private const string ManifestFileName = "addon_manifest.json";
-        private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.OrdinalIgnoreCase);
         private readonly ILogger<AddonManifestService> _logger;
 
         public AddonManifestService(ILogger<AddonManifestService>? logger = null)
@@ -50,9 +50,9 @@ namespace PocketMC.Infrastructure.Services
             _logger = logger ?? NullLogger<AddonManifestService>.Instance;
         }
 
-        private SemaphoreSlim GetLock(string serverDir)
+        internal static SemaphoreSlim GetLock(string serverDir)
         {
-            return _locks.GetOrAdd(serverDir, _ => new SemaphoreSlim(1, 1));
+            return _locks.GetOrAdd(Path.GetFullPath(serverDir), _ => new SemaphoreSlim(1, 1));
         }
 
         public async Task<AddonManifest> LoadManifestAsync(string serverDir)

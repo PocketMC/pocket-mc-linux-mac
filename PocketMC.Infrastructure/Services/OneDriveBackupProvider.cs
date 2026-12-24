@@ -72,17 +72,31 @@ namespace PocketMC.Infrastructure.Services
             return _pca;
         }
 
+        // Never use cache enumeration order for uploads: more than one Microsoft
+        // account may be present after switching accounts or merging a profile.
+        public static IAccount? SelectConnectedAccount(IEnumerable<IAccount> accounts, string? selectedId)
+        {
+            if (string.IsNullOrWhiteSpace(selectedId)) return null;
+            var matches = accounts.Where(account => string.Equals(account.HomeAccountId?.Identifier,
+                selectedId, StringComparison.Ordinal)).Take(2).ToArray();
+            return matches.Length == 1 ? matches[0] : null;
+        }
+
+        private IAccount? GetSelectedAccount(IEnumerable<IAccount> accounts) =>
+            _settingsService.Settings.CloudTokens.TryGetValue("OneDrive", out var tokens)
+                ? SelectConnectedAccount(accounts, tokens.AccountId) : null;
+
         private async Task<string?> GetValidAccessTokenAsync(CancellationToken ct)
         {
             var pca = GetPca();
             var accounts = await pca.GetAccountsAsync();
-            var firstAccount = accounts.FirstOrDefault();
+            var selectedAccount = GetSelectedAccount(accounts);
 
-            if (firstAccount != null)
+            if (selectedAccount != null)
             {
                 try
                 {
-                    var result = await pca.AcquireTokenSilent(Scopes, firstAccount).ExecuteAsync(ct);
+                    var result = await pca.AcquireTokenSilent(Scopes, selectedAccount).ExecuteAsync(ct);
                     return result.AccessToken;
                 }
                 catch (MsalUiRequiredException)
@@ -106,7 +120,7 @@ namespace PocketMC.Infrastructure.Services
         {
             var pca = GetPca();
             var accounts = await pca.GetAccountsAsync();
-            var acc = accounts.FirstOrDefault();
+            var acc = GetSelectedAccount(accounts);
             if (acc == null) return null;
 
             var status = await GetStatusAsync(ct);
@@ -123,6 +137,7 @@ namespace PocketMC.Infrastructure.Services
         {
             var pca = GetPca();
             var result = await pca.AcquireTokenInteractive(Scopes)
+                .WithPrompt(Prompt.SelectAccount)
                 .WithUseEmbeddedWebView(false)
                 .ExecuteAsync(ct);
 
@@ -132,6 +147,7 @@ namespace PocketMC.Infrastructure.Services
 
             settings.CloudTokens["OneDrive"].AccessToken = result.AccessToken;
             settings.CloudTokens["OneDrive"].AccountId = result.Account.HomeAccountId.Identifier;
+            settings.CloudTokens["OneDrive"].ConnectionId = Guid.NewGuid();
             settings.CloudTokens["OneDrive"].ExpiresAtUtc = result.ExpiresOn;
             _settingsService.Save();
         }
@@ -163,18 +179,21 @@ namespace PocketMC.Infrastructure.Services
                 string safeName = CloudPathSanitizer.SanitizeFolderName(request.BackupFileName);
                 string remotePath = $"/{sanitizedInstance}-{request.InstanceId}/{safeName}";
 
-                var createSessionUrl = $"https://graph.microsoft.com/v1.0/me/drive/special/approot:{remotePath}:/createUploadSession";
+                var itemPath = Uri.EscapeDataString($"{sanitizedInstance}-{request.InstanceId}") + "/" + Uri.EscapeDataString(safeName);
+                var createSessionUrl = $"https://graph.microsoft.com/v1.0/me/drive/special/approot:/{itemPath}:/createUploadSession";
 
-                var requestMsg = new HttpRequestMessage(HttpMethod.Post, createSessionUrl);
+                using var requestMsg = new HttpRequestMessage(HttpMethod.Post, createSessionUrl);
                 requestMsg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 requestMsg.Content = new StringContent("{\"item\": {\"@microsoft.graph.conflictBehavior\": \"replace\"}}", Encoding.UTF8, "application/json");
 
-                var response = await _httpClient.SendAsync(requestMsg, cancellationToken);
+                using var response = await _httpClient.SendAsync(requestMsg, cancellationToken);
                 response.EnsureSuccessStatusCode();
 
                 var sessionJson = await response.Content.ReadAsStringAsync(cancellationToken);
                 using var doc = JsonDocument.Parse(sessionJson);
                 var uploadUrl = doc.RootElement.GetProperty("uploadUrl").GetString()!;
+                if (!Uri.TryCreate(uploadUrl, UriKind.Absolute, out var uploadTarget) || uploadTarget.Scheme != "https" || !string.IsNullOrEmpty(uploadTarget.UserInfo))
+                    throw new IOException("OneDrive did not supply a secure upload session.");
 
                 var fileInfo = new FileInfo(request.LocalZipPath);
                 long totalBytes = fileInfo.Length;
@@ -184,6 +203,7 @@ namespace PocketMC.Infrastructure.Services
                 using var fileStream = File.OpenRead(request.LocalZipPath);
                 byte[] buffer = new byte[chunkSize];
                 long bytesUploaded = 0;
+                string? uploadedFileId = null;
 
                 while (bytesUploaded < totalBytes)
                 {
@@ -194,14 +214,15 @@ namespace PocketMC.Infrastructure.Services
                     var chunkContent = new ByteArrayContent(buffer, 0, bytesRead);
                     chunkContent.Headers.ContentRange = new ContentRangeHeaderValue(bytesUploaded, endRange, totalBytes);
 
-                    var chunkMsg = new HttpRequestMessage(HttpMethod.Put, uploadUrl);
+                    using var chunkMsg = new HttpRequestMessage(HttpMethod.Put, uploadTarget);
                     chunkMsg.Content = chunkContent;
 
-                    var chunkResponse = await _httpClient.SendAsync(chunkMsg, cancellationToken);
-                    if (chunkResponse.StatusCode != System.Net.HttpStatusCode.Accepted && chunkResponse.StatusCode != System.Net.HttpStatusCode.Created && chunkResponse.StatusCode != System.Net.HttpStatusCode.OK)
-                    {
-                        chunkResponse.EnsureSuccessStatusCode();
-                    }
+                    using var chunkResponse = await _httpClient.SendAsync(chunkMsg, cancellationToken);
+                    chunkResponse.EnsureSuccessStatusCode();
+                    if (endRange == totalBytes - 1)
+                        uploadedFileId = await ReadCompletedItemIdAsync(chunkResponse, totalBytes, cancellationToken);
+                    else if (chunkResponse.StatusCode != System.Net.HttpStatusCode.Accepted)
+                        throw new IOException("OneDrive returned an unexpected intermediate upload response.");
 
                     bytesUploaded += bytesRead;
                     request.Progress?.Report(new CloudBackupProgress
@@ -215,11 +236,14 @@ namespace PocketMC.Infrastructure.Services
                     });
                 }
 
+                if (bytesUploaded != totalBytes || string.IsNullOrWhiteSpace(uploadedFileId))
+                    throw new IOException("OneDrive did not confirm the entire backup.");
+
                 return new CloudBackupUploadResult
                 {
                     Success = true,
                     Provider = ProviderType,
-                    ProviderFileId = remotePath,
+                    ProviderFileId = uploadedFileId,
                     RemotePath = remotePath,
                     BytesUploaded = bytesUploaded,
                     Recoverable = false
@@ -227,54 +251,60 @@ namespace PocketMC.Infrastructure.Services
             }, _logger, request.CancellationToken);
         }
 
+        public static async Task<string> ReadCompletedItemIdAsync(HttpResponseMessage response, long expectedBytes, CancellationToken ct)
+        {
+            if (response.StatusCode is not (System.Net.HttpStatusCode.Created or System.Net.HttpStatusCode.OK))
+                throw new IOException("OneDrive has not completed the upload.");
+            using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            var item = result.RootElement;
+            if (!item.TryGetProperty("id", out var id) || string.IsNullOrWhiteSpace(id.GetString()) ||
+                !item.TryGetProperty("size", out var size) || !size.TryGetInt64(out var bytes) || bytes != expectedBytes)
+                throw new IOException("OneDrive did not confirm the uploaded item and size.");
+            return id.GetString()!;
+        }
+
         public async Task<IReadOnlyList<CloudRemoteBackupItem>> ListBackupsAsync(Guid instanceId, string instanceName, CancellationToken ct)
         {
             string sanitizedInstance = CloudPathSanitizer.SanitizeFolderName(instanceName);
             string folderPath = $"/{sanitizedInstance}-{instanceId}";
-            string url = $"https://graph.microsoft.com/v1.0/me/drive/special/approot:{folderPath}:/children";
+            string url = $"https://graph.microsoft.com/v1.0/me/drive/special/approot:/{Uri.EscapeDataString(folderPath.TrimStart('/'))}:/children";
 
             string? token = await GetValidAccessTokenAsync(ct);
             if (token == null) return Array.Empty<CloudRemoteBackupItem>();
 
-            var requestMsg = new HttpRequestMessage(HttpMethod.Get, url);
-            requestMsg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-            var response = await _httpClient.SendAsync(requestMsg, ct);
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return Array.Empty<CloudRemoteBackupItem>();
-            response.EnsureSuccessStatusCode();
-
-            var json = await response.Content.ReadAsStringAsync(ct);
-            using var doc = JsonDocument.Parse(json);
-
-            var list = new List<CloudRemoteBackupItem>();
-            if (doc.RootElement.TryGetProperty("value", out var items))
+            return await CloudBackupPages.LoadAsync(async (cursor, ctPage) =>
             {
-                foreach (var item in items.EnumerateArray())
+                // Continuation URLs are data, not authority to forward this account's bearer token.
+                using var req = new HttpRequestMessage(HttpMethod.Get, CloudBackupPages.GraphPageUri(cursor ?? url));
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using var response = await _httpClient.SendAsync(req, ctPage);
+                if (response.StatusCode == System.Net.HttpStatusCode.NotFound && cursor == null)
+                    return (new List<CloudRemoteBackupItem>(), (string?)null);
+                response.EnsureSuccessStatusCode();
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ctPage));
+                var entries = new List<CloudRemoteBackupItem>();
+                foreach (var item in doc.RootElement.GetProperty("value").EnumerateArray())
                 {
-                    list.Add(new CloudRemoteBackupItem
-                    {
-                        Provider = ProviderType,
-                        ProviderFileId = item.GetProperty("id").GetString()!,
-                        FileName = item.GetProperty("name").GetString()!,
-                        RemotePath = folderPath + "/" + item.GetProperty("name").GetString(),
-                        SizeBytes = item.GetProperty("size").GetInt64(),
-                        CreatedUtc = item.GetProperty("createdDateTime").GetDateTimeOffset()
-                    });
+                    if (!item.TryGetProperty("file", out _)) continue;
+                    var name = item.GetProperty("name").GetString()!;
+                    entries.Add(new CloudRemoteBackupItem { Provider = ProviderType, ProviderFileId = item.GetProperty("id").GetString()!,
+                        FileName = name, RemotePath = folderPath + "/" + name, SizeBytes = item.GetProperty("size").GetInt64(),
+                        CreatedUtc = item.GetProperty("createdDateTime").GetDateTimeOffset() });
                 }
-            }
-            return list;
+                return (entries, doc.RootElement.TryGetProperty("@odata.nextLink", out var next) ? next.GetString() : null);
+            }, ct);
         }
 
         public async Task DeleteBackupAsync(string providerFileId, CancellationToken ct)
         {
             string? token = await GetValidAccessTokenAsync(ct);
-            if (token == null) return;
+            if (token == null) throw new UnauthorizedAccessException("Reconnect OneDrive before deleting a backup.");
 
-            var url = $"https://graph.microsoft.com/v1.0/me/drive/items/{providerFileId}";
-            var requestMsg = new HttpRequestMessage(HttpMethod.Delete, url);
+            var url = $"https://graph.microsoft.com/v1.0/me/drive/items/{Uri.EscapeDataString(providerFileId)}";
+            using var requestMsg = new HttpRequestMessage(HttpMethod.Delete, url);
             requestMsg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-            var response = await _httpClient.SendAsync(requestMsg, ct);
+            using var response = await _httpClient.SendAsync(requestMsg, ct);
             response.EnsureSuccessStatusCode();
         }
 
@@ -283,11 +313,11 @@ namespace PocketMC.Infrastructure.Services
             string? token = await GetValidAccessTokenAsync(ct);
             if (token == null) throw new UnauthorizedAccessException("OneDrive token is expired or missing.");
 
-            var url = $"https://graph.microsoft.com/v1.0/me/drive/items/{providerFileId}/content";
-            var requestMsg = new HttpRequestMessage(HttpMethod.Get, url);
+            var url = $"https://graph.microsoft.com/v1.0/me/drive/items/{Uri.EscapeDataString(providerFileId)}/content";
+            using var requestMsg = new HttpRequestMessage(HttpMethod.Get, url);
             requestMsg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-            var response = await _httpClient.SendAsync(requestMsg, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var response = await _httpClient.SendAsync(requestMsg, HttpCompletionOption.ResponseHeadersRead, ct);
             response.EnsureSuccessStatusCode();
 
             long totalSize = response.Content.Headers.ContentLength ?? 0;

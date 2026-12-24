@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -91,6 +90,8 @@ namespace PocketMC.App.ViewModels
         public bool IsJavaSettings => SelectedInstance == null ||
             SelectedInstance.EngineType is not EngineType.Bedrock and not EngineType.PocketMine;
 
+        public bool SupportsJvmRuntime => IsJavaSettings && SelectedInstance?.EngineType != EngineType.Pumpkin;
+
         public bool IsBedrockSettings => SelectedInstance?.EngineType == EngineType.Bedrock;
         public bool SupportsJavaWorldGenerator => SelectedInstance == null ||
             SelectedInstance.EngineType is not EngineType.Bedrock and not EngineType.PocketMine;
@@ -154,6 +155,12 @@ namespace PocketMC.App.ViewModels
             VersionUpdates = new SettingsVersionUpdatesVM(_updateService, IsRunningCheck);
             Summaries = new SettingsSummariesVM(string.Empty, _summaryStorageService, _dialogService);
             Advanced = new SettingsAdvancedVM(MarkDirty);
+            Addons.ResourcePackChosen += (url, sha1) =>
+            {
+                Advanced.ResourcePack = url;
+                Advanced.ResourcePackSha1 = sha1;
+                SelectedTabIndex = 7; // show the selection for review before saving
+            };
 
             var resolvedCloudProviders = cloudProviders ?? (App.Services?.GetService(typeof(IEnumerable<ICloudBackupProvider>)) as IEnumerable<ICloudBackupProvider>);
             if (resolvedCloudProviders != null)
@@ -181,8 +188,10 @@ namespace PocketMC.App.ViewModels
 
         public void Initialize(ServerInstance instance)
         {
-            SelectedInstance = instance;
-            LoadSettings();
+            // A change triggers OnSelectedInstanceChanged, which loads this instance.
+            // An explicit refresh of the same instance must still re-read its files.
+            if (ReferenceEquals(SelectedInstance, instance)) LoadSettings();
+            else SelectedInstance = instance;
         }
 
         partial void OnSelectedInstanceChanged(ServerInstance? value)
@@ -202,6 +211,8 @@ namespace PocketMC.App.ViewModels
                 Performance.MinRam = value.MinRamMb > 0 ? value.MinRamMb : 1024;
                 Performance.AdvancedJvmArgs = value.JvmArgs;
 
+                Backups.AutomaticBackupPruningEnabled = value.EnableAutomatedBackupRetention;
+                Backups.ExcludeManualBackupsFromKeepLimit = value.ExcludeManualBackupsFromKeepLimit;
                 Backups.MaxBackupsToKeep = value.MaxBackupsToKeep > 0 ? value.MaxBackupsToKeep : 5;
                 Backups.CustomBackupDirectory = value.CustomBackupDirectory;
                 Backups.SetInstance(value);
@@ -216,6 +227,7 @@ namespace PocketMC.App.ViewModels
 
                 OnPropertyChanged(nameof(IsJavaSettings));
                 OnPropertyChanged(nameof(IsBedrockSettings));
+                OnPropertyChanged(nameof(SupportsJvmRuntime));
                 OnPropertyChanged(nameof(SupportsJavaWorldGenerator));
                 OnPropertyChanged(nameof(SupportsWorldImport));
                 OnPropertyChanged(nameof(DisplayNameLabel));
@@ -260,7 +272,7 @@ namespace PocketMC.App.ViewModels
             General.LoadIcon();
 
             // World
-            World.LevelName = GetPropValue("level-name", "world");
+            World.LevelName = GetPropValue("level-name", WorldManager.DefaultName(SelectedInstance.EngineType));
             World.Difficulty = GetPropValue("difficulty", "easy");
             World.Gamemode = GetPropValue("gamemode", "survival");
             World.ForceGamemode = GetPropBool("force-gamemode", false);
@@ -282,8 +294,10 @@ namespace PocketMC.App.ViewModels
             World.SpawnNpcs = GetPropBool("spawn-npcs", true);
 
             // Performance
-            int parsedRam = ParseMaxRam(_originalJvmArgs);
-            Performance.MaxRam = parsedRam > 0 ? parsedRam * 1024 : 2048;
+            Performance.MaxRam = ReadHeapMb(_originalJvmArgs, "x", SelectedInstance.MaxRamMb > 0 ? SelectedInstance.MaxRamMb : 2048);
+            Performance.MinRam = ReadHeapMb(_originalJvmArgs, "s", SelectedInstance.MinRamMb > 0 ? SelectedInstance.MinRamMb : 1024);
+            Performance.AdvancedJvmArgs = StripHeapOptions(_originalJvmArgs);
+            Performance.JavaPath = _settingsService.Settings.InstanceJavaOverrides.GetValueOrDefault(SelectedInstance.Id);
 
             // Bedrock
             Bedrock.ServerPortV6 = GetPropValue("server-portv6", "19133");
@@ -302,7 +316,10 @@ namespace PocketMC.App.ViewModels
             Advanced.EnableRcon = GetPropBool("enable-rcon", false);
             Advanced.RconPassword = GetPropValue("rcon.password", "");
             Advanced.RconPort = GetPropInt("rcon.port", 25575);
-            Advanced.ResourcePack = GetPropValue("resource-pack", "");
+            Advanced.ResourcePack = ServerResourcePackProperties.ReadUrl(GetPropValue("resource-pack", ""));
+            Advanced.ResourcePackSha1 = GetPropValue("resource-pack-sha1", "");
+            Advanced.RequireResourcePack = GetPropBool("require-resource-pack", false);
+            Addons.LoadResourceProfile(Advanced.ResourcePack,Advanced.ResourcePackSha1);
 
             // Scheduled Maintenance
             var schedule = _rebootScheduleService?.GetSchedule(SelectedInstance.Slug) ?? SelectedInstance.RebootSchedule;
@@ -345,34 +362,32 @@ namespace PocketMC.App.ViewModels
             return defaultValue;
         }
 
-        private int ParseMaxRam(string jvmArgs)
+        private static int ReadHeapMb(string args, string flag, int fallback)
         {
-            if (string.IsNullOrEmpty(jvmArgs)) return 2;
-            var match = Regex.Match(jvmArgs, @"-Xmx(\d+)([GM])", RegexOptions.IgnoreCase);
-            if (match.Success)
-            {
-                int val = int.Parse(match.Groups[1].Value);
-                string unit = match.Groups[2].Value.ToUpper();
-                if (unit == "M") return val / 1024;
-                return val;
-            }
-            return 2;
+            var match = Regex.Match(args, $@"(?<!\S)-Xm{flag}(\d+)([GM])(?=\s|$)", RegexOptions.IgnoreCase);
+            if (!match.Success || !int.TryParse(match.Groups[1].Value, out int value)) return fallback;
+            long mb = match.Groups[2].Value.Equals("G", StringComparison.OrdinalIgnoreCase) ? (long)value * 1024 : value;
+            return mb is > 0 and <= int.MaxValue ? (int)mb : fallback;
         }
 
-        private string SetMaxRam(string jvmArgs, int ramGb)
-        {
-            var newArg = $"-Xmx{ramGb}G";
-            if (string.IsNullOrEmpty(jvmArgs)) return newArg;
-            if (jvmArgs.Contains("-Xmx"))
-            {
-                return Regex.Replace(jvmArgs, @"-Xmx\d+[GM]", newArg, RegexOptions.IgnoreCase);
-            }
-            return jvmArgs + " " + newArg;
-        }
+        private static string StripHeapOptions(string? args) =>
+            Regex.Replace(args ?? "", @"(?<!\S)-Xm[sx]\d+[GM](?=\s|$)", "", RegexOptions.IgnoreCase).Trim();
+
+        private static string HeapSize(int mb) => mb % 1024 == 0 ? $"{mb / 1024}G" : $"{mb}M";
 
         public async Task SaveSettingsAsync()
         {
             if (SelectedInstance == null) return;
+
+            var javaOverride = Performance.JavaPath?.Trim();
+            bool usesJava = IsJavaSettings && SelectedInstance.EngineType != EngineType.Pumpkin;
+            if (usesJava && !string.IsNullOrEmpty(javaOverride) &&
+                (!Path.IsPathFullyQualified(javaOverride) || !File.Exists(javaOverride)))
+            {
+                await _dialogService.ShowDialogAsync("Java executable not found",
+                    "Choose an existing executable using its full path, or clear the field to use automatic Java selection.", DialogType.Warning);
+                return;
+            }
 
             string propPath = Path.Combine(SelectedInstance.Path, "server.properties");
             var updatedProps = new Dictionary<string, string>(_originalProps);
@@ -418,7 +433,16 @@ namespace PocketMC.App.ViewModels
             updatedProps["enable-rcon"] = Advanced.EnableRcon.ToString().ToLowerInvariant();
             if (!string.IsNullOrEmpty(Advanced.RconPassword)) updatedProps["rcon.password"] = Advanced.RconPassword;
             updatedProps["rcon.port"] = Advanced.RconPort.ToString();
-            if (!string.IsNullOrWhiteSpace(Advanced.ResourcePack)) updatedProps["resource-pack"] = Advanced.ResourcePack;
+            if (JavaDataPackLibrary.Supports(SelectedInstance.EngineType) &&
+                (Advanced.ResourcePack != ServerResourcePackProperties.ReadUrl(GetPropValue("resource-pack", "")) ||
+                 Advanced.ResourcePackSha1 != GetPropValue("resource-pack-sha1", "") ||
+                 Advanced.RequireResourcePack != GetPropBool("require-resource-pack", false)) &&
+                !ServerResourcePackProperties.TryApply(updatedProps, Advanced.ResourcePack, Advanced.ResourcePackSha1,
+                    Advanced.RequireResourcePack, out string resourceError))
+            {
+                _dialogService.ShowMessage("Resource pack not saved", resourceError, DialogType.Warning);
+                return;
+            }
 
             // Write back to server.properties
             var lines = new List<string>
@@ -431,20 +455,28 @@ namespace PocketMC.App.ViewModels
                 lines.Add($"{kvp.Key}={kvp.Value}");
             }
 
-            await File.WriteAllLinesAsync(propPath, lines);
+            if (JavaDataPackLibrary.Supports(SelectedInstance.EngineType))
+                await JavaResourcePackProfile.SaveWithPropertiesAsync(SelectedInstance, lines, Addons.ResourceProfile,
+                    updatedProps.GetValueOrDefault("resource-pack"),updatedProps.GetValueOrDefault("resource-pack-sha1"));
+            else await File.WriteAllLinesAsync(propPath, lines);
             Advanced.RawPropertiesText = string.Join(Environment.NewLine, lines);
 
             // Save RAM changes to JVM args in metadata
-            int ramGb = (int)(Performance.MaxRam / 1024.0);
-            if (ramGb < 1) ramGb = 1;
+            int maxRamMb = Math.Max(1, (int)Performance.MaxRam);
+            int minRamMb = Math.Clamp((int)Performance.MinRam, 1, maxRamMb);
             SelectedInstance.Name = string.IsNullOrWhiteSpace(General.InstanceName) ? SelectedInstance.Name : General.InstanceName.Trim();
             SelectedInstance.Description = General.InstanceDescription ?? string.Empty;
             SelectedInstance.AutoStartOnLaunch = General.AutoStartWithApp;
-            SelectedInstance.JvmArgs = SetMaxRam(_originalJvmArgs, ramGb);
-            SelectedInstance.MaxRamMb = (int)Performance.MaxRam;
-            SelectedInstance.MinRamMb = (int)Performance.MinRam;
+            if (IsJavaSettings)
+            {
+                SelectedInstance.JvmArgs = $"-Xms{HeapSize(minRamMb)} -Xmx{HeapSize(maxRamMb)} {StripHeapOptions(Performance.AdvancedJvmArgs)}".TrimEnd();
+                SelectedInstance.MaxRamMb = maxRamMb;
+                SelectedInstance.MinRamMb = minRamMb;
+            }
             SelectedInstance.ServerPort = General.ServerPort;
             SelectedInstance.MaxPlayers = World.MaxPlayers;
+            SelectedInstance.EnableAutomatedBackupRetention = Backups.AutomaticBackupPruningEnabled;
+            SelectedInstance.ExcludeManualBackupsFromKeepLimit = Backups.ExcludeManualBackupsFromKeepLimit;
             SelectedInstance.MaxBackupsToKeep = Backups.MaxBackupsToKeep;
             SelectedInstance.CustomBackupDirectory = Backups.CustomBackupDirectory;
             SelectedInstance.EnableAutoRestart = Advanced.EnableAutoRestart;
@@ -472,10 +504,21 @@ namespace PocketMC.App.ViewModels
             }
             SelectedInstance.RebootSchedule = schedule;
 
-            // Write local instance.json metadata file
-            var metaPath = Path.Combine(SelectedInstance.Path, "instance.json");
-            var json = JsonSerializer.Serialize(SelectedInstance, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(metaPath, json);
+            // Persist both the instance metadata AND the registry read on the next launch.
+            await _instanceService.SaveInstanceAsync(SelectedInstance);
+            if (usesJava)
+            {
+                var localOverrides = _settingsService.Settings.InstanceJavaOverrides;
+                if (string.IsNullOrEmpty(javaOverride))
+                {
+                    if (localOverrides.Remove(SelectedInstance.Id)) _settingsService.Save();
+                }
+                else if (!localOverrides.TryGetValue(SelectedInstance.Id, out var existing) || existing != javaOverride)
+                {
+                    localOverrides[SelectedInstance.Id] = javaOverride;
+                    _settingsService.Save();
+                }
+            }
 
             // Refresh original copies
             _originalProps = updatedProps;

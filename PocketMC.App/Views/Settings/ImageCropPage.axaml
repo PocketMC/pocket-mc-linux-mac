@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.Settings.ImageCropPage"
              Background="Transparent">
@@ -14,13 +15,13 @@
         <Button Classes="secondary" Click="BtnCancel_Click" Padding="14,8">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <lucide:LucideIcon Kind="X" Size="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-            <TextBlock Text="Cancel" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Text="{loc:Tr 'Cancel'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
         <Button Classes="primary" Click="BtnSave_Click" Padding="16,8">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <lucide:LucideIcon Kind="Check" Size="14" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-            <TextBlock Text="Crop &amp; Save" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Text="{loc:Tr 'Crop &amp; Save'}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
       </StackPanel>
@@ -28,8 +29,8 @@
 
     <Grid Margin="24" RowDefinitions="Auto, *, Auto">
       <StackPanel Grid.Row="0" Margin="0,0,0,16" Spacing="4">
-        <TextBlock Text="Crop Server Icon" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-        <TextBlock Text="Drag the square frame or resize from its bottom-right handle. The output is scaled cleanly to 64x64 pixels for server-icon.png."
+        <TextBlock Text="{loc:Tr 'Crop Server Icon'}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+        <TextBlock Text="{loc:Tr 'Drag the square frame or resize from its bottom-right handle. The output is scaled cleanly to 64x64 pixels for server-icon.png.'}"
                    FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
       </StackPanel>
 
@@ -60,7 +61,7 @@
       </Border>
 
       <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12" Margin="0,14,0,0" VerticalAlignment="Center">
-        <TextBlock Text="64x64 Preview:" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13"/>
+        <TextBlock Text="{loc:Tr '64x64 Preview:'}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13"/>
         <Border Width="64" Height="64" BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="#111116" CornerRadius="4">
           <Image x:Name="PreviewImage" Stretch="UniformToFill"/>
         </Border>

@@ -15,11 +15,13 @@ namespace PocketMC.Infrastructure.Services
     public class InstanceService : IInstanceService
     {
         private readonly ISettingsService _settingsService;
+        private readonly TelemetryActionQueue? _usage;
         private readonly string _registryPath;
         private readonly List<ServerInstance> _cache = new();
 
-        public InstanceService(ISettingsService settingsService)
+        public InstanceService(ISettingsService settingsService, TelemetryActionQueue? usage = null)
         {
+            _usage = usage;
             _settingsService = settingsService;
             _registryPath = Path.Combine(_settingsService.GetSettingsDirectory(), "instances.json");
             LoadRegistry();
@@ -60,7 +62,7 @@ namespace PocketMC.Infrastructure.Services
                 try
                 {
                     var json = JsonSerializer.Serialize(_cache, new JsonSerializerOptions { WriteIndented = true });
-                    File.WriteAllText(_registryPath, json);
+                    FileUtils.AtomicWriteAllText(_registryPath, json);
                 }
                 catch (Exception ex)
                 {
@@ -90,6 +92,8 @@ namespace PocketMC.Infrastructure.Services
                         var instance = JsonSerializer.Deserialize<ServerInstance>(json);
                         if (instance != null)
                         {
+                            instance.Path = Path.GetFullPath(dir);
+                            instance.Slug = Path.GetFileName(dir);
                             _cache.Add(instance);
                         }
                     }
@@ -106,30 +110,9 @@ namespace PocketMC.Infrastructure.Services
         {
             lock (_cache)
             {
-                // Ensure synchronization with disk state in case folders were manually removed
-                var validInstances = new List<ServerInstance>();
-                bool dirty = false;
-
-                foreach (var inst in _cache)
-                {
-                    if (Directory.Exists(inst.Path))
-                    {
-                        validInstances.Add(inst);
-                    }
-                    else
-                    {
-                        dirty = true;
-                    }
-                }
-
-                if (dirty)
-                {
-                    _cache.Clear();
-                    _cache.AddRange(validInstances);
-                    SaveRegistry();
-                }
-
-                return Task.FromResult(_cache.ToList());
+                // Custom data roots may be removable/network mounts. Absence during a
+                // dashboard refresh isn't consent to forget or replace a persisted server.
+                return Task.FromResult(_cache.Where(i => Directory.Exists(i.Path)).ToList());
             }
         }
 
@@ -165,6 +148,7 @@ namespace PocketMC.Infrastructure.Services
                 SaveRegistry();
             }
 
+            _usage?.Record(created: true);
             return Task.FromResult(instance);
         }
 
@@ -175,12 +159,11 @@ namespace PocketMC.Infrastructure.Services
                 var instance = _cache.FirstOrDefault(i => i.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase));
                 if (instance != null)
                 {
-                    if (Directory.Exists(instance.Path))
-                    {
-                        Directory.Delete(instance.Path, true);
-                    }
+                    ValidateInstanceDirectory(instance);
+                    Directory.Delete(instance.Path, true);
                     _cache.Remove(instance);
                     SaveRegistry();
+                    _usage?.Record(created: false);
                 }
             }
             return Task.CompletedTask;
@@ -200,14 +183,8 @@ namespace PocketMC.Infrastructure.Services
                 var instancesRoot = _settingsService.GetInstancesDirectory();
                 var newSlug = ResolveSlugAndDirectory(baseSlug, instancesRoot, out var newDir);
 
-                if (Directory.Exists(instance.Path))
-                {
-                    Directory.Move(instance.Path, newDir);
-                }
-                else
-                {
-                    Directory.CreateDirectory(newDir);
-                }
+                ValidateInstanceDirectory(instance);
+                Directory.Move(instance.Path, newDir);
 
                 instance.Name = newName;
                 instance.Slug = newSlug;
@@ -236,14 +213,8 @@ namespace PocketMC.Infrastructure.Services
             var instancesRoot = _settingsService.GetInstancesDirectory();
             var newSlug = ResolveSlugAndDirectory(baseSlug, instancesRoot, out var newDir);
 
-            if (Directory.Exists(original.Path))
-            {
-                CopyDirectory(original.Path, newDir);
-            }
-            else
-            {
-                Directory.CreateDirectory(newDir);
-            }
+            ValidateInstanceDirectory(original);
+            CopyDirectory(original.Path, newDir);
 
             var clone = new ServerInstance
             {
@@ -268,81 +239,16 @@ namespace PocketMC.Infrastructure.Services
             return Task.FromResult(clone);
         }
 
-        public Task ExportInstanceAsync(string slug, string targetZipPath)
+        public Task ExportInstanceAsync(string slug, string targetZipPath) => ExportInstanceAsync(slug, targetZipPath, true, false);
+
+        public async Task ExportInstanceAsync(string slug, string targetZipPath, bool includeWorlds, bool includeSensitiveConfiguration)
         {
-            ServerInstance? instance;
+            ServerInstance instance;
             lock (_cache)
-            {
-                instance = _cache.FirstOrDefault(i => i.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase));
-                if (instance == null)
-                {
-                    throw new KeyNotFoundException($"Instance with slug '{slug}' not found.");
-                }
-            }
-
-            if (!Directory.Exists(instance.Path))
-            {
-                throw new DirectoryNotFoundException($"Instance directory not found: {instance.Path}");
-            }
-
-            if (File.Exists(targetZipPath))
-            {
-                File.Delete(targetZipPath);
-            }
-
-            var manifest = new InstanceExportManifest
-            {
-                ExportVersion = "1.0",
-                Origin = new InstanceExportOrigin
-                {
-                    PocketMcVersion = "1.0.3",
-                    Timestamp = DateTimeOffset.UtcNow
-                },
-                ServerMeta = new InstanceExportServerMeta
-                {
-                    Name = instance.Name
-                },
-                Software = new InstanceExportSoftware
-                {
-                    Type = instance.EngineType.ToString(),
-                    MinecraftVersion = instance.EngineVersion
-                },
-                Runtime = new InstanceExportRuntime
-                {
-                    Type = (instance.EngineType == EngineType.Bedrock || instance.EngineType == EngineType.PocketMine) ? "Native" : "Java"
-                }
-            };
-
-            using (var archive = ZipFile.Open(targetZipPath, ZipArchiveMode.Create))
-            {
-                // Write manifest
-                var manifestEntry = archive.CreateEntry(InstanceExportManifest.ManifestFileName);
-                using (var writer = new StreamWriter(manifestEntry.Open()))
-                {
-                    writer.Write(JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
-                }
-
-                // Add all files except excluded ones
-                var instanceDir = new DirectoryInfo(instance.Path);
-                foreach (var file in instanceDir.EnumerateFiles("*", SearchOption.AllDirectories))
-                {
-                    string relPath = Path.GetRelativePath(instance.Path, file.FullName).Replace('\\', '/');
-
-                    // Filter out locks, temporary directories and bridge files
-                    if (relPath.Equals("session.lock", StringComparison.OrdinalIgnoreCase) ||
-                        relPath.EndsWith("/session.lock", StringComparison.OrdinalIgnoreCase) ||
-                        relPath.StartsWith(".pocketmc-staging", StringComparison.OrdinalIgnoreCase) ||
-                        relPath.StartsWith(".pocketmc-bridge", StringComparison.OrdinalIgnoreCase) ||
-                        relPath.EndsWith(".sock", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    archive.CreateEntryFromFile(file.FullName, relPath);
-                }
-            }
-
-            return Task.CompletedTask;
+                instance = _cache.FirstOrDefault(i => i.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new KeyNotFoundException($"Instance '{slug}' not found.");
+            using var lease = await new InstanceOperationCoordinator().AcquireAsync(instance.Path, requiresStopped: true);
+            await Task.Run(() => WindowsInstancePackage.Write(instance, targetZipPath, includeWorlds, includeSensitiveConfiguration));
         }
 
         public Task<ServerInstance> ImportInstanceAsync(string sourceZipPath, string name)
@@ -358,17 +264,29 @@ namespace PocketMC.Infrastructure.Services
 
             Directory.CreateDirectory(targetDir);
             var targetDirFullPath = Path.GetFullPath(targetDir) + Path.DirectorySeparatorChar;
+            ServerInstance? importedInstance = null;
 
             try
             {
                 using (var archive = ZipFile.OpenRead(sourceZipPath))
                 {
+                    bool windows = archive.GetEntry("manifest.json") != null && (archive.GetEntry("pocket-mc.json") != null ||
+                        archive.Entries.Any(e => e.FullName.StartsWith("server/", StringComparison.Ordinal)));
+                    if (windows) importedInstance = WindowsInstancePackage.Read(archive, name, slug, targetDir);
                     foreach (var entry in archive.Entries)
                     {
-                        var destinationPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
+                        string relative = entry.FullName.Replace('\\','/');
+                        if (windows)
+                        {
+                            if (relative == "meta/icon.png") relative = "server-icon.png";
+                            else if (relative.StartsWith("server/", StringComparison.Ordinal)) relative = relative["server/".Length..];
+                            else continue;
+                            if (relative.Length == 0 || relative == "instance.json") continue;
+                        }
+                        var destinationPath = Path.GetFullPath(Path.Combine(targetDir, relative));
 
                         // Zip Slip validation: check if the destination path escapes the target directory
-                        if (!destinationPath.StartsWith(targetDirFullPath, StringComparison.OrdinalIgnoreCase))
+                        if (!destinationPath.StartsWith(targetDirFullPath, StringComparison.Ordinal))
                         {
                             throw new SecurityException($"Zip Slip detected: Entry '{entry.FullName}' resolves to '{destinationPath}' which is outside target root '{targetDirFullPath}'");
                         }
@@ -397,9 +315,7 @@ namespace PocketMC.Infrastructure.Services
 
             // Look for existing local metadata or write a fresh one
             var metaPath = Path.Combine(targetDir, "instance.json");
-            ServerInstance? importedInstance = null;
-
-            if (File.Exists(metaPath))
+            if (importedInstance == null && File.Exists(metaPath))
             {
                 try
                 {
@@ -492,17 +408,27 @@ namespace PocketMC.Infrastructure.Services
         public Task SaveInstanceAsync(ServerInstance instance)
         {
             ArgumentNullException.ThrowIfNull(instance);
-            WriteLocalMetadata(instance);
-
             lock (_cache)
             {
-                var existing = _cache.FirstOrDefault(i => i.Id == instance.Id || i.Slug.Equals(instance.Slug, StringComparison.OrdinalIgnoreCase));
-                if (existing != null)
+                if (_cache.Any(i => i.Id != instance.Id && i.Slug.Equals(instance.Slug, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Cannot save: another server now uses this name.");
+                var next = _cache.Where(i => i.Id != instance.Id).Append(instance).ToList();
+                string meta = Path.Combine(instance.Path, "instance.json");
+                string? previous = File.Exists(meta) ? File.ReadAllText(meta) : null;
+                WriteLocalMetadata(instance);
+                try
                 {
-                    _cache.Remove(existing);
+                    // Update callers only finalize their file transaction after this write succeeds.
+                    FileUtils.AtomicWriteAllText(_registryPath, JsonSerializer.Serialize(next,
+                        new JsonSerializerOptions { WriteIndented = true }));
                 }
-                _cache.Add(instance);
-                SaveRegistry();
+                catch
+                {
+                    if (previous != null) FileUtils.AtomicWriteAllText(meta, previous); else File.Delete(meta);
+                    throw;
+                }
+                _cache.Clear();
+                _cache.AddRange(next);
             }
 
             return Task.CompletedTask;
@@ -512,7 +438,7 @@ namespace PocketMC.Infrastructure.Services
         {
             var metaPath = Path.Combine(instance.Path, "instance.json");
             var json = JsonSerializer.Serialize(instance, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(metaPath, json);
+            FileUtils.AtomicWriteAllText(metaPath, json);
         }
 
         private string Slugify(string name)
@@ -524,12 +450,30 @@ namespace PocketMC.Infrastructure.Services
             return spacesToHyphens.Trim('-');
         }
 
+        private void ValidateInstanceDirectory(ServerInstance instance)
+        {
+            string root = Path.GetFullPath(_settingsService.GetInstancesDirectory());
+            string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(instance.Path));
+            if (!Path.IsPathFullyQualified(instance.Path) || instance.Slug != Path.GetFileName(path) ||
+                path != Path.GetFullPath(Path.Combine(root, Path.GetFileName(path))) ||
+                File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                throw new InvalidOperationException("This is not the registered, local server directory. No files were changed.");
+            if (!Directory.Exists(path)) throw new DirectoryNotFoundException("Server storage is unavailable.");
+            var metadata = Path.Combine(path, "instance.json");
+            if (!File.Exists(metadata) || File.GetAttributes(metadata).HasFlag(FileAttributes.ReparsePoint) ||
+                JsonSerializer.Deserialize<ServerInstance>(File.ReadAllText(metadata))?.Id != instance.Id)
+                throw new InvalidOperationException("Server identity changed on disk. No files were changed.");
+        }
+
         private string ResolveSlugAndDirectory(string baseSlug, string instancesRoot, out string targetDir)
         {
+            if (string.IsNullOrWhiteSpace(baseSlug)) baseSlug = "server";
             var slug = baseSlug;
             targetDir = Path.Combine(instancesRoot, slug);
             int suffix = 1;
-            while (Directory.Exists(targetDir))
+            HashSet<string> reserved;
+            lock (_cache) reserved = _cache.Select(i => i.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            while (Directory.Exists(targetDir) || File.Exists(targetDir) || reserved.Contains(slug))
             {
                 slug = $"{baseSlug}-{suffix}";
                 targetDir = Path.Combine(instancesRoot, slug);

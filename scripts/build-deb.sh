@@ -7,11 +7,11 @@ set -e
 RID="${1:-linux-x64}"
 VERSION="${2:-1.0.0}"
 PUBLISH_DIR="${3:-publish}"
-DEB_ARCH="amd64"
-
-if [ "${RID}" = "linux-arm64" ]; then
-  DEB_ARCH="arm64"
-fi
+case "$RID" in
+  linux-x64) DEB_ARCH=amd64;;
+  linux-arm64) DEB_ARCH=arm64;;
+  *) echo "Unsupported Debian RID: $RID" >&2; exit 1;;
+esac
 
 OUTPUT_DEB="pocketmc_${VERSION}_${DEB_ARCH}.deb"
 
@@ -39,7 +39,7 @@ chmod +x "${DEB_ROOT}/usr/lib/pocketmc/PocketMC.App"
 ln -sf /usr/lib/pocketmc/PocketMC.App "${DEB_ROOT}/usr/bin/pocketmc"
 
 # Copy desktop and icon assets
-cp "scripts/pocketmc.desktop" "${DEB_ROOT}/usr/share/applications/pocketmc.desktop"
+sed 's|^Exec=PocketMC.App |Exec=/usr/bin/pocketmc |' scripts/pocketmc.desktop > "${DEB_ROOT}/usr/share/applications/pocketmc.desktop"
 if [ -f "PocketMC.App/Assets/logo_highres.png" ]; then
   cp "PocketMC.App/Assets/logo_highres.png" "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps/pocketmc.png"
 elif [ -f "PocketMC.App/Assets/icon.png" ]; then
@@ -53,7 +53,7 @@ Version: ${VERSION}
 Section: games
 Priority: optional
 Architecture: ${DEB_ARCH}
-Depends: libc6 (>= 2.27), libgcc-s1, libicu-dev | libicu74 | libicu72 | libicu70 | libicu66, libssl-dev | libssl3 | libssl1.1
+Depends: libc6, libgcc-s1, libstdc++6, zlib1g, ca-certificates, tzdata, libgssapi-krb5-2, libx11-6, libice6, libsm6, libfontconfig1, libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3
 Maintainer: DS Labs <contact@pocketmc.net>
 Description: PocketMC Desktop Server Manager
  A modern native desktop application for managing Minecraft Java,
@@ -65,5 +65,6 @@ if command -v dpkg-deb >/dev/null 2>&1; then
   dpkg-deb --build --root-owner-group "${DEB_ROOT}" "${OUTPUT_DEB}"
   echo "[SUCCESS] Generated ${OUTPUT_DEB}"
 else
-  echo "Notice: 'dpkg-deb' not found. Staged debian layout at ${DEB_ROOT}."
+  echo "dpkg-deb is required to produce a package." >&2
+  exit 1
 fi

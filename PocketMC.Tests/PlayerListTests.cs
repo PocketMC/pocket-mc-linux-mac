@@ -41,6 +41,48 @@ namespace PocketMC.Tests
         }
 
         [Fact]
+        public async Task KnownBedrockXuidKeepsBanAfterRenameAndDoesNotKickUnrelatedNamesake()
+        {
+            var bans=new BanSidecarService();
+            string prefix="[2026-12-23 09:30:00:000 INFO] Player connected: ";
+            Assert.Null(await bans.GetReconnectKickAsync(_testTempDir,prefix+"Original, xuid: 101"));
+            await bans.AddBanAsync(_testTempDir,"Original","test reason");
+            Assert.Equal("kick \"Renamed Player\" test reason",await bans.GetReconnectKickAsync(_testTempDir,prefix+"Renamed Player, xuid: 101"));
+            Assert.Null(await bans.GetReconnectKickAsync(_testTempDir,prefix+"Original, xuid: 102"));
+            Assert.Null(await bans.GetReconnectKickAsync(_testTempDir,"[CHAT] user: Player connected: Original, xuid: 101"));
+        }
+
+        [Fact]
+        public async Task BedrockWritesNativeAllowlistAndOnlyUsesObservedOperatorIds()
+        {
+            var i=new ServerInstance{Slug="bedrock",EngineType=EngineType.Bedrock,Path=Path.Combine(_settingsService.GetInstancesDirectory(),"bedrock")};
+            Directory.CreateDirectory(i.Path);
+            await _playerService.AddWhitelistAsync(i,"Two Words");
+            string allow=File.ReadAllText(Path.Combine(i.Path,"allowlist.json"));
+            Assert.Contains("Two Words",allow); Assert.DoesNotContain("xuid",allow); Assert.False(File.Exists(Path.Combine(i.Path,"whitelist.json")));
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>_playerService.AddOpAsync(i,"Two Words"));
+            _logService.WriteLog(i.Slug,"[2026-12-23 09:30:00:000 INFO] Player connected: Two Words, xuid: 253123456789, pfid: example");
+            Assert.Contains("Two Words",await _playerService.GetOnlinePlayersAsync(i));
+            await _playerService.AddOpAsync(i,"Two Words");
+            Assert.Contains("253123456789",File.ReadAllText(Path.Combine(i.Path,"permissions.json")));
+            Assert.Contains("Two Words",await _playerService.GetOpsAsync(i));
+            await _playerService.RemoveOpAsync(i,"Two Words"); Assert.Empty(await _playerService.GetOpsAsync(i));
+            _logService.ClearLogs(i.Slug); Assert.Empty(await _playerService.GetOnlinePlayersAsync(i));
+        }
+        [Fact]
+        public async Task ModernJavaOfflineBanRoundTripsWithoutReplacingOtherRows()
+        {
+            var i=new ServerInstance{Slug="j",Path=_testTempDir};
+            File.WriteAllText(Path.Combine(i.Path,"server.properties"),"online-mode=false");
+            await OfflinePlayerBanStore.ChangeAsync(i,"Notch","test ban",true,_playerService);
+            var path=Path.Combine(i.Path,"banned-players.json");
+            Assert.Contains("b50ad385-829d-3141-a216-7e7d7539ba7f",File.ReadAllText(path));
+            await OfflinePlayerBanStore.ChangeAsync(i,"Alex","other",true,_playerService);
+            await OfflinePlayerBanStore.ChangeAsync(i,"Notch",null,false,_playerService);
+            Assert.DoesNotContain("Notch",File.ReadAllText(path)); Assert.Contains("Alex",File.ReadAllText(path));
+        }
+
+        [Fact]
         [Trait("Category", "Unit")]
         public async Task JavaPlayerSync_SavesOpsAndWhitelistJson()
         {
@@ -55,6 +97,7 @@ namespace PocketMC.Tests
             };
             Directory.CreateDirectory(instance.Path);
 
+            await File.WriteAllTextAsync(Path.Combine(instance.Path,"server.properties"), "online-mode=false");
             // Add Op
             await _playerService.AddOpAsync(instance, "Sahaj");
             var ops = await _playerService.GetOpsAsync(instance);

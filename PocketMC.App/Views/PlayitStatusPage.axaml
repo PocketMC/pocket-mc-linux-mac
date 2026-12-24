@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
              xmlns:vm="using:PocketMC.App.ViewModels"
              xmlns:lucide="using:Lucide.Avalonia"
              x:Class="PocketMC.App.Views.PlayitStatusPage"
@@ -13,10 +14,10 @@
         <Button Command="{Binding GoBackCommand}"
                 Classes="subtle"
                 Padding="6"
-                ToolTip.Tip="Back to Tunnels">
+                ToolTip.Tip="{loc:Tr 'Back to Tunnels'}">
           <lucide:LucideIcon Kind="ArrowLeft" Size="18" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
         </Button>
-        <TextBlock Text="Playit.gg Network Status"
+        <TextBlock Text="{loc:Tr 'Playit.gg Network Status'}"
                    FontSize="24" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    VerticalAlignment="Center"/>
@@ -24,7 +25,7 @@
 
       <Grid ColumnDefinitions="*, Auto" Margin="42,0,0,0">
         <TextBlock Grid.Column="0"
-                   Text="Live monitoring of the global Playit.gg network and datacenter routing infrastructure."
+                   Text="{loc:Tr 'Live monitoring of the global Playit.gg network and datacenter routing infrastructure.'}"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    FontSize="13"
                    TextWrapping="Wrap"
@@ -40,7 +41,7 @@
                   Padding="14,7">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <lucide:LucideIcon Kind="RefreshCw" Size="14"/>
-              <TextBlock Text="Refresh" VerticalAlignment="Center"/>
+              <TextBlock Text="{loc:Tr 'Refresh'}" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
         </StackPanel>
@@ -53,7 +54,7 @@
                   HorizontalAlignment="Center" VerticalAlignment="Center"
                   Spacing="14">
         <ProgressBar IsIndeterminate="True" Width="160" Height="6"/>
-        <TextBlock Text="Fetching network status..."
+        <TextBlock Text="{loc:Tr 'Fetching network status...'}"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    FontSize="14" HorizontalAlignment="Center"/>
       </StackPanel>

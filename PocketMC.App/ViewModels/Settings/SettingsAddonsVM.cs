@@ -115,6 +115,11 @@ namespace PocketMC.App.ViewModels.Settings
             set => IsBehaviorPacksTabSelected = !value;
         }
 
+        // Radio selection is a user intent, not an unchecked notification from another
+        // control. Two opposite two-way properties can feed back when views are reopened.
+        [RelayCommand] private void SelectBehaviorPacks() => IsBehaviorPacksTabSelected = true;
+        [RelayCommand] private void SelectResourcePacks() => IsBehaviorPacksTabSelected = false;
+
         public List<string> SortOptions { get; } = new() { "Name", "Last Modified", "Size", "Loader Type", "Source" };
 
         public ObservableCollection<AddonItemViewModel> Plugins { get; } = new();
@@ -208,6 +213,7 @@ namespace PocketMC.App.ViewModels.Settings
 
         private void RaiseCapabilityProperties()
         {
+            OnPropertyChanged(nameof(SupportsJavaDataPacks));
             OnPropertyChanged(nameof(SupportsPlugins));
             OnPropertyChanged(nameof(SupportsMods));
             OnPropertyChanged(nameof(SupportsBedrockAddons));
@@ -218,6 +224,7 @@ namespace PocketMC.App.ViewModels.Settings
 
         public void LoadAddons()
         {
+            LoadJavaDataPacks();
             _allPlugins.Clear();
             _allMods.Clear();
             _allBehaviorPacks.Clear();
@@ -385,81 +392,85 @@ namespace PocketMC.App.ViewModels.Settings
             }
         }
 
-        private async Task ToggleAddonAsync(AddonItemViewModel? item)
+        private bool AddonEditBlocked()
         {
-            if (item == null || !File.Exists(item.FilePath)) return;
+            if (_isRunningCheck?.Invoke() != true) return false;
+            _dialogService.ShowMessage("Server Running", "Stop the server before changing installed mods or plugins.", DialogType.Warning);
+            return true;
+        }
 
-            if (_isRunningCheck?.Invoke() == true)
-            {
-                _dialogService.ShowMessage("Server Running", "Stop the server before enabling or disabling mods or plugins.", DialogType.Warning);
-                return;
-            }
-
+        private Task ToggleAddonAsync(AddonItemViewModel? item)
+        {
+            if (item == null || !File.Exists(item.FilePath) || AddonEditBlocked()) return Task.CompletedTask;
             try
             {
-                string newPath = item.IsEnabled
-                    ? item.FilePath + ".disabled"
-                    : item.FilePath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)
-                        ? item.FilePath.Substring(0, item.FilePath.Length - ".disabled".Length)
-                        : item.FilePath;
-
-                File.Move(item.FilePath, newPath, true);
+                var newPath = item.IsEnabled ? item.FilePath + ".disabled" :
+                    item.FilePath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)
+                        ? item.FilePath[..^".disabled".Length] : throw new IOException("Disabled filename is not recognized.");
+                // Enabled and disabled copies can coexist after a manual install. Never discard either.
+                File.Move(item.FilePath, newPath, overwrite: false);
                 item.FilePath = newPath;
                 item.FileName = Path.GetFileName(newPath);
                 item.IsEnabled = !item.IsEnabled;
                 _markDirty();
             }
-            catch (Exception ex)
-            {
-                _dialogService.ShowMessage("Failed to toggle addon", ex.Message, DialogType.Error);
-            }
+            catch (Exception ex) { _dialogService.ShowMessage("Failed to toggle addon", ex.Message, DialogType.Error); }
+            return Task.CompletedTask;
         }
 
         private async Task DeleteAddonAsync(AddonItemViewModel? item)
         {
-            if (item == null) return;
-
-            var confirm = await _dialogService.ShowDialogAsync(
-                "Delete Addon",
-                $"Are you sure you want to delete '{item.DisplayName}'?",
-                DialogType.Question,
-                showCancel: true);
-
-            if (confirm != DialogResult.Ok && confirm != DialogResult.Yes) return;
-
+            if (item == null || AddonEditBlocked()) return;
+            var serverDir = _serverDir;
+            var confirm = await _dialogService.ShowDialogAsync("Delete Addon",
+                $"Are you sure you want to delete '{item.DisplayName}'?", DialogType.Question, showCancel: true);
+            if (confirm is not (DialogResult.Ok or DialogResult.Yes) || _serverDir != serverDir || AddonEditBlocked()) return;
             try
             {
-                if (File.Exists(item.FilePath))
+                File.Delete(item.FilePath);
+                string active = item.FilePath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)
+                    ? item.FilePath[..^".disabled".Length] : item.FilePath;
+                if (!string.IsNullOrWhiteSpace(serverDir) && !File.Exists(active) && !File.Exists(active + ".disabled"))
                 {
-                    File.Delete(item.FilePath);
-                }
-                if (!string.IsNullOrWhiteSpace(_serverDir))
-                {
-                    await _manifestService.UnregisterByFileNameAsync(_serverDir, item.FileName);
+                    await _manifestService.UnregisterByFileNameAsync(serverDir, Path.GetFileName(active));
+                    await _manifestService.UnregisterByFileNameAsync(serverDir, Path.GetFileName(active) + ".disabled");
                 }
                 LoadAddons();
                 _markDirty();
             }
-            catch (Exception ex)
-            {
-                _dialogService.ShowMessage("Delete Failed", ex.Message, DialogType.Error);
-            }
+            catch (Exception ex) { _dialogService.ShowMessage("Delete Failed", ex.Message, DialogType.Error); }
         }
 
         private async Task AddLocalJarAsync(bool isPlugin)
         {
-            if (string.IsNullOrWhiteSpace(_serverDir)) return;
-
-            string filter = isPlugin ? "Plugin Archives (*.jar;*.phar)|*.jar;*.phar" : "Mod Archives (*.jar)|*.jar";
-            string? selected = await _dialogService.OpenFileDialogAsync(isPlugin ? "Select Plugin File" : "Select Mod File", filter);
-            if (string.IsNullOrWhiteSpace(selected) || !File.Exists(selected)) return;
-
-            string destFolder = Path.Combine(_serverDir, isPlugin ? "plugins" : "mods");
-            Directory.CreateDirectory(destFolder);
-            string destPath = Path.Combine(destFolder, Path.GetFileName(selected));
-            File.Copy(selected, destPath, overwrite: true);
-            LoadAddons();
-            _markDirty();
+            if (string.IsNullOrWhiteSpace(_serverDir) || AddonEditBlocked()) return;
+            var serverDir = _serverDir;
+            string extension = isPlugin && _instance?.EngineType == EngineType.PocketMine ? ".phar" : ".jar";
+            var selected = await _dialogService.OpenFileDialogAsync(isPlugin ? "Select Plugin File" : "Select Mod File",
+                $"Add-on files (*{extension})|*{extension}");
+            if (string.IsNullOrWhiteSpace(selected) || !File.Exists(selected) || _serverDir != serverDir || AddonEditBlocked()) return;
+            string? staging = null;
+            try
+            {
+                if (!Path.GetExtension(selected).Equals(extension, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException($"This server expects a {extension} file.");
+                var destFolder = Path.Combine(serverDir, isPlugin ? "plugins" : "mods");
+                Directory.CreateDirectory(destFolder);
+                var destPath = Path.Combine(destFolder, Path.GetFileName(selected));
+                if (File.Exists(destPath) || File.Exists(destPath + ".disabled"))
+                    throw new IOException("An enabled or disabled add-on already uses this filename. No files were changed.");
+                staging = Path.Combine(destFolder, $".pocketmc-import-{Guid.NewGuid():N}.tmp");
+                var staged = staging;
+                await Task.Run(() => File.Copy(selected, staged, overwrite: false));
+                if (_serverDir != serverDir || AddonEditBlocked()) return;
+                if (File.Exists(destPath + ".disabled")) throw new IOException("A disabled copy already exists.");
+                File.Move(staging, destPath, overwrite: false);
+                staging = null;
+                LoadAddons();
+                _markDirty();
+            }
+            catch (Exception ex) { _dialogService.ShowMessage("Import Failed", ex.Message, DialogType.Error); }
+            finally { if (staging != null) File.Delete(staging); }
         }
 
         private async Task ImportBedrockAddonAsync()

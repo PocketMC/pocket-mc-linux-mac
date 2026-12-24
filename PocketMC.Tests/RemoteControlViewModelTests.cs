@@ -62,6 +62,35 @@ public class RemoteControlViewModelTests
     }
 
     [Fact]
+    public void DashboardAndOperatorPermissionsPersistIndependentlyAndPreserveUnknownServerIds()
+    {
+        var settings = new FakeSettingsService();
+        var network = new LocalNetworkAddressService();
+        var vm = new RemoteControlViewModel(settings, new RemoteControlCoordinator(settings), new RemoteAuthenticationService(), network);
+        vm.AllowRemoteConsoleCommands = true;
+        vm.AllowRemoteServerBackups = false;
+        Assert.True(settings.Settings.RemoteControl.AllowRemoteConsoleCommands);
+        Assert.False(settings.Settings.RemoteControl.AllowRemoteServerBackups);
+        vm.AddUserCommand.Execute(null);
+        var user = Assert.Single(vm.Users);
+        user.Username = "Builder";
+        user.Password = "fixture";
+        user.AllowRemoteConsoleCommands = true;
+        user.AllowAllInstances = false;
+        var imported = Guid.NewGuid(); // Existing server currently not mounted.
+        user.Model.AllowedInstanceIds.Add(imported);
+        var loaded = new ServerInstance { Id = Guid.NewGuid(), Name = "Survival" };
+        user.SetInstances(new[] { loaded });
+        user.InstanceChoices[0].IsAllowed = true;
+        vm.SaveUserCommand.Execute(user);
+        var actual = Assert.Single(settings.Settings.RemoteControl.Users);
+        Assert.False(actual.AllowAllInstances);
+        Assert.True(actual.AllowRemoteConsoleCommands);
+        Assert.Equal(new[] { imported, loaded.Id }, actual.AllowedInstanceIds);
+        Assert.Equal("", user.Password);
+    }
+
+    [Fact]
     public void RemoteControlViewModel_SaveCredentials_StoresHashedPassword()
     {
         var settingsService = new FakeSettingsService();

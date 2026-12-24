@@ -148,6 +148,15 @@ public partial class TunnelViewModel : ObservableObject
     [ObservableProperty]
     private string _networkStatusFg = "#10B981";
 
+    [ObservableProperty]
+    private bool _restoreGameTunnelsOnLaunch;
+
+    partial void OnRestoreGameTunnelsOnLaunchChanged(bool value)
+    {
+        _settingsService.Settings.RestoreGameTunnelsOnLaunch = value;
+        _settingsService.Save();
+    }
+
     public List<string> TunnelTypes { get; } = new()
     {
         "minecraft-java",
@@ -165,6 +174,7 @@ public partial class TunnelViewModel : ObservableObject
         _playitApiClient = playitApiClient;
         _tunnelManager = tunnelManager;
         _settingsService = settingsService;
+        _restoreGameTunnelsOnLaunch = settingsService.Settings.RestoreGameTunnelsOnLaunch;
         _statusService = statusService ?? App.Services?.GetService<PlayitStatusService>();
         _navigationService = navigationService ?? App.Services?.GetService<IAppNavigationService>();
     }
@@ -179,9 +189,10 @@ public partial class TunnelViewModel : ObservableObject
         {
             bool isLinked = _playitApiClient.HasPartnerConnection();
             string agentId = _playitApiClient.GetAgentId() ?? "Not Configured";
-            string status = await _tunnelManager.GetTunnelStatusAsync("playit-https");
+            string status = await _tunnelManager.GetTunnelStatusAsync(PlayitHttpsTunnelProvider.GameAgentId);
             bool isAgentRunning = string.Equals(status, "Running", StringComparison.OrdinalIgnoreCase);
 
+            bool connected = _tunnelManager.GetProvider<PlayitHttpsTunnelProvider>(PlayitHttpsTunnelProvider.GameAgentId)?.IsConnected == true;
             var tunnelsList = new List<TunnelData>();
             string errMsg = string.Empty;
 
@@ -207,10 +218,10 @@ public partial class TunnelViewModel : ObservableObject
             {
                 IsLinked = isLinked;
                 AgentId = agentId;
-                AgentStatus = isLinked ? (isAgentRunning ? "Connected" : "Ready") : "Awaiting Setup";
+                AgentStatus = isLinked ? (connected ? "Connected" : isAgentRunning ? "Connecting" : "Ready") : "Awaiting Setup";
                 AgentDetailText = isLinked
                     ? (isAgentRunning
-                        ? $"Agent {agentId} is online and routing traffic."
+                        ? (connected ? $"Agent {agentId} is connected to Playit." : "Agent is running. Waiting for Playit to confirm the connection.")
                         : "Partner connection saved. Start the agent to bring tunnels online.")
                     : "Click Setup Agent to link your Playit.gg account and claim a self-managed agent.";
                 IsAgentRunning = isAgentRunning;
@@ -381,14 +392,14 @@ public partial class TunnelViewModel : ObservableObject
             if (!IsLinked) return;
         }
 
-        await _tunnelManager.StartTunnelAsync("playit-https");
+        await _tunnelManager.StartTunnelAsync(PlayitHttpsTunnelProvider.GameAgentId);
         await RefreshAllAsync();
     }
 
     [RelayCommand]
     private async Task StopAgentAsync()
     {
-        await _tunnelManager.StopTunnelAsync("playit-https");
+        await _tunnelManager.StopTunnelAsync(PlayitHttpsTunnelProvider.GameAgentId);
         await RefreshAllAsync();
     }
 
@@ -504,7 +515,7 @@ public partial class TunnelViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenConsoleAsync()
     {
-        if (_tunnelManager.GetProvider<PlayitHttpsTunnelProvider>("playit-https") is { } provider)
+        if (_tunnelManager.GetProvider<PlayitHttpsTunnelProvider>(PlayitHttpsTunnelProvider.GameAgentId) is { } provider)
         {
             var consoleWin = new Views.Tunnel.PlayitConsoleWindow(provider.ProcessManager);
             if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow != null)
@@ -535,6 +546,9 @@ public partial class TunnelViewModel : ObservableObject
     [RelayCommand]
     private async Task UnlinkAccountAsync()
     {
+        // Unlinking must stop forwarding and forget the previous account's opt-in.
+        await _tunnelManager.StopTunnelAsync(PlayitHttpsTunnelProvider.GameAgentId);
+        RestoreGameTunnelsOnLaunch = false;
         _settingsService.Settings.PlayitPartnerConnection = null;
         _settingsService.Save();
         await RefreshAllAsync();

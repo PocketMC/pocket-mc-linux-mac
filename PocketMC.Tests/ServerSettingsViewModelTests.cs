@@ -30,6 +30,34 @@ namespace PocketMC.Tests
 
     public class ServerSettingsViewModelTests
     {
+        private sealed class CountingGeyserDetector : IGeyserDetector
+        {
+            public int Reads { get; private set; }
+            public bool IsGeyserInstalled(string? path) { Reads++; return false; }
+        }
+
+        [Fact]
+        public void Initialize_LoadsOneTime_AndExplicitSameInstanceRefreshReflectsDiskEdits()
+        {
+            var root = Directory.CreateTempSubdirectory("pocketmc-settings-init-");
+            try
+            {
+                var instance = new ServerInstance { Slug = "garden", Name = "Garden", Path = root.FullName };
+                var path = Path.Combine(root.FullName, "server.properties");
+                File.WriteAllText(path, "motd=Original");
+                var detector = new CountingGeyserDetector();
+                var model = new ServerSettingsViewModel(new FakeInstanceService(), new FakeSettingsService(), geyserDetector: detector);
+                model.Initialize(instance);
+                Assert.Equal(1, detector.Reads);
+                Assert.Equal("Original", model.Motd);
+                File.WriteAllText(path, "motd=Changed outside the app");
+                model.Initialize(instance);
+                Assert.Equal(2, detector.Reads);
+                Assert.Equal("Changed outside the app", model.Motd);
+            }
+            finally { root.Delete(true); }
+        }
+
         [Fact]
         public async Task ServerSettingsViewModel_LoadSaveCancelDraftModel()
         {
@@ -82,7 +110,9 @@ namespace PocketMC.Tests
                 // 4. Save Edits (should write to disk)
                 vm.Motd = "Saved MOTD";
                 vm.Difficulty = "normal";
-                vm.MaxRamGb = 8;
+                vm.Performance.MaxRam = 2304;
+                vm.Performance.MinRam = 896;
+                vm.Performance.AdvancedJvmArgs = "-XX:+UseG1GC";
                 Assert.True(vm.HasUnsavedChanges);
 
                 await vm.SaveCommand.ExecuteAsync(null);
@@ -91,7 +121,11 @@ namespace PocketMC.Tests
                 var diskContentAfterSave = File.ReadAllText(propPath);
                 Assert.Contains("motd=Saved MOTD", diskContentAfterSave);
                 Assert.Contains("difficulty=normal", diskContentAfterSave);
-                Assert.Contains("-Xmx8G", instance.JvmArgs);
+                Assert.Equal("-Xms896M -Xmx2304M -XX:+UseG1GC", instance.JvmArgs);
+                vm.Initialize(instance);
+                Assert.Equal(2304d, vm.Performance.MaxRam);
+                Assert.Equal(896d, vm.Performance.MinRam);
+                Assert.Equal("-XX:+UseG1GC", vm.Performance.AdvancedJvmArgs);
             }
             finally
             {

@@ -1,9 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:lucide="using:Lucide.Avalonia"
         xmlns:dialogs="using:PocketMC.App.Views.Dialogs"
         x:Class="PocketMC.App.Views.Dialogs.SettingsBackupDialogWindow"
-        Title="Settings Backup &amp; Restore"
+        Title="{loc:Tr 'Settings Backup &amp; Restore'}"
         Width="540" Height="640"
         MinWidth="460" MaxWidth="640"
         MinHeight="450" MaxHeight="780"
@@ -21,24 +22,24 @@
       </Border>
 
       <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
-        <TextBlock x:Name="TxtTitle" Text="Backup Settings" FontSize="17" FontWeight="SemiBold"
+        <TextBlock x:Name="TxtTitle" Text="{loc:Tr 'Backup Settings'}" FontSize="17" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextPrimaryBrush}"/>
         <TextBlock x:Name="TxtSubtitle"
-                   Text="Select configuration categories and credentials to export."
+                   Text="{loc:Tr 'Select configuration categories and credentials to export.'}"
                    FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
       </StackPanel>
     </Grid>
 
     <!-- Toolbar: Select/Deselect All -->
     <Grid Grid.Row="1" ColumnDefinitions="*, Auto" Margin="0,0,0,12">
-      <TextBlock Text="Categories &amp; Data:" FontSize="13" FontWeight="SemiBold"
+      <TextBlock Text="{loc:Tr 'Categories &amp; Data:'}" FontSize="13" FontWeight="SemiBold"
                  Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <Button Content="Select All" Click="SelectAll_Click"
+        <Button Content="{loc:Tr 'Select non-sensitive'}" Click="SelectAll_Click"
                 Background="{DynamicResource InputBackgroundBrush}"
                 Foreground="{DynamicResource TextSecondaryBrush}"
                 Padding="10,4" FontSize="11" CornerRadius="4" Cursor="Hand"/>
-        <Button Content="Deselect All" Click="DeselectAll_Click"
+        <Button Content="{loc:Tr 'Deselect All'}" Click="DeselectAll_Click"
                 Background="{DynamicResource InputBackgroundBrush}"
                 Foreground="{DynamicResource TextSecondaryBrush}"
                 Padding="10,4" FontSize="11" CornerRadius="4" Cursor="Hand"/>
@@ -56,8 +57,8 @@
                     CornerRadius="6"
                     Margin="0,0,0,8"
                     Padding="12,10">
-              <Grid ColumnDefinitions="Auto, 12, *, Auto">
-                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+              <Grid ColumnDefinitions="Auto, 32, *">
+                <CheckBox Grid.Column="0" AutomationProperties.Name="{Binding Title}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                           VerticalAlignment="Center"/>
 
                 <lucide:LucideIcon Grid.Column="1" Kind="{Binding IconKind}" Size="18"
@@ -74,7 +75,7 @@
                             BorderThickness="1"
                             CornerRadius="4"
                             Padding="5,1">
-                      <TextBlock Text="Credentials" FontSize="10" FontWeight="SemiBold" Foreground="#F39C12"/>
+                      <TextBlock Text="{loc:Tr 'Credentials'}" FontSize="10" FontWeight="SemiBold" Foreground="#F39C12"/>
                     </Border>
                   </StackPanel>
                   <TextBlock Text="{Binding Description}" FontSize="11"
@@ -89,7 +90,7 @@
 
     <!-- Action buttons -->
     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-      <Button Content="Cancel" Click="BtnCancel_Click"
+      <Button Content="{loc:Tr 'Cancel'}" Click="BtnCancel_Click"
               Background="{DynamicResource InputBackgroundBrush}"
               Foreground="{DynamicResource TextSecondaryBrush}"
               BorderBrush="{DynamicResource CardBorderBrush}"
@@ -97,7 +98,7 @@
               Padding="18,8" CornerRadius="6" Cursor="Hand"/>
 
       <Button x:Name="BtnAction"
-              Content="Export Backup..."
+              Content="{loc:Tr 'Export Backup...'}"
               Click="BtnAction_Click"
               Background="{DynamicResource AccentBrush}"
               Foreground="White"

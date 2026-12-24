@@ -161,7 +161,7 @@ public sealed class PumpkinProvider : IRefreshableServerSoftwareProvider
             return arch switch
             {
                 Architecture.Arm64 => new[] { "pumpkin-ARM64-macOS" },
-                Architecture.X64 => new[] { "pumpkin-X64-macOS", "pumpkin-ARM64-macOS" },
+                Architecture.X64 => new[] { "pumpkin-X64-macOS" },
                 _ => throw new PlatformNotSupportedException("Pumpkin on macOS requires ARM64 or x64.")
             };
         }
@@ -178,7 +178,7 @@ public sealed class PumpkinProvider : IRefreshableServerSoftwareProvider
 
         return arch switch
         {
-            Architecture.X64 => new[] { "pumpkin-X64-Linux", "pumpkin-X64-v3-Linux" },
+            Architecture.X64 => new[] { "pumpkin-X64-Linux" },
             Architecture.Arm64 => new[] { "pumpkin-ARM64-Linux" },
             _ => throw new PlatformNotSupportedException("Pumpkin on Linux requires x64 or ARM64.")
         };

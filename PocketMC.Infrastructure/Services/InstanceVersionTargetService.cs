@@ -179,6 +179,10 @@ namespace PocketMC.Infrastructure.Services
                             break;
                         }
 
+                    case EngineType.Pumpkin:
+                        var provider = new PumpkinProvider(_httpClient, new DownloaderService(_httpClient));
+                        versions.AddRange((await provider.GetAvailableVersionsAsync(cancellationToken: ct)).Select(v => v.Id));
+                        break;
                     case EngineType.Bedrock:
                         {
                             var response = await _httpClient.GetStringAsync("https://raw.githubusercontent.com/kittizz/bedrock-server-downloads/main/bedrock-server-downloads.json", ct);

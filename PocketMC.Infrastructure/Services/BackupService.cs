@@ -4,7 +4,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using PocketMC.Core.Models;
@@ -22,22 +21,12 @@ namespace PocketMC.Infrastructure.Services
 
     public class BackupService : IBackupService
     {
-        private static readonly Regex SaveCompletedRegex = new(
-            @"(saved the game|saved the world|saved chunks|saved all chunks|all dimensions are saved|world saved)",
-            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-            TimeSpan.FromSeconds(1));
-
         private readonly IProcessRunner _processRunner;
         private readonly ISettingsService _settingsService;
         private readonly CloudBackupService _cloudBackupService;
         private readonly IConsoleLogService _logService;
         private readonly ILogger<BackupService> _logger;
         private readonly InstanceOperationCoordinator _coordinator;
-
-        private static readonly HashSet<string> SkipFiles = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "session.lock"
-        };
 
         public BackupService(
             IProcessRunner processRunner,
@@ -93,7 +82,7 @@ namespace PocketMC.Infrastructure.Services
 
             // Prune old backups
             var backupDir = GetBackupDirectory(instance);
-            PruneOldBackups(backupDir, instance.MaxBackupsToKeep);
+            if (instance.EnableAutomatedBackupRetention) PruneOldBackups(backupDir, instance);
 
             // Purge manifest entries whose files were pruned
             try
@@ -231,26 +220,26 @@ namespace PocketMC.Infrastructure.Services
             }
 
             var backupDir = GetBackupDirectory(instance);
-            Directory.CreateDirectory(backupDir);
-
-            string timestamp = DateTime.Now.ToString("yyyy-MM-dd-HH-mm-ss");
-            string zipPath = Path.Combine(backupDir, $"world-{timestamp}.zip");
-
-            if (File.Exists(zipPath))
+            IReadOnlyList<LocalWorldArchive.Root> roots;
+            try
             {
-                try
+                roots = LocalWorldArchive.Inventory(instance, worldDir);
+                foreach (var root in roots)
                 {
-                    File.Delete(zipPath);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to delete pre-existing backup file at {ZipPath}", zipPath);
+                    var rel = Path.GetRelativePath(root.Path, Path.GetFullPath(backupDir));
+                    if (!Path.IsPathRooted(rel) && rel != ".." && !rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Choose a backup directory outside all worlds.");
                 }
             }
+            catch (Exception ex) { return new LocalBackupResult { Error = ex }; }
+            Directory.CreateDirectory(backupDir);
 
-            bool isRunning = _processRunner.TryGetRunningInfo(instance.Slug, out _, out var state) && state == "Running";
-            var skippedFiles = new List<string>();
-            string sourceDirToCompress = worldDir;
+            var name = $"world-{instance.Id:N}-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}";
+            var zipPath = Path.Combine(backupDir, name + ".zip");
+            var temporaryZip = Path.Combine(backupDir, name + ".partial");
+            bool isRunning = _processRunner.TryGetRunningInfo(instance.Slug, out _, out var state);
+            if (state is "Starting" or "Stopping" || (isRunning && state != "Running"))
+                return new LocalBackupResult { Error = new InvalidOperationException("Wait for the server to finish starting or stopping before backing up.") };
             string? snapshotStageDir = null;
 
             try
@@ -261,94 +250,47 @@ namespace PocketMC.Infrastructure.Services
                     {
                         snapshotStageDir = Path.Combine(instance.Path, ".backup-stage-" + Guid.NewGuid().ToString("N"));
                         onProgress?.Invoke("Waiting for a confirmed Bedrock snapshot...");
-                        sourceDirToCompress = await BedrockSnapshotService.StageAsync(
+                        var snapshot = await BedrockSnapshotService.StageAsync(
                             _processRunner,
                             _logService,
                             instance,
                             worldDir,
                             snapshotStageDir);
+                        roots = new[] { new LocalWorldArchive.Root(snapshot, roots[0].Relative) };
                     }
-                    else
+                    else if (instance.EngineType is EngineType.PocketMine or EngineType.Pumpkin)
                     {
-                        bool syncSuccess = await TrySyncSaveViaRconAsync(instance.Path, onProgress);
-
-                        if (!syncSuccess)
-                        {
-                            _logger.LogInformation("RCON sync not available or failed; falling back to console ingestion for server {ServerName}.", instance.Name);
-
-                            onProgress?.Invoke("Disabling auto-save (Console)...");
-                            await _processRunner.SendCommandAsync(instance, "save-off");
-                            await Task.Delay(500);
-
-                            onProgress?.Invoke("Flushing world to disk (Console)...");
-                            int initialLogCount = _logService.GetLogs(instance.Slug).Count;
-                            await _processRunner.SendCommandAsync(instance, "save-all");
-
-                            onProgress?.Invoke("Waiting for save to complete...");
-                            bool saved = false;
-                            for (int i = 0; i < 30; i++) // Up to 15 seconds
-                            {
-                                await Task.Delay(500);
-                                var currentLogs = _logService.GetLogs(instance.Slug);
-                                if (currentLogs.Count > initialLogCount)
-                                {
-                                    var newLines = currentLogs.Skip(initialLogCount);
-                                    if (newLines.Any(line => SaveCompletedRegex.IsMatch(line)))
-                                    {
-                                        saved = true;
-                                        break;
-                                    }
-                                }
-                            }
-
-                            if (!saved)
-                            {
-                                _logger.LogWarning("Server {ServerName} did not emit a recognized save confirmation. Proceeding after a short settle delay.", instance.Name);
-                                await Task.Delay(TimeSpan.FromSeconds(2));
-                            }
-                        }
+                        throw new InvalidOperationException($"Stop {instance.EngineType} before backing up: this engine has no verified live snapshot protocol.");
                     }
                 }
 
-                onProgress?.Invoke("Compressing world...");
-                await Task.Run(() => CreateZipWithLockedFileSkip(sourceDirToCompress, zipPath, skippedFiles, progress));
-
-                var zipInfo = new FileInfo(zipPath);
-                if (!zipInfo.Exists || zipInfo.Length == 0)
+                async Task Compress()
                 {
-                    if (File.Exists(zipPath)) File.Delete(zipPath);
-                    return new LocalBackupResult { Success = false, Error = new IOException("Backup produced an empty ZIP file.") };
+                    onProgress?.Invoke("Compressing world...");
+                    await Task.Run(() => LocalWorldArchive.Write(roots, temporaryZip, progress));
                 }
 
-                if (skippedFiles.Count > 0)
-                    onProgress?.Invoke($"Backup complete! ({skippedFiles.Count} locked file(s) skipped)");
-                else
-                    onProgress?.Invoke("Backup complete!");
+                if (isRunning && instance.EngineType != EngineType.Bedrock)
+                {
+                    onProgress?.Invoke("Waiting for a confirmed Java world save...");
+                    using var rcon = await ConnectToRconIfEnabledAsync(instance.Path);
+                    await JavaBackupSnapshot.RunAsync(instance, _processRunner, _logService, rcon, Compress, TimeSpan.FromSeconds(15));
+                }
+                else await Compress();
 
+                if (new FileInfo(temporaryZip).Length == 0) throw new IOException("Backup produced an empty ZIP.");
+                onProgress?.Invoke("Finalizing backup...");
+                File.Move(temporaryZip, zipPath);
                 return new LocalBackupResult { Success = true, ZipPath = zipPath };
             }
             catch (Exception ex)
             {
-                if (File.Exists(zipPath))
-                {
-                    TryDeleteFile(zipPath, "partial backup ZIP");
-                }
                 _logger.LogError(ex, "Backup failed for server {ServerName}.", instance.Name);
                 return new LocalBackupResult { Success = false, Error = ex };
             }
             finally
             {
-                if (isRunning && instance.EngineType != EngineType.Bedrock)
-                {
-                    try
-                    {
-                        await _processRunner.SendCommandAsync(instance, "save-on");
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Failed to re-enable auto-save.");
-                    }
-                }
+                if (File.Exists(temporaryZip)) TryDeleteFile(temporaryZip, "incomplete world backup");
 
                 if (snapshotStageDir != null && Directory.Exists(snapshotStageDir))
                 {
@@ -364,27 +306,7 @@ namespace PocketMC.Infrastructure.Services
                 return Path.Combine(instance.Path, "worlds");
             }
 
-            if (instance.EngineType == EngineType.Bedrock)
-            {
-                string levelName = "Bedrock level";
-                if (TryGetProperty(instance.Path, "level-name", out var configuredLevelName) &&
-                    !string.IsNullOrWhiteSpace(configuredLevelName))
-                {
-                    levelName = configuredLevelName.Trim();
-                }
-
-                string safeLevelName = ValidateBedrockLevelName(levelName);
-                string worldsRoot = Path.Combine(instance.Path, "worlds");
-                string? resolved = PathSafety.ValidateContainedPath(worldsRoot, safeLevelName);
-                if (resolved == null)
-                {
-                    throw new InvalidDataException("Bedrock level-name resolves outside the worlds directory. Refusing backup/restore for safety.");
-                }
-
-                return resolved;
-            }
-
-            return Path.Combine(instance.Path, "world");
+            return WorldManager.ResolveWorldDirectory(instance.Path, instance.EngineType);
         }
 
         internal static string ValidateBedrockLevelName(string levelName)
@@ -452,89 +374,24 @@ namespace PocketMC.Infrastructure.Services
             }
         }
 
-        private async Task<bool> TrySyncSaveViaRconAsync(string serverDir, Action<string>? onProgress)
+        private async Task<RconClient?> ConnectToRconIfEnabledAsync(string serverDir)
         {
+            if (!TryGetProperty(serverDir, "enable-rcon", out var enabled) ||
+                !string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase)) return null;
+            TryGetProperty(serverDir, "rcon.port", out var portText);
+            TryGetProperty(serverDir, "rcon.password", out var password);
+            if (string.IsNullOrEmpty(password) || !int.TryParse(portText ?? "25575", out var port)) return null;
+            var client = new RconClient("127.0.0.1", port, password);
             try
             {
-                if (!TryGetProperty(serverDir, "enable-rcon", out var rconEnabled) || rconEnabled != "true") return false;
-
-                TryGetProperty(serverDir, "rcon.port", out var portStr);
-                TryGetProperty(serverDir, "rcon.password", out var password);
-
-                if (string.IsNullOrEmpty(password) || !int.TryParse(portStr ?? "25575", out int port)) return false;
-
-                onProgress?.Invoke("Connecting to RCON...");
-                using var rcon = new RconClient("127.0.0.1", port, password);
-                await rcon.ConnectAsync();
-
-                onProgress?.Invoke("Syncing via RCON: save-off");
-                await rcon.ExecuteCommandAsync("save-off");
-
-                onProgress?.Invoke("Syncing via RCON: save-all");
-                await rcon.ExecuteCommandAsync("save-all");
-
-                return true;
+                await client.ConnectAsync();
+                return client;
             }
             catch (Exception ex)
             {
-                _logger.LogDebug(ex, "RCON sync failed.");
-                return false;
-            }
-        }
-
-        private void CreateZipWithLockedFileSkip(string sourceDir, string zipPath, List<string> skippedFiles, IProgress<double>? progress)
-        {
-            using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
-            var allFiles = Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories);
-
-            long totalBytes = 0;
-            foreach (var filePath in allFiles)
-            {
-                if (!SkipFiles.Contains(Path.GetFileName(filePath)))
-                {
-                    totalBytes += new FileInfo(filePath).Length;
-                }
-            }
-
-            long copiedBytes = 0;
-            byte[] buffer = new byte[81920];
-
-            foreach (var filePath in allFiles)
-            {
-                string relativePath = Path.GetRelativePath(sourceDir, filePath);
-                string fileName = Path.GetFileName(filePath);
-
-                if (SkipFiles.Contains(fileName))
-                {
-                    skippedFiles.Add(relativePath);
-                    continue;
-                }
-
-                try
-                {
-                    var entry = archive.CreateEntry(relativePath, CompressionLevel.Fastest);
-                    using var entryStream = entry.Open();
-                    using var fileStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    
-                    int bytesRead;
-                    while ((bytesRead = fileStream.Read(buffer, 0, buffer.Length)) > 0)
-                    {
-                        entryStream.Write(buffer, 0, bytesRead);
-                        copiedBytes += bytesRead;
-                        if (totalBytes > 0)
-                        {
-                            progress?.Report((double)copiedBytes / totalBytes * 100);
-                        }
-                    }
-                }
-                catch (IOException)
-                {
-                    skippedFiles.Add(relativePath);
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    skippedFiles.Add(relativePath);
-                }
+                client.Dispose();
+                _logger.LogDebug(ex, "Unable to connect to RCON; using the local server console.");
+                return null;
             }
         }
 
@@ -545,6 +402,8 @@ namespace PocketMC.Infrastructure.Services
             IProgress<double>? progress = null)
         {
             using var operation = await _coordinator.AcquireAsync(instance.Path, requiresStopped: true);
+            if (_processRunner.TryGetRunningInfo(instance.Slug, out _, out var state) || state is "Starting" or "Stopping")
+                throw new InvalidOperationException("Stop the server before restoring worlds.");
             string worldDir = ResolveWorldDirectory(instance);
 
             if (string.IsNullOrWhiteSpace(backupZipPath) || !File.Exists(backupZipPath))
@@ -556,7 +415,7 @@ namespace PocketMC.Infrastructure.Services
             try
             {
                 using var archive = ZipFile.OpenRead(backupZipPath);
-                _ = archive.Entries.Count;
+                LocalWorldArchive.CheckZip(archive);
             }
             catch (Exception ex)
             {
@@ -594,96 +453,28 @@ namespace PocketMC.Infrastructure.Services
                 throw new InvalidDataException($"Failed to extract backup ZIP: {ex.Message}", ex);
             }
 
-            onProgress?.Invoke("Validating world structure...");
-            if (!HasLevelDat(stageDir) && instance.EngineType != EngineType.PocketMine)
-            {
-                await TryCleanDirectoryAsync(stageDir, "restore staging directory");
-                throw new InvalidDataException("Could not find level.dat in the backup. This doesn't appear to be a valid Minecraft world backup.");
-            }
-
-            var backupWorldDir = Path.Combine(instance.Path, $".restore-backup-{DateTime.Now:yyyyMMddHHmmss}");
-            if (Directory.Exists(backupWorldDir))
-            {
-                await TryCleanDirectoryAsync(backupWorldDir, "pre-existing restore backup directory");
-            }
-
-            bool oldWorldExisted = Directory.Exists(worldDir);
-            if (oldWorldExisted)
-            {
-                onProgress?.Invoke("Backing up current world...");
-                try
-                {
-                    Directory.Move(worldDir, backupWorldDir);
-                }
-                catch (Exception ex)
-                {
-                    await TryCleanDirectoryAsync(stageDir, "restore staging directory");
-                    throw new IOException($"Failed to backup current world: {ex.Message}", ex);
-                }
-            }
-
-            onProgress?.Invoke("Applying restored world...");
             try
             {
-                Directory.Move(stageDir, worldDir);
+                onProgress?.Invoke("Validating world structure...");
+                var replacements = LocalWorldArchive.Replacements(instance, worldDir, stageDir);
+                onProgress?.Invoke("Applying restored worlds...");
+                InstanceFileTransaction.Commit(instance.Path, replacements);
             }
-            catch (Exception ex)
-            {
-                onProgress?.Invoke("Restore failed, rolling back to original world...");
-                if (oldWorldExisted && Directory.Exists(backupWorldDir))
-                {
-                    try
-                    {
-                        if (Directory.Exists(worldDir))
-                        {
-                            await TryCleanDirectoryAsync(worldDir, "failed restore world directory");
-                        }
-                        Directory.Move(backupWorldDir, worldDir);
-                    }
-                    catch (Exception rollbackEx)
-                    {
-                        _logger.LogCritical(rollbackEx, "CRITICAL: Failed to roll back original world after restore failure.");
-                    }
-                }
-                await TryCleanDirectoryAsync(stageDir, "restore staging directory");
-                throw new IOException($"Failed to move restored world into place: {ex.Message}", ex);
-            }
-
-            if (oldWorldExisted && Directory.Exists(backupWorldDir))
-            {
-                onProgress?.Invoke("Cleaning up backup...");
-                try
-                {
-                    await FileUtils.CleanDirectoryAsync(backupWorldDir);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to clean up backup world directory at {BackupWorldDir}", backupWorldDir);
-                }
-            }
-
-            onProgress?.Invoke("World restored successfully!");
+            finally { await TryCleanDirectoryAsync(stageDir, "restore staging directory"); }
+            onProgress?.Invoke("Worlds restored successfully!");
         }
 
-        private bool HasLevelDat(string dir)
+        private void PruneOldBackups(string backupDirectory, ServerInstance instance)
         {
-            if (File.Exists(Path.Combine(dir, "level.dat")) || File.Exists(Path.Combine(dir, "level.dat_old")))
-                return true;
-
-            foreach (var subDir in Directory.GetDirectories(dir))
-            {
-                if (HasLevelDat(subDir))
-                    return true;
-            }
-
-            return false;
-        }
-
-        private void PruneOldBackups(string backupDirectory, int maxToKeep)
-        {
+            // A custom directory can hold several instances and unrelated archives.
+            // Only touch backup names this instance created; preserve legacy files.
+            var retained = instance.ExcludeManualBackupsFromKeepLimit
+                ? BackupManifest.Load(instance.Path).Entries.Where(e => e.Trigger == BackupTrigger.Manual).Select(e => e.FileName).ToHashSet(StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
+            int maxToKeep = Math.Max(1, instance.MaxBackupsToKeep);
             var files = new DirectoryInfo(backupDirectory)
-                .GetFiles("world-*.zip")
-                .OrderByDescending(f => f.CreationTime)
+                .GetFiles($"world-{instance.Id:N}-*.zip").Where(f => !retained.Contains(f.Name))
+                .OrderByDescending(f => f.CreationTimeUtc).ThenByDescending(f => f.Name, StringComparer.Ordinal)
                 .ToList();
 
             for (int i = maxToKeep; i < files.Count; i++)

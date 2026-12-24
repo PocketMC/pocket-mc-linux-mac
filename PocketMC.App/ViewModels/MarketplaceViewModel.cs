@@ -28,6 +28,8 @@ public partial class SearchResultItemViewModel : ObservableObject
 {
     public ModrinthHit Hit { get; }
     public string Provider { get; }
+    public bool IsDataPack { get; }
+    public bool IsResourcePack { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActionButtonText))]
@@ -44,13 +46,15 @@ public partial class SearchResultItemViewModel : ObservableObject
     private Avalonia.Media.Imaging.Bitmap? _iconBitmap;
 
     public string InitialLetter => Hit.Title.Length > 0 ? Hit.Title.Substring(0, 1).ToUpperInvariant() : "?";
-    public string ActionButtonText => IsInstalling ? "Installing..." : (IsInstalled ? "Reinstall" : "Install");
+    public string ActionButtonText => IsResourcePack ? (IsInstalling ? "Selecting..." : "Use pack") : IsInstalling ? "Installing..." : (IsInstalled ? "Reinstall" : "Install");
 
-    public SearchResultItemViewModel(ModrinthHit hit, bool isInstalled, string provider = "Modrinth")
+    public SearchResultItemViewModel(ModrinthHit hit, bool isInstalled, string provider = "Modrinth", bool isDataPack = false, bool isResourcePack = false)
     {
         Hit = hit;
         _isInstalled = isInstalled;
         Provider = provider;
+        IsDataPack = isDataPack;
+        IsResourcePack = isResourcePack;
     }
 
     public async Task LoadIconAsync(HttpClient httpClient)
@@ -118,6 +122,9 @@ public partial class MarketplaceViewModel : ObservableObject
     private readonly IDialogService? _dialogService;
 
     private int _currentOffset;
+    private int _searchGeneration;
+    private Action<string, string>? _onResourcePackSelected;
+    private Action<JavaResourcePackProfile>? _onResourceProfile;
     private bool _suppressAutoSearch;
     private Action<string>? _onMapDownloaded;
     private Action<string>? _onModpackDownloaded;
@@ -277,12 +284,14 @@ public partial class MarketplaceViewModel : ObservableObject
         _instance = new ServerInstance();
     }
 
-    public void Initialize(ServerInstance instance)
+    public void Initialize(ServerInstance instance, string? preferredType = null, Action<string, string>? onResourcePackSelected = null, Action<JavaResourcePackProfile>? onResourceProfile = null)
     {
         _suppressAutoSearch = true;
         try
         {
             Instance = instance;
+            _onResourcePackSelected = onResourcePackSelected;
+            _onResourceProfile = onResourceProfile;
             IsMapMode = false;
             IsModpackMode = false;
             _onMapDownloaded = null;
@@ -331,7 +340,12 @@ public partial class MarketplaceViewModel : ObservableObject
                 SearchPlaceholder = "Search mods/plugins...";
             }
 
-            SelectedType = Types.FirstOrDefault() ?? "Mods";
+            if (JavaDataPackLibrary.Supports(instance.EngineType))
+            {
+                Types.Add("Data packs");
+                if (_onResourcePackSelected != null) Types.Add("Resource packs");
+            }
+            SelectedType = preferredType != null && Types.Contains(preferredType) ? preferredType : Types.FirstOrDefault() ?? "Mods";
             SelectedSort = "Trending";
             ShowCurseForgeKeyPanel = false;
             IsEmptyResults = false;
@@ -344,15 +358,18 @@ public partial class MarketplaceViewModel : ObservableObject
         _ = InitializeMarketplaceAsync();
     }
 
-    public async Task InitializeForMapsAsync(ServerInstance instance, Action<string>? onMapDownloaded = null)
+    private string? _selectedMapWorld;
+    public async Task InitializeForMapsAsync(ServerInstance instance, Action<string>? onMapDownloaded = null, string? selectedLevelName = null)
     {
         _suppressAutoSearch = true;
         try
         {
             Instance = instance;
+            _onResourcePackSelected = null;
             IsMapMode = true;
             IsModpackMode = false;
             _onMapDownloaded = onMapDownloaded;
+            _selectedMapWorld = selectedLevelName;
             _onModpackDownloaded = null;
 
             Providers.Clear();
@@ -385,6 +402,7 @@ public partial class MarketplaceViewModel : ObservableObject
         {
             Instance = new ServerInstance { EngineType = EngineType.VanillaJava, EngineVersion = "*" };
             IsMapMode = false;
+            _onResourcePackSelected = null;
             IsModpackMode = true;
             _onModpackDownloaded = onModpackDownloaded;
             _onMapDownloaded = null;
@@ -586,6 +604,10 @@ public partial class MarketplaceViewModel : ObservableObject
 
     private async Task SearchInternalAsync(bool append)
     {
+        int generation = Interlocked.Increment(ref _searchGeneration);
+        string requestedProvider = SelectedProvider;
+        bool requestsPacks = !IsMapMode && !IsModpackMode && SelectedType == "Data packs";
+        bool requestsResources = !IsMapMode && !IsModpackMode && SelectedType == "Resource packs";
         if (!append)
         {
             _currentOffset = 0;
@@ -656,6 +678,13 @@ public partial class MarketplaceViewModel : ObservableObject
                     ? await _curseForgeService.SearchAsync("project_type:modpack", mcVersionArg, loaderArg, SearchQuery, _currentOffset)
                     : await _modrinthService.SearchAsync("project_type:modpack", mcVersionArg, loaders, sort, SearchQuery, _currentOffset);
             }
+            else if (requestsPacks || requestsResources)
+            {
+                string packType = requestsResources ? "project_type:resourcepack" : "project_type:datapack";
+                hits = requestedProvider == "CurseForge"
+                    ? await _curseForgeService.SearchAsync(packType, Instance.EngineVersion, "datapack", SearchQuery, _currentOffset)
+                    : await _modrinthService.SearchAsync(packType, Instance.EngineVersion, new[] { "datapack" }, MapSortKey(SelectedSort), SearchQuery, _currentOffset);
+            }
             else
             {
                 string apiType = SelectedType == "Plugins" ? "project_type:plugin" : "project_type:mod";
@@ -679,6 +708,7 @@ public partial class MarketplaceViewModel : ObservableObject
                 }
             }
 
+            if (generation != _searchGeneration) return;
             if (TryDetectCurseForgeKeyError(hits, out string keyTitle, out string keyDetail))
             {
                 DispatchOnUi(() =>
@@ -695,13 +725,14 @@ public partial class MarketplaceViewModel : ObservableObject
 
             DispatchOnUi(() =>
             {
+                if (generation != _searchGeneration) return;
                 foreach (var hit in hits)
                 {
                     if (!SearchResults.Any(r => string.Equals(r.Hit.Slug, hit.Slug, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(hit.Slug)))
                     {
                         bool isInstalled = !IsMapMode && !IsModpackMode &&
                                            InstalledAddons.Any(a => string.Equals(a.ProjectId, hit.ProjectId, StringComparison.OrdinalIgnoreCase));
-                        var itemVM = new SearchResultItemViewModel(hit, isInstalled, SelectedProvider);
+                        var itemVM = new SearchResultItemViewModel(hit, isInstalled, requestedProvider, requestsPacks, requestsResources);
                         SearchResults.Add(itemVM);
                         _ = itemVM.LoadIconAsync(_httpClient);
                     }
@@ -729,6 +760,7 @@ public partial class MarketplaceViewModel : ObservableObject
         {
             DispatchOnUi(() =>
             {
+                if (generation != _searchGeneration) return;
                 IsSearching = false;
                 IsLoadingMore = false;
             });
@@ -779,7 +811,7 @@ public partial class MarketplaceViewModel : ObservableObject
             return;
         }
 
-        string itemType = IsModpackMode ? "modpacks" : (SelectedType == "Plugins" ? "plugins" : "mods");
+        string itemType = IsModpackMode ? "modpacks" : SelectedType.ToLowerInvariant();
         EmptyStateDetail = string.IsNullOrEmpty(trimmed)
             ? $"No {itemType} matched the selected filter criteria. Try selecting 'Any' for loader or version."
             : $"No {itemType} matched \"{trimmed}\". Try checking for spelling errors or adjusting your filters.";
@@ -888,9 +920,59 @@ public partial class MarketplaceViewModel : ObservableObject
                 return;
             }
 
-            IAddonProvider provider = SelectedProvider == "CurseForge"
+            IAddonProvider provider = itemVM.Provider == "CurseForge"
                 ? _curseForgeService
                 : _modrinthService;
+
+            if (itemVM.IsResourcePack)
+            {
+                var selected = _onResourcePackSelected ?? throw new InvalidOperationException("Open the resource-pack browser from server settings.");
+                var targetInstance = Instance;
+                string id = itemVM.Hit.ProjectId;
+                MarketplaceVersion? version;
+                if (provider == _modrinthService) version = await _modrinthService.FindResourcePackAsync(id, targetInstance.EngineVersion);
+                else
+                {
+                    var info = await provider.GetProjectInfoAsync(id);
+                    version = info?.ProjectType == "resourcepack" ? await provider.GetLatestVersionAsync(id, targetInstance.EngineVersion, "") : null;
+                }
+                if (version == null || version.ProjectId != id || !version.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(version.ReleaseType, "release", StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(targetInstance.EngineVersion) && targetInstance.EngineVersion != "*" &&
+                      !version.GameVersions.Contains(targetInstance.EngineVersion, StringComparer.OrdinalIgnoreCase)) ||
+                    string.IsNullOrWhiteSpace(version.Sha1Hash) || !Uri.TryCreate(version.DownloadUrl, UriKind.Absolute, out var uri) ||
+                    uri.Scheme != Uri.UriSchemeHttps)
+                    throw new InvalidDataException("No compatible stable resource pack with a verified CDN URL and SHA-1 was found.");
+                var values = new Dictionary<string,string>();
+                if (!ServerResourcePackProperties.TryApply(values, version.DownloadUrl, version.Sha1Hash, false, out var error))
+                    throw new InvalidDataException(error);
+                if (ReferenceEquals(targetInstance, Instance))
+                {
+                    _onResourceProfile?.Invoke(JavaResourcePackProfile.FromVersion(version, provider.Name, targetInstance.EngineVersion));
+                    selected(values["resource-pack"], values["resource-pack-sha1"]);
+                    StatusText = "Pack selected. Save server settings to apply.";
+                    NavigateBack();
+                }
+                return;
+            }
+            if (itemVM.IsDataPack)
+            {
+                string id = itemVM.Hit.ProjectId;
+                if (string.IsNullOrWhiteSpace(id)) throw new InvalidDataException("This result lacks a provider project ID.");
+                var targetInstance = Instance;
+                if (_dialogService != null)
+                {
+                    var response = await _dialogService.ShowDialogAsync("Install data pack?",
+                        $"Install {itemVM.Hit.Title} and its required Java data packs into {targetInstance.Name}? Required disabled packs will be enabled. Extra companion types will be listed for your approval.",
+                        DialogType.Question, showCancel: true);
+                    if (response != DialogResult.Yes && response != DialogResult.Ok) { StatusText = "Installation cancelled."; return; }
+                }
+                int count = await new JavaDataPackMarketplace(_httpClient).InstallAsync(targetInstance, provider, id,
+                    approveCompanions: deps => PackCompanionConfirmation.AskAsync(_dialogService, deps));
+                itemVM.IsInstalled = true;
+                StatusText = count == 0 ? "These data packs are already installed." : $"Installed {count} pack component(s) into {targetInstance.Name}.";
+                return;
+            }
 
             string mcVersion = Instance.EngineVersion;
             var compat = IsModpackMode
@@ -1084,23 +1166,32 @@ public partial class MarketplaceViewModel : ObservableObject
 
         string safeName = SanitizeArchiveFileName(version.FileName);
         string tempZip = Path.Combine(Path.GetTempPath(), $"pmc_map_{Guid.NewGuid():N}_{safeName}");
-        await DownloadUrlToFileAsync(version.DownloadUrl, tempZip, new Progress<double>(p => ProgressPercent = p), CancellationToken.None);
-
-        if (_onMapDownloaded != null)
+        bool transferred = false;
+        try
         {
-            _onMapDownloaded.Invoke(tempZip);
-            NavigateBack();
-            return;
+            string? target = _onMapDownloaded == null && !string.IsNullOrWhiteSpace(Instance.Path)
+                ? WorldManager.ResolveWorldDirectory(Instance.Path, Instance.EngineType, _selectedMapWorld) : null;
+            if (target != null && Directory.Exists(target))
+            {
+                if (_dialogService == null) throw new InvalidOperationException("Confirmation is required to replace an existing world.");
+                var answer = await _dialogService.ShowDialogAsync("Replace world?", $"Replace “{Path.GetFileName(target)}” with “{itemVM.Hit.Title}”? Back up this world first.", DialogType.Warning, showCancel: true);
+                if (answer is not (DialogResult.Ok or DialogResult.Yes)) { StatusText = "Map import cancelled."; return; }
+            }
+            await DownloadUrlToFileAsync(version.DownloadUrl, tempZip, new Progress<double>(p => ProgressPercent = p), CancellationToken.None);
+            if (_onMapDownloaded != null)
+            {
+                _onMapDownloaded.Invoke(tempZip);
+                transferred = true; // the new-instance wizard now owns the archive
+                NavigateBack();
+                return;
+            }
+            if (_worldManager == null || target == null) throw new InvalidOperationException("Select a server before installing a map.");
+            await _worldManager.ImportWorldZipAsync(tempZip, target, knownInstanceRoot: Instance.Path, expectedEngine: Instance.EngineType);
+            StatusText = $"Imported map '{itemVM.Hit.Title}' into '{Path.GetFileName(target)}'.";
+            _dialogService?.ShowMessage("Map Imported", StatusText, DialogType.Information);
         }
+        finally { if (!transferred && File.Exists(tempZip)) try { File.Delete(tempZip); } catch (IOException) { } }
 
-        if (_worldManager != null && !string.IsNullOrWhiteSpace(Instance.Path))
-        {
-            string targetWorld = WorldManager.ResolveWorldDirectory(Instance.Path, Instance.EngineType);
-            await _worldManager.ImportWorldZipAsync(tempZip, targetWorld);
-            try { File.Delete(tempZip); } catch { }
-            StatusText = $"Imported map '{itemVM.Hit.Title}' cleanly.";
-            _dialogService?.ShowMessage("Map Imported", $"World '{itemVM.Hit.Title}' imported successfully into {Instance.Name}.", DialogType.Information);
-        }
     }
 
     private async Task<string?> DownloadTempModpackAsync(ResolvedDependency rootItem)

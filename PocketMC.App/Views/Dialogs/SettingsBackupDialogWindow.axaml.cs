@@ -62,7 +62,7 @@ public partial class SettingsBackupDialogWindow : Window
         if (_mode == SettingsBackupMode.Export)
         {
             TxtTitle.Text = "Export Settings Backup";
-            TxtSubtitle.Text = "Select configuration categories and credentials to include in the backup file.";
+            TxtSubtitle.Text = "This JSON file is not encrypted. Credentials are excluded unless you select them individually. Do not share a backup containing credentials.";
             BtnAction.Content = "Export Backup...";
             HeaderIcon.Kind = LucideIconKind.Download;
         }
@@ -122,7 +122,7 @@ public partial class SettingsBackupDialogWindow : Window
             Description = "Saved API keys for Gemini, OpenAI, Anthropic, or Ollama Cloud.",
             IconKind = LucideIconKind.Key,
             IsSensitive = true,
-            IsSelected = true
+            IsSelected = false
         });
 
         Categories.Add(new SettingsCategoryItem
@@ -132,18 +132,31 @@ public partial class SettingsBackupDialogWindow : Window
             Description = "Personal API key for downloading Minecraft mods and modpacks.",
             IconKind = LucideIconKind.Flame,
             IsSensitive = true,
-            IsSelected = true
+            IsSelected = false
         });
 
         Categories.Add(new SettingsCategoryItem
         {
             CategoryKey = "Discord",
             Title = "Discord Rich Presence",
-            Description = "Discord status presence toggles, bot configuration.",
+            Description = "Discord presence settings and linked account credentials.",
             IconKind = LucideIconKind.MessageSquare,
-            IsSelected = true
+            IsSensitive = true,
+            IsSelected = false
         });
 
+        Categories.Add(new SettingsCategoryItem
+        {
+            CategoryKey = "StoragePaths", Title = "Storage paths",
+            Description = "Custom data and backup locations. Check that these exist on the destination device.",
+            IconKind = LucideIconKind.SlidersHorizontal, IsSelected = true
+        });
+        Categories.Add(new SettingsCategoryItem
+        {
+            CategoryKey = "PlayitTunnel", Title = "Playit game tunnel credentials",
+            Description = "Includes the paired agent secret. Never share this file or import it on an untrusted device.",
+            IconKind = LucideIconKind.Key, IsSensitive = true, IsSelected = false
+        });
         Categories.Add(new SettingsCategoryItem
         {
             CategoryKey = "CloudBackups",
@@ -151,23 +164,23 @@ public partial class SettingsBackupDialogWindow : Window
             Description = "Google Drive, OneDrive, and Dropbox OAuth synchronization credentials.",
             IconKind = LucideIconKind.Cloud,
             IsSensitive = true,
-            IsSelected = true
+            IsSelected = false
         });
 
         Categories.Add(new SettingsCategoryItem
         {
             CategoryKey = "RemoteControl",
             Title = "Remote Control Web Panel",
-            Description = "Port, binding address, authenticated administrator account, and sessions.",
+            Description = "Dashboard configuration and saved user credentials. Active sessions are not exported.",
             IconKind = LucideIconKind.Smartphone,
             IsSensitive = true,
-            IsSelected = true
+            IsSelected = false
         });
     }
 
     private void SelectAll_Click(object? sender, RoutedEventArgs e)
     {
-        foreach (var item in Categories) item.IsSelected = true;
+        foreach (var item in Categories) if (!item.IsSensitive) item.IsSelected = true;
     }
 
     private void DeselectAll_Click(object? sender, RoutedEventArgs e)
@@ -198,9 +211,16 @@ public partial class SettingsBackupDialogWindow : Window
 
             if (file != null)
             {
-                var package = _backupService.CreateBackupPackage(_settingsService.Settings, selectedCategories);
-                _backupService.ExportToFile(file.Path.LocalPath, package);
-                Close(true);
+                try
+                {
+                    var package = _backupService.CreateBackupPackage(_settingsService.Settings, selectedCategories);
+                    _backupService.ExportToFile(file.Path.LocalPath, package);
+                    Close(true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    TxtSubtitle.Text = "Could not save the backup. Choose a regular file in a writable folder.";
+                }
             }
         }
         else if (_mode == SettingsBackupMode.Import && _importedPackage != null)
@@ -226,6 +246,8 @@ public partial class SettingsBackupDialogWindow : Window
                 case "CurseForge": cat.IncludeCurseForgeApiKey = item.IsSelected; break;
                 case "Discord": cat.IncludeDiscord = item.IsSelected; break;
                 case "CloudBackups": cat.IncludeCloudBackups = item.IsSelected; break;
+                case "StoragePaths": cat.IncludeStoragePaths = item.IsSelected; break;
+                case "PlayitTunnel": cat.IncludePlayitTunnel = item.IsSelected; break;
                 case "RemoteControl": cat.IncludeRemoteControl = item.IsSelected; break;
             }
         }

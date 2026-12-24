@@ -17,15 +17,20 @@ using PocketMC.Infrastructure.Configuration;
 using PocketMC.RemoteControl.Models;
 using PocketMC.RemoteControl.Services;
 using QRCoder;
+using PocketMC.App.Localization;
 
 namespace PocketMC.App.ViewModels;
 
 public sealed partial class RemoteControlViewModel : ObservableObject, IDisposable
 {
+    private readonly IInstanceService? _instanceService;
+    private IReadOnlyList<ServerInstance> _instanceChoices = Array.Empty<ServerInstance>();
+
     public sealed record RemoteAccessModeOption(RemoteAccessMode Mode, string Label);
 
     public static IReadOnlyList<RemoteAccessModeOption> RemoteAccessModeOptions { get; } =
     [
+        new(RemoteAccessMode.LanOnly, "Local network only"),
         new(RemoteAccessMode.CloudflaredQuickTunnel, "Cloudflare Quick Tunnel"),
         new(RemoteAccessMode.PlayitHttpsTunnel, "PlayIt Premium HTTPS")
     ];
@@ -50,8 +55,12 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
     private readonly RemoteAuthenticationService _authService;
     private readonly LocalNetworkAddressService _networkAddressService;
     private readonly IDialogService? _dialogService;
+    private readonly DiscordAssociationService? _discord;
+    [ObservableProperty] private string _discordLinkInput = string.Empty;
+    [ObservableProperty] private string _discordStatus = string.Empty;
     private CancellationTokenSource? _statusCts;
     private bool _isRestarting;
+    private bool _restartPending;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneralTab))]
@@ -77,7 +86,20 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
     private int _port;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCloudflareMode))]
     private RemoteAccessMode _accessMode;
+
+    public bool IsCloudflareMode => AccessMode == RemoteAccessMode.CloudflaredQuickTunnel;
+
+    // These are global caps. An operator also needs the corresponding per-account grant.
+    [ObservableProperty] private bool _allowRemoteConsoleCommands;
+    [ObservableProperty] private bool _allowRemotePlayerActions;
+    [ObservableProperty] private bool _allowRemoteServerSettings;
+    [ObservableProperty] private bool _allowRemoteServerAddons;
+    [ObservableProperty] private bool _allowRemoteFileManager;
+    [ObservableProperty] private bool _allowRemoteServerBackups;
+    [ObservableProperty]
+    private bool _restoreCloudflareDashboardOnLaunch;
 
     [ObservableProperty]
     private bool _requireAuthentication;
@@ -165,9 +187,11 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         RemoteControlCoordinator coordinator,
         RemoteAuthenticationService authService,
         LocalNetworkAddressService networkAddressService,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null, IInstanceService? instanceService = null, DiscordAssociationService? discord = null)
     {
         _settingsService = settingsService;
+        _instanceService = instanceService;
+        _discord = discord;
         _coordinator = coordinator;
         _authService = authService;
         _networkAddressService = networkAddressService;
@@ -176,20 +200,27 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         var remote = _settingsService.Settings.RemoteControl;
         _isEnabled = remote.Enabled;
         _port = remote.Port <= 0 ? 25580 : remote.Port;
+        _allowRemoteConsoleCommands = remote.AllowRemoteConsoleCommands;
+        _allowRemotePlayerActions = remote.AllowRemotePlayerActions;
+        _allowRemoteServerSettings = remote.AllowRemoteServerSettings;
+        _allowRemoteServerAddons = remote.AllowRemoteServerAddons;
+        _allowRemoteFileManager = remote.AllowRemoteFileManager;
+        _allowRemoteServerBackups = remote.AllowRemoteServerBackups;
         _requireAuthentication = remote.RequireAuthentication;
         _username = remote.Username;
-        _accessMode = remote.AccessMode == RemoteAccessMode.LanOnly
-            ? RemoteAccessMode.CloudflaredQuickTunnel
-            : remote.AccessMode;
+        _accessMode = remote.AccessMode;
+        _restoreCloudflareDashboardOnLaunch = remote.RestoreCloudflareDashboardOnLaunch;
 
-        _isDiscordLinked = !string.IsNullOrEmpty(_settingsService.Settings.DiscordUserId);
-        _enableDiscordNotifications = _settingsService.Settings.EnableDiscordNotifications;
+        _isDiscordLinked = discord?.IsLinked == true;
+        if (!_isDiscordLinked && !string.IsNullOrEmpty(_settingsService.Settings.DiscordUserId))
+            _discordStatus = L.T("Reconnect using /link to authorize this device.");
+        _enableDiscordNotifications = _isDiscordLinked && _settingsService.Settings.EnableDiscordNotifications;
 
         if (remote.Users != null)
         {
             foreach (var user in remote.Users)
             {
-                Users.Add(new RemoteControlUserViewModel(user, () => SaveSettings()));
+                Users.Add(new RemoteControlUserViewModel(user));
             }
         }
 
@@ -223,14 +254,13 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         {
             var result = await _dialogService.PromptCredentialsAsync(
                 "Setup Admin Credentials",
-                "Remote Control requires authentication to be secure. Please set up the primary admin account, or turn off authentication to continue without it.",
+                "Remote Control requires authentication to be secure. Set up the owner account to continue. Cancel leaves Remote Control off.",
                 askUsername,
                 askPassword);
 
             if (result.Username == null && result.Password == null)
             {
-                RequireAuthentication = false;
-                SaveAndRestart();
+                IsEnabled = false;
                 break;
             }
 
@@ -249,6 +279,12 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         }
     }
 
+    partial void OnRestoreCloudflareDashboardOnLaunchChanged(bool value)
+    {
+        _settingsService.Settings.RemoteControl.RestoreCloudflareDashboardOnLaunch = value;
+        _settingsService.Save();
+    }
+
     partial void OnPortChanged(int value)
     {
         SaveAndRestart();
@@ -260,13 +296,20 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         SaveAndRestart();
     }
 
+    partial void OnAllowRemoteConsoleCommandsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteConsoleCommands = value; _settingsService.Save(); }
+    partial void OnAllowRemotePlayerActionsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemotePlayerActions = value; _settingsService.Save(); }
+    partial void OnAllowRemoteServerSettingsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteServerSettings = value; _settingsService.Save(); }
+    partial void OnAllowRemoteServerAddonsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteServerAddons = value; _settingsService.Save(); }
+    partial void OnAllowRemoteFileManagerChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteFileManager = value; _settingsService.Save(); }
+    partial void OnAllowRemoteServerBackupsChanged(bool value) { _settingsService.Settings.RemoteControl.AllowRemoteServerBackups = value; _settingsService.Save(); }
+
     partial void OnRequireAuthenticationChanged(bool value)
     {
         if (value)
         {
             _settingsService.Settings.RemoteControl.SecurityStamp = Guid.NewGuid().ToString();
         }
-        SaveSettings();
+        SaveAndRestart();
         OnPropertyChanged(nameof(IsOwnerSetupVisible));
     }
 
@@ -285,6 +328,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
             Password = string.Empty;
             _settingsService.Settings.RemoteControl.Username = null;
             _settingsService.Settings.RemoteControl.PasswordHash = null;
+            _settingsService.Settings.RemoteControl.SecurityStamp = Guid.NewGuid().ToString();
 
             _settingsService.Save();
             OnPropertyChanged(nameof(IsPasswordSet));
@@ -334,6 +378,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         Username = trimmedAdminUsername;
         _settingsService.Settings.RemoteControl.Username = trimmedAdminUsername;
         _settingsService.Settings.RemoteControl.PasswordHash = _authService.HashPassword(Password);
+        Password = string.Empty;
         _settingsService.Settings.RemoteControl.SecurityStamp = Guid.NewGuid().ToString();
 
         _settingsService.Save();
@@ -344,6 +389,17 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         IsAdminCredentialsExpanded = false;
     }
 
+    public async Task RefreshInstanceChoicesAsync()
+    {
+        if (_instanceService == null) return;
+        try
+        {
+            _instanceChoices = (await _instanceService.ListInstancesAsync()).ToArray();
+            foreach (var user in Users) user.SetInstances(_instanceChoices);
+        }
+        catch (Exception) { SetStatus("Couldn't load the servers. Existing access has not changed.", true); }
+    }
+
     [RelayCommand]
     private void AddUser()
     {
@@ -351,7 +407,8 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         {
             Username = $"User_{Users.Count + 1}"
         };
-        var userVm = new RemoteControlUserViewModel(user, () => SaveSettings()) { IsEditing = true };
+        var userVm = new RemoteControlUserViewModel(user) { IsEditing = true };
+        userVm.SetInstances(_instanceChoices);
         Users.Add(userVm);
         SelectedUser = userVm;
     }
@@ -441,7 +498,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
             {
                 user.Username = trimmedUsername;
                 user.SavedUsername = trimmedUsername;
-                user.Model.Username = trimmedUsername;
+                user.ApplyToModel();
                 user.IsEditing = false;
                 if (!SaveSettings()) return;
                 SetStatus($"User '{user.Username}' updated successfully.", false);
@@ -456,6 +513,8 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         user.Username = trimmedUsername;
         user.SavedUsername = trimmedUsername;
         user.PasswordHash = hashed;
+        user.Password = "";
+        user.ApplyToModel();
         user.IsEditing = false;
 
         if (!SaveSettings()) return;
@@ -498,8 +557,8 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
 
     public async void SaveAndRestart()
     {
-        if (_isRestarting) return;
         if (!SaveSettings()) return;
+        if (_isRestarting) { _restartPending = true; return; }
 
         _isRestarting = true;
         SetStatus(string.Empty, false);
@@ -508,7 +567,7 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         {
             if (IsEnabled)
             {
-                IsLoadingPublicUrl = true;
+                IsLoadingPublicUrl = AccessMode != RemoteAccessMode.LanOnly;
                 PublicUrlErrorText = null;
                 PublicUrl = null;
                 PublicUrlProviderName = AccessMode switch
@@ -531,7 +590,12 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         finally
         {
             _isRestarting = false;
-            UpdateStatus();
+            if (_restartPending)
+            {
+                _restartPending = false;
+                SaveAndRestart();
+            }
+            else UpdateStatus();
         }
     }
 
@@ -651,6 +715,51 @@ public sealed partial class RemoteControlViewModel : ObservableObject, IDisposab
         {
             await desktop.MainWindow.Clipboard.SetTextAsync(text);
         }
+    }
+
+    [RelayCommand]
+    private Task LinkDiscordAsync()
+    {
+        var input = DiscordLinkInput.Trim();
+        DiscordLinkInput = string.Empty;
+        return ConfirmDiscordAssociationAsync(input);
+    }
+
+    public async Task ConfirmDiscordAssociationAsync(string input)
+    {
+        if (_discord == null || _dialogService == null) return;
+        var result = await _discord.LinkAsync(input, async (userId, host) =>
+            await _dialogService.ShowDialogAsync(L.T("Authorize Discord link?"),
+                L.F("Ask {0} to assign the PocketMC role to Discord account {1}? Only continue if this is your account. Dashboard direct messages stay off until you choose to enable them.", host, userId),
+                DialogType.Question, primaryButtonText: L.T("Link this account"), secondaryButtonText: L.T("Cancel")) == DialogResult.Yes);
+        IsDiscordLinked = _discord.IsLinked;
+        EnableDiscordNotifications = IsDiscordLinked && _settingsService.Settings.EnableDiscordNotifications;
+        DiscordStatus = result switch
+        {
+            DiscordLinkResult.Linked => L.T("Account linked. You can now turn on dashboard direct messages."),
+            DiscordLinkResult.Declined => L.T("Link cancelled. Your account settings did not change."),
+            DiscordLinkResult.Invalid => L.T("Not a valid PocketMC bot link. Get a fresh link with /link."),
+            DiscordLinkResult.Busy => L.T("Another Discord account action is in progress."),
+            DiscordLinkResult.LocalSaveFailed => L.T("The bot accepted the role, but this device could not save the new link."),
+            _ => L.T("Could not complete the link. Check your connection and get a fresh /link if needed.")
+        };
+    }
+
+    [RelayCommand]
+    private async Task UnlinkDiscordAsync()
+    {
+        if (_discord == null || _dialogService == null) return;
+        if (await _dialogService.ShowDialogAsync(L.T("Forget Discord link?"),
+            L.T("Stop dashboard messages and remove this device’s saved connection? Your role on Discord will not change."),
+            DialogType.Question, primaryButtonText: L.T("Forget link"), secondaryButtonText: L.T("Cancel")) != DialogResult.Yes) return;
+        try
+        {
+            await _discord.UnlinkAsync();
+            IsDiscordLinked = false;
+            EnableDiscordNotifications = false;
+            DiscordStatus = L.T("Discord link removed from this device.");
+        }
+        catch { DiscordStatus = L.T("Could not save the change. Your link has not been removed."); }
     }
 
     [RelayCommand]

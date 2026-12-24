@@ -17,9 +17,11 @@ using PocketMC.Infrastructure.Services;
 
 namespace PocketMC.App.ViewModels
 {
-    public partial class PlayerManagementViewModel : ObservableObject, IDisposable
+    public partial class PlayerManagementViewModel : ObservableObject, IDisposable, Navigation.IActiveDesktopRoute
     {
         private readonly IInstanceService _instanceService;
+        private readonly PlayerGamemodeStore _gamemodes = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid,string),TaskCompletionSource<string>> _pendingGamemodes = new();
         private readonly IPlayerService _playerService;
         private readonly IProcessRunner _processRunner;
         private readonly BanSidecarService _banSidecarService;
@@ -61,6 +63,7 @@ namespace PocketMC.App.ViewModels
         [NotifyPropertyChangedFor(nameof(EmptyOnlineText))]
         private bool _isServerOnline;
 
+        [ObservableProperty] private string _actionError = string.Empty;
         public bool IsOnlineTabSelected => SelectedTabIndex == 0;
         public bool IsBanTabSelected => SelectedTabIndex == 1;
         public bool IsWhitelistTabSelected => SelectedTabIndex == 2;
@@ -133,17 +136,43 @@ namespace PocketMC.App.ViewModels
             });
             GoBackCommand = new RelayCommand(GoBack);
 
+            SetRouteActive(true);
+        }
+
+        private bool _routeActive;
+        public void SetRouteActive(bool active)
+        {
+            if (_disposed || _routeActive == active) return;
+            _routeActive = active;
+            if (!active)
+            {
+                _timer?.Stop();
+                _timer = null;
+                DetachWatcher();
+                if (_consoleLogService != null) _consoleLogService.LogReceived -= OnConsoleLogReceived;
+                _processRunner.StateChanged -= OnProcessStateChanged;
+                foreach (var pending in _pendingGamemodes.Values) pending.TrySetCanceled();
+                return;
+            }
             if (_consoleLogService != null)
             {
                 _consoleLogService.LogReceived += OnConsoleLogReceived;
             }
 
             _processRunner.StateChanged += OnProcessStateChanged;
+            if (SelectedInstance != null) Initialize(SelectedInstance);
         }
 
         public void Initialize(ServerInstance instance)
         {
+            if (SelectedInstance?.Id != instance.Id)
+            {
+                foreach(var pending in _pendingGamemodes.Values) pending.TrySetCanceled();
+                _pendingGamemodes.Clear();
+                OnlinePlayerCards.Clear();
+            }
             SelectedInstance = instance;
+            if (!_routeActive) return;
             UpdateOnlineStatus();
             LoadWhitelistEnabledState();
             SetupWatcher();
@@ -166,51 +195,40 @@ namespace PocketMC.App.ViewModels
             }
         }
 
-        public void LoadLists()
-        {
-            if (SelectedInstance == null) return;
-
-            UpdateOnlineStatus();
-            LoadWhitelistEnabledState();
-
-            var online = _playerService.GetOnlinePlayersAsync(SelectedInstance).GetAwaiter().GetResult();
-            var wl = _playerService.GetWhitelistAsync(SelectedInstance).GetAwaiter().GetResult();
-            var opsList = _playerService.GetOpsAsync(SelectedInstance).GetAwaiter().GetResult();
-            var bannedEntries = LoadBannedEntries();
-
-            lock (_collectionLock)
-            {
-                ApplyCollections(online, wl, opsList, bannedEntries);
-            }
-        }
-
         public async Task LoadListsAsync()
         {
-            if (_disposed || SelectedInstance == null) return;
+            if (!_routeActive || _disposed || SelectedInstance == null) return;
 
             await _loadLock.WaitAsync();
             try
             {
-                if (_disposed || SelectedInstance == null) return;
+                if (!_routeActive || _disposed || SelectedInstance == null) return;
 
-                var online = await _playerService.GetOnlinePlayersAsync(SelectedInstance);
-                var wl = await _playerService.GetWhitelistAsync(SelectedInstance);
-                var opsList = await _playerService.GetOpsAsync(SelectedInstance);
-                var bannedEntries = await Task.Run(LoadBannedEntries);
+                var instance=SelectedInstance;
+                var online = await _playerService.GetOnlinePlayersAsync(instance);
+                var wl = await _playerService.GetWhitelistAsync(instance);
+                var opsList = await _playerService.GetOpsAsync(instance);
+                var bannedEntries = await Task.Run(()=>LoadBannedEntries(instance));
+                var savedModes = await Task.Run(()=>_gamemodes.ReadAsync(instance,online));
 
                 if (_disposed) return;
 
                 PostToUi(() =>
                 {
-                    if (_disposed) return;
+                    if (!_routeActive || _disposed || SelectedInstance?.Id != instance.Id) return;
                     lock (_collectionLock)
                     {
                         UpdateOnlineStatus();
                         LoadWhitelistEnabledState();
                         ApplyCollections(online, wl, opsList, bannedEntries);
+                        foreach(var card in OnlinePlayerCards)
+                            if(string.IsNullOrEmpty(card.ConfirmedGameMode) && !card.IsGamemodeLoading &&
+                                savedModes.TryGetValue(card.Name,out var savedMode)) card.SetGameModeFromServer(savedMode);
                     }
                 });
             }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+            { PostToUi(()=>ActionError=$"Could not read player data: {ex.Message}"); }
             finally
             {
                 _loadLock.Release();
@@ -314,16 +332,15 @@ namespace PocketMC.App.ViewModels
             OnPropertyChanged(nameof(HasWhitelistedPlayers));
         }
 
-        private List<BannedPlayerEntry> LoadBannedEntries()
+        private List<BannedPlayerEntry> LoadBannedEntries(ServerInstance instance)
         {
             var entries = new List<BannedPlayerEntry>();
-            if (SelectedInstance == null) return entries;
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _fileLock.Wait();
             try
             {
-                var jsonPath = Path.Combine(SelectedInstance.Path, "banned-players.json");
+                var jsonPath = Path.Combine(instance.Path, "banned-players.json");
                 if (File.Exists(jsonPath))
                 {
                     try
@@ -358,7 +375,7 @@ namespace PocketMC.App.ViewModels
 
                 foreach (string txtName in new[] { "banned-players.txt", "banned.txt" })
                 {
-                    var txtPath = Path.Combine(SelectedInstance.Path, txtName);
+                    var txtPath = Path.Combine(instance.Path, txtName);
                     if (!File.Exists(txtPath)) continue;
 
                     try
@@ -386,11 +403,11 @@ namespace PocketMC.App.ViewModels
                     catch { }
                 }
 
-                if (SelectedInstance.EngineType == EngineType.Bedrock)
+                if (instance.EngineType == EngineType.Bedrock)
                 {
                     try
                     {
-                        var sidecarBans = _banSidecarService.GetBannedPlayersAsync(SelectedInstance.Path).GetAwaiter().GetResult();
+                        var sidecarBans = _banSidecarService.GetBannedPlayersAsync(instance.Path).GetAwaiter().GetResult();
                         foreach (var b in sidecarBans)
                         {
                             if (!string.IsNullOrWhiteSpace(b.Name) && seen.Add(b.Name))
@@ -531,29 +548,37 @@ namespace PocketMC.App.ViewModels
         {
             if (SelectedInstance == null || string.IsNullOrWhiteSpace(player.Name)) return;
 
-            bool targetOp = !player.IsOp;
-            string formatted = CommandFormatter.FormatPlayerName(player.Name, SelectedInstance.EngineType.ToString());
-            if (targetOp)
-            {
-                await _playerService.AddOpAsync(SelectedInstance, player.Name);
-                await SendConsoleCommand($"op {formatted}");
-            }
-            else
-            {
-                await _playerService.RemoveOpAsync(SelectedInstance, player.Name);
-                await SendConsoleCommand($"deop {formatted}");
-            }
-
-            await LoadListsAsync();
+            if (player.IsOp) await RemoveOpPlayerAsync(player.Name);
+            else await WithPlayerAsync(player.Name,async (i,n,formatted)=> { await _playerService.AddOpAsync(i,n); await SendConsoleCommand($"op {formatted}"); });
         }
 
         private async Task ChangePlayerGamemodeAsync(PlayerViewModel player, string mode)
         {
-            if (SelectedInstance == null || string.IsNullOrWhiteSpace(player.Name)) return;
-
-            string formatted = CommandFormatter.FormatPlayerName(player.Name, SelectedInstance.EngineType.ToString());
-            await SendConsoleCommand($"gamemode {mode} {formatted}");
-            player.SetGameModeFromServer(mode);
+            var instance=SelectedInstance;
+            if(instance==null || !Running(instance) || !player.GameModes.Contains(mode) ||
+                !CommandFormatter.TryFormatPlayerName(player.Name,instance.EngineType.ToString(),out var formatted))
+            {
+                player.SetGameModeFromServer(player.ConfirmedGameMode); return;
+            }
+            var key=(instance.Id,player.Name.ToUpperInvariant());
+            var confirmation=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if(!_pendingGamemodes.TryAdd(key,confirmation)) return;
+            try
+            {
+                ActionError=string.Empty;
+                await _processRunner.SendCommandAsync(instance,$"gamemode {mode} {formatted}");
+                var actual=await confirmation.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                if(SelectedInstance?.Id==instance.Id) player.SetGameModeFromServer(actual);
+            }
+            catch(Exception ex) when(ex is TimeoutException or OperationCanceledException or IOException or InvalidOperationException)
+            {
+                if(!_disposed && SelectedInstance?.Id==instance.Id)
+                {
+                    player.SetGameModeFromServer(player.ConfirmedGameMode);
+                    ActionError="The server did not confirm that gamemode change.";
+                }
+            }
+            finally { _pendingGamemodes.TryRemove(key,out _); }
         }
 
         private async Task<bool> SubmitPlayerReasonAsync(PlayerViewModel player, string action, string reason)
@@ -583,8 +608,7 @@ namespace PocketMC.App.ViewModels
                 }
                 else if (!IsServerOnline)
                 {
-                    var txtPath = Path.Combine(SelectedInstance.Path, "banned-players.txt");
-                    await File.AppendAllTextAsync(txtPath, player.Name + Environment.NewLine);
+                    await OfflinePlayerBanStore.ChangeAsync(SelectedInstance,player.Name,reason,true,_playerService as IPlayerIdentityResolver);
                 }
             }
 
@@ -596,7 +620,7 @@ namespace PocketMC.App.ViewModels
         {
             DetachWatcher();
 
-            if (_disposed || SelectedInstance == null || !Directory.Exists(SelectedInstance.Path)) return;
+            if (!_routeActive || _disposed || SelectedInstance == null || !Directory.Exists(SelectedInstance.Path)) return;
 
             _watcher = new FileSystemWatcher(SelectedInstance.Path)
             {
@@ -659,10 +683,15 @@ namespace PocketMC.App.ViewModels
                 return;
             }
 
-            if (PlayerGamemodeLogParser.TryParse(line, out var ev) && ev != null)
+            var instance=SelectedInstance;
+            if (PlayerGamemodeLogParser.TryParse(line, out var ev) && ev != null &&
+                CommandFormatter.IsValidPlayerName(ev.PlayerName,instance.EngineType.ToString()))
             {
+                if(_pendingGamemodes.TryGetValue((instance.Id,ev.PlayerName.ToUpperInvariant()),out var confirmation))
+                    confirmation.TrySetResult(ev.Gamemode);
                 PostToUi(() =>
                 {
+                    if(_disposed || SelectedInstance?.Id!=instance.Id) return;
                     var card = OnlinePlayerCards.FirstOrDefault(p => string.Equals(p.Name, ev.PlayerName, StringComparison.OrdinalIgnoreCase));
                     card?.SetGameModeFromServer(ev.Gamemode);
                 });
@@ -698,126 +727,50 @@ namespace PocketMC.App.ViewModels
             }
         }
 
-        private async Task KickPlayerAsync(string? username)
+        private async Task WithPlayerAsync(string? name, Func<ServerInstance,string,string,Task> operation)
         {
-            if (string.IsNullOrWhiteSpace(username)) return;
-            await SendConsoleCommand($"kick {username}");
-            await LoadListsAsync();
+            var instance=SelectedInstance;
+            if (instance==null || string.IsNullOrWhiteSpace(name)) return;
+            ActionError=string.Empty;
+            if (!CommandFormatter.TryFormatPlayerName(name,instance.EngineType.ToString(),out var formatted))
+            { ActionError="Choose a valid player name."; return; }
+            try { await operation(instance,name.Trim(),formatted); await LoadListsAsync(); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or JsonException)
+            { ActionError=ex.Message; }
         }
-
-        private async Task BanPlayerAsync(string? username)
+        private bool Running(ServerInstance instance) =>
+            _processRunner.TryGetRunningInfo(instance.Slug,out _,out var state) && state is "Running" or "Online";
+        private Task KickPlayerAsync(string? username) => WithPlayerAsync(username,(_,_,player)=>SendConsoleCommand($"kick {player}"));
+        private Task BanPlayerAsync(string? username) => WithPlayerAsync(username ?? NewBanPlayer,async (i,name,player)=>
         {
-            var target = username ?? NewBanPlayer;
-            if (string.IsNullOrWhiteSpace(target)) return;
-            await SendConsoleCommand($"ban {target}");
-
-            if (SelectedInstance != null)
-            {
-                if (SelectedInstance.EngineType == EngineType.Bedrock)
-                {
-                    await _banSidecarService.AddBanAsync(SelectedInstance.Path, target, "Banned by administrator");
-                }
-                else
-                {
-                    bool isRunning = _processRunner.TryGetRunningInfo(SelectedInstance.Slug, out _, out string state);
-                    if (!isRunning || state != "Running")
-                    {
-                        await _fileLock.WaitAsync();
-                        try
-                        {
-                            var txtPath = Path.Combine(SelectedInstance.Path, "banned-players.txt");
-                            await File.AppendAllTextAsync(txtPath, target + Environment.NewLine);
-                        }
-                        finally
-                        {
-                            _fileLock.Release();
-                        }
-                    }
-                }
-            }
-
-            NewBanPlayer = string.Empty;
-            await LoadListsAsync();
-        }
-
-        private async Task UnbanPlayerAsync(string? username)
+            const string reason="Banned by administrator";
+            if (i.EngineType==EngineType.Bedrock) await _banSidecarService.AddBanAsync(i.Path,name,reason);
+            else if (!Running(i)) await OfflinePlayerBanStore.ChangeAsync(i,name,reason,true,_playerService as IPlayerIdentityResolver);
+            if (Running(i)) foreach(var cmd in PlayerActionCommandBuilder.BuildSubmitCommands("Ban",player,i.EngineType.ToString(),reason)) await SendConsoleCommand(cmd);
+            NewBanPlayer=string.Empty;
+        });
+        private Task UnbanPlayerAsync(string? username) => WithPlayerAsync(username,async (i,name,player)=>
         {
-            if (string.IsNullOrWhiteSpace(username)) return;
-            await SendConsoleCommand($"pardon {username}");
-
-            if (SelectedInstance != null)
-            {
-                if (SelectedInstance.EngineType == EngineType.Bedrock)
-                {
-                    await _banSidecarService.RemoveBanAsync(SelectedInstance.Path, username);
-                }
-                else
-                {
-                    bool isRunning = _processRunner.TryGetRunningInfo(SelectedInstance.Slug, out _, out string state);
-                    if (!isRunning || state != "Running")
-                    {
-                        await _fileLock.WaitAsync();
-                        try
-                        {
-                            var txtPath = Path.Combine(SelectedInstance.Path, "banned-players.txt");
-                            if (File.Exists(txtPath))
-                            {
-                                var lines = File.ReadAllLines(txtPath)
-                                    .Where(l => !l.Trim().Equals(username, StringComparison.OrdinalIgnoreCase))
-                                    .ToList();
-                                File.WriteAllLines(txtPath, lines);
-                            }
-                        }
-                        finally
-                        {
-                            _fileLock.Release();
-                        }
-                    }
-                }
-            }
-
-            await LoadListsAsync();
-        }
-
-        private async Task AddWhitelistPlayerAsync()
+            if(i.EngineType==EngineType.Bedrock) await _banSidecarService.RemoveBanAsync(i.Path,name);
+            else if(!Running(i)) await OfflinePlayerBanStore.ChangeAsync(i,name,null,false,_playerService as IPlayerIdentityResolver);
+            if(Running(i)) foreach(var cmd in PlayerActionCommandBuilder.BuildPardonCommands(player,i.EngineType.ToString())) await SendConsoleCommand(cmd);
+        });
+        private Task AddWhitelistPlayerAsync() => WithPlayerAsync(NewWhitelistPlayer,async (i,name,player)=>
         {
-            if (string.IsNullOrWhiteSpace(NewWhitelistPlayer) || SelectedInstance == null) return;
-            var target = NewWhitelistPlayer;
-            NewWhitelistPlayer = string.Empty;
-
-            await _playerService.AddWhitelistAsync(SelectedInstance, target);
-            await SendConsoleCommand($"whitelist add {target}");
-            await SendConsoleCommand("whitelist reload");
-            await LoadListsAsync();
-        }
-
-        private async Task RemoveWhitelistPlayerAsync(string? username)
+            await _playerService.AddWhitelistAsync(i,name);
+            string cmd=i.EngineType==EngineType.Bedrock?"allowlist":"whitelist";
+            await SendConsoleCommand($"{cmd} add {player}"); await SendConsoleCommand($"{cmd} reload"); NewWhitelistPlayer=string.Empty;
+        });
+        private Task RemoveWhitelistPlayerAsync(string? username) => WithPlayerAsync(username,async (i,name,player)=>
         {
-            if (string.IsNullOrWhiteSpace(username) || SelectedInstance == null) return;
-            await _playerService.RemoveWhitelistAsync(SelectedInstance, username);
-            await SendConsoleCommand($"whitelist remove {username}");
-            await SendConsoleCommand("whitelist reload");
-            await LoadListsAsync();
-        }
-
-        private async Task AddOpPlayerAsync()
-        {
-            if (string.IsNullOrWhiteSpace(NewOpPlayer) || SelectedInstance == null) return;
-            var target = NewOpPlayer;
-            NewOpPlayer = string.Empty;
-
-            await _playerService.AddOpAsync(SelectedInstance, target);
-            await SendConsoleCommand($"op {target}");
-            await LoadListsAsync();
-        }
-
-        private async Task RemoveOpPlayerAsync(string? username)
-        {
-            if (string.IsNullOrWhiteSpace(username) || SelectedInstance == null) return;
-            await _playerService.RemoveOpAsync(SelectedInstance, username);
-            await SendConsoleCommand($"deop {username}");
-            await LoadListsAsync();
-        }
+            await _playerService.RemoveWhitelistAsync(i,name);
+            string cmd=i.EngineType==EngineType.Bedrock?"allowlist":"whitelist";
+            await SendConsoleCommand($"{cmd} remove {player}"); await SendConsoleCommand($"{cmd} reload");
+        });
+        private Task AddOpPlayerAsync() => WithPlayerAsync(NewOpPlayer,async (i,name,player)=>
+        { await _playerService.AddOpAsync(i,name); await SendConsoleCommand($"op {player}"); NewOpPlayer=string.Empty; });
+        private Task RemoveOpPlayerAsync(string? username) => WithPlayerAsync(username,async (i,name,player)=>
+        { await _playerService.RemoveOpAsync(i,name); await SendConsoleCommand($"deop {player}"); });
 
         private static void PostToUi(Action action)
         {
@@ -862,24 +815,9 @@ namespace PocketMC.App.ViewModels
 
         public void Dispose()
         {
+            SetRouteActive(false);
             _disposed = true;
-            if (_timer != null)
-            {
-                _timer.Stop();
-                _timer = null;
-            }
-            DetachWatcher();
-            if (_consoleLogService != null)
-            {
-                _consoleLogService.LogReceived -= OnConsoleLogReceived;
-            }
-            _processRunner.StateChanged -= OnProcessStateChanged;
-
-            if (_loadLock.Wait(TimeSpan.FromSeconds(2)))
-            {
-                _loadLock.Release();
-            }
-
+            // Do not wait synchronously for a refresh that may resume on this UI thread.
             GC.SuppressFinalize(this);
         }
     }

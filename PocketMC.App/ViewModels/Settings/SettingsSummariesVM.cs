@@ -71,7 +71,8 @@ namespace PocketMC.App.ViewModels.Settings
             IsFeatureAvailable = hasApiKey;
             Summaries.Clear();
 
-            if (!hasApiKey || string.IsNullOrEmpty(_serverDir))
+            // Reading a locally saved summary never requires a current API key.
+            if (string.IsNullOrEmpty(_serverDir))
             {
                 OnPropertyChanged(nameof(HasSummaries));
                 return;

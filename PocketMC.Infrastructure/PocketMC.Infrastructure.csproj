@@ -1,10 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- Only a publisher-managed PUBLIC SPKI PEM is an input to the desktop build. -->
+  <PropertyGroup Condition="'$(PocketMCUpdatePublicKeyFile)' == '' and Exists('$(MSBuildThisFileDirectory)Configuration/desktop-update-publisher.pem')">
+    <PocketMCUpdatePublicKeyFile>$(MSBuildThisFileDirectory)Configuration/desktop-update-publisher.pem</PocketMCUpdatePublicKeyFile>
+  </PropertyGroup>
+  <Target Name="CheckDesktopPublisherPublicKey" BeforeTargets="PrepareForBuild" Condition="'$(PocketMCUpdatePublicKeyFile)' != ''">
+    <Error Condition="!Exists('$(PocketMCUpdatePublicKeyFile)')" Text="The configured desktop updater public key file does not exist." />
+    <PropertyGroup Condition="Exists('$(PocketMCUpdatePublicKeyFile)')">
+      <_OnlyPublicSpki>$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('$(PocketMCUpdatePublicKeyFile)')), '^\s*-----BEGIN PUBLIC KEY-----\s+[A-Za-z0-9+/=\s]+-----END PUBLIC KEY-----\s*$'))</_OnlyPublicSpki>
+    </PropertyGroup>
+    <Error Condition="'$(_OnlyPublicSpki)' != 'True'" Text="Desktop update builds accept exactly one PUBLIC KEY PEM, never a private key or a chain." />
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\PocketMC.Core\PocketMC.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="fNbt" Version="2.1.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
     <PackageReference Include="Avalonia" Version="11.2.2" />
     <PackageReference Include="Dropbox.Api" Version="6.37.0" />
@@ -14,6 +27,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\pocketmc.yml" LogicalName="PocketMC.Infrastructure.pocketmc.yml" />
+    <EmbeddedResource Include="$(PocketMCUpdatePublicKeyFile)" LogicalName="PocketMC.UpdatePublisher.pem"
+                      Condition="'$(PocketMCUpdatePublicKeyFile)' != '' and Exists('$(PocketMCUpdatePublicKeyFile)')" />
     <EmbeddedResource Include="WhatsNew.txt" LogicalName="PocketMC.Infrastructure.WhatsNew.txt" />
   </ItemGroup>
 

@@ -96,6 +96,9 @@ namespace PocketMC.Infrastructure.Services
                 }
             }
 
+            if (normalizedLoader == "datapack")
+                return fileNode["fileName"]?.ToString().EndsWith(".zip", StringComparison.OrdinalIgnoreCase) == true;
+
             bool metaMatches = allVersions.Any(v =>
                 v.Equals(normalizedLoader, StringComparison.OrdinalIgnoreCase) ||
                 v.Contains($"-{normalizedLoader}", StringComparison.OrdinalIgnoreCase) ||
@@ -156,6 +159,8 @@ namespace PocketMC.Infrastructure.Services
                     "project_type:modpack" => "4471",
                     "project_type:plugin" => "5",
                     "project_type:world" => "17",
+                    "project_type:datapack" => "6945",
+                    "project_type:resourcepack" => "12",
                     "6945" => "6945",
                     _ => "6"
                 };
@@ -367,6 +372,7 @@ namespace PocketMC.Infrastructure.Services
                 {
                     Id = data["id"]?.ToString() ?? "",
                     Title = data["name"]?.ToString() ?? "",
+                    ProjectType = data["classId"]?.ToString() switch { "12" => "resourcepack", "6945" => "datapack", "6" => "mod", "5" => "plugin", _ => null },
                     Slug = data["slug"]?.ToString() ?? "",
                     IconUrl = data["logo"]?["thumbnailUrl"]?.ToString()
                 };
@@ -386,6 +392,7 @@ namespace PocketMC.Infrastructure.Services
             var v = new MarketplaceVersion
             {
                 Id = fileId.ToString(),
+                GameVersions = fileNode["gameVersions"]?.AsArray().Select(n => n?.ToString() ?? "").ToList() ?? new(),
                 Name = fileNode["displayName"]?.ToString() ?? "Latest",
                 ProjectId = project?.Id ?? fileNode["modId"]?.ToString() ?? "",
                 ProjectTitle = project?.Title ?? "Unknown Project",
@@ -395,6 +402,7 @@ namespace PocketMC.Infrastructure.Services
             };
 
             (v.Hash, v.HashType) = GetPreferredHash(fileNode);
+            v.Sha1Hash = fileNode["hashes"]?.AsArray().FirstOrDefault(h => h?["algo"]?.ToString() == "1")?["value"]?.ToString();
             if (!v.ReleaseType.Equals("release", StringComparison.OrdinalIgnoreCase))
             {
                 v.Warnings.Add($"Only a {v.ReleaseType} CurseForge file is available for this selection. Review before installing.");

@@ -2,12 +2,14 @@ using System;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Threading;
 using PocketMC.Core.Models;
 using PocketMC.Core.Services;
 
 namespace PocketMC.App.Services;
 
-public sealed class AccentColorService
+public sealed class AccentColorService : IDisposable
 {
     public const string AutomaticMode = "Automatic";
     public const string CustomMode = "Custom";
@@ -23,6 +25,29 @@ public sealed class AccentColorService
     {
         _settingsService = settingsService;
     }
+
+    private IPlatformSettings? _platform;
+    public void ObservePlatform(IPlatformSettings? platform)
+    {
+        if (ReferenceEquals(_platform, platform)) return;
+        if (_platform != null) _platform.ColorValuesChanged -= PlatformColorsChanged;
+        _platform = platform;
+        if (_platform != null) _platform.ColorValuesChanged += PlatformColorsChanged;
+    }
+
+    private void PlatformColorsChanged(object? sender, PlatformColorValues _)
+    {
+        // Keep a manually picked accent when system preferences change. Read the
+        // latest value on the UI dispatcher instead of applying a stale event.
+        void Update()
+        {
+            if (ReferenceEquals(sender, _platform) && !IsCustomMode(_settingsService?.Settings.AccentColorMode))
+                ApplySystemAccent();
+        }
+        if (Dispatcher.UIThread.CheckAccess()) Update(); else Dispatcher.UIThread.Post(Update);
+    }
+
+    public void Dispose() => ObservePlatform(null);
 
     public void ApplyCurrentAccent()
     {
@@ -144,14 +169,10 @@ public sealed class AccentColorService
 
     private Color GetSystemAccentColor()
     {
-        if (Application.Current != null &&
-            Application.Current.TryGetResource("SystemAccentColor", Application.Current.ActualThemeVariant, out var res) &&
-            res is Color systemColor)
-        {
-            return systemColor;
-        }
-
-        return FallbackSystemAccent;
+        // SystemAccentColor is also written to Resources for the UI. Reading
+        // that resource here would return our previous accent, not the OS value.
+        return (_platform ?? Application.Current?.PlatformSettings)?.GetColorValues().AccentColor1
+               ?? FallbackSystemAccent;
     }
 
     private void ApplyAccentToApplication(Color color)

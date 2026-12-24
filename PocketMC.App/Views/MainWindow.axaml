@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:PocketMC.App.Localization"
         xmlns:vm="using:PocketMC.App.ViewModels"
         xmlns:views="using:PocketMC.App.Views"
         xmlns:lucide="using:Lucide.Avalonia"
@@ -11,9 +12,15 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaChromeHints="PreferSystemChrome"
         ExtendClientAreaTitleBarHeightHint="40"
-        MinWidth="1024" MinHeight="680" Width="1160" Height="760">
+        MinWidth="480" MinHeight="360" Width="1160" Height="760">
 
   <Window.Styles>
+    <Style Selector="TextBlock.memory-status">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.memory-status.pressure">
+      <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
+    </Style>
     <Style Selector="Button.nav-item">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -83,12 +90,6 @@
               Padding="14,8">
         <Grid ColumnDefinitions="*, Auto">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <ProgressBar Width="120" Height="6"
-                         Minimum="0" Maximum="100"
-                         Value="{Binding UpdateDownloadPercent, Mode=OneWay}"
-                         IsIndeterminate="{Binding IsUpdateDownloading}"
-                         IsVisible="{Binding IsUpdateDownloading}"
-                         VerticalAlignment="Center"/>
             <TextBlock Text="{Binding UpdateStatusMessage}"
                        Foreground="{DynamicResource TextPrimaryBrush}"
                        FontSize="13"
@@ -96,16 +97,12 @@
                        VerticalAlignment="Center"/>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <Button Content="Restart to update"
-                    Classes="primary"
-                    Padding="10,4"
-                    Command="{Binding RestartAndApplyUpdateCommand}"
-                    IsVisible="{Binding IsUpdateReadyToApply}"
-                    ToolTip.Tip="Stop all servers first if any are running"/>
+            <Button Content="{loc:Tr 'Open Releases'}" Classes="primary" Padding="10,4"
+                    Command="{Binding OpenAvailableReleaseCommand}"/>
             <Button Classes="subtle"
                     Padding="6,4"
                     Command="{Binding DismissUpdateBannerCommand}"
-                    ToolTip.Tip="Dismiss">
+                    ToolTip.Tip="{loc:Tr 'Dismiss'}">
               <lucide:LucideIcon Kind="X" Size="14"/>
             </Button>
           </StackPanel>
@@ -122,11 +119,27 @@
 
           <!-- Left: Back button + Brand Icon + App Title & Breadcrumb -->
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+            <Button x:Name="CompactNavigationButton" IsVisible="False" Classes="subtle" Padding="8,5"
+                    AutomationProperties.Name="{loc:Tr 'Toggle Navigation Pane (Ctrl+B)'}"
+                    ToolTip.Tip="{loc:Tr 'Toggle Navigation Pane (Ctrl+B)'}">
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="CompactMenu_OnOpening">
+                  <MenuItem Header="{loc:Tr 'Dashboard'}" Command="{Binding NavigateDashboardCommand}"/>
+                  <MenuItem Header="{loc:Tr 'Tunnel'}" Command="{Binding NavigateTunnelCommand}"/>
+                  <MenuItem Header="{loc:Tr 'Remote Control'}" Command="{Binding NavigateRemoteControlCommand}"/>
+                  <MenuItem Header="{loc:Tr 'News'}" Command="{Binding NavigateNewsCommand}"/>
+                  <MenuItem Header="{loc:Tr 'Settings'}" Command="{Binding NavigateSettingsCommand}"/>
+                  <MenuItem Header="{loc:Tr 'Runtimes'}" Command="{Binding NavigateRuntimesCommand}"/>
+                  <MenuItem Header="{loc:Tr 'About'}" Command="{Binding NavigateAboutCommand}"/>
+                </MenuFlyout>
+              </Button.Flyout>
+              <lucide:LucideIcon Kind="Menu" Size="16"/>
+            </Button>
             <Button Command="{Binding NavigateBackCommand}"
                     IsVisible="{Binding CanNavigateBack}"
                     Classes="subtle"
                     Padding="5,4"
-                    ToolTip.Tip="Back (Esc / Alt+Left)">
+                    ToolTip.Tip="{loc:Tr 'Back (Esc / Alt+Left)'}">
               <lucide:LucideIcon Kind="ArrowLeft" Size="15" Foreground="{DynamicResource TextPrimaryBrush}"/>
             </Button>
             <Image Source="avares://PocketMC.App/Assets/logo.png"
@@ -171,7 +184,7 @@
                          VerticalAlignment="Center"/>
               <Ellipse Width="7" Height="7" Fill="{Binding TitleBarStatusColor}" VerticalAlignment="Center"/>
               <TextBlock Text="{Binding TitleBarStatusText}"
-                         Foreground="{Binding TitleBarStatusColor}"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
                          FontSize="12"
                          FontWeight="SemiBold"
                          VerticalAlignment="Center"/>
@@ -190,7 +203,7 @@
                   IsVisible="{Binding IsGlobalHealthVisible}"
                   VerticalAlignment="Center">
             <TextBlock Text="{Binding GlobalHealthStatusText}"
-                       Foreground="{Binding GlobalHealthStatusColor}"
+                       Classes="memory-status" Classes.pressure="{Binding IsMemoryUnderPressure}"
                        FontSize="11"
                        FontWeight="Medium"
                        VerticalAlignment="Center"/>
@@ -199,10 +212,14 @@
       </Border>
 
       <!-- Main Client Content Grid -->
-      <Grid Grid.Row="2" ColumnDefinitions="Auto, *">
+      <!-- Scale app content, not the window manager controls or the system's DPI setting. -->
+      <ScrollViewer Grid.Row="2" x:Name="ZoomViewport" SizeChanged="ZoomViewport_OnSizeChanged"
+                    HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <LayoutTransformControl x:Name="ZoomTransform">
+      <Grid x:Name="ZoomBody" ColumnDefinitions="Auto, *">
 
         <!-- Collapsible NavigationView Sidebar Rail -->
-        <Border Grid.Column="0"
+        <Border x:Name="NavigationRail" Grid.Column="0"
                 Width="{Binding SidebarWidth}"
                 Background="#0AFFFFFF"
                 BorderBrush="{DynamicResource CardBorderBrush}"
@@ -217,7 +234,7 @@
                     HorizontalAlignment="Left"
                     Padding="9,7"
                     Margin="2,0,0,8"
-                    ToolTip.Tip="Toggle Navigation Pane (Ctrl+B)">
+                    ToolTip.Tip="{loc:Tr 'Toggle Navigation Pane (Ctrl+B)'}">
               <lucide:LucideIcon Kind="Menu" Size="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
             </Button>
 
@@ -227,7 +244,7 @@
               <Button Command="{Binding NavigateDashboardCommand}"
                       Classes="nav-item"
                       Classes.active="{Binding IsDashboardSelected}"
-                      ToolTip.Tip="Dashboard (Ctrl+1)">
+                      ToolTip.Tip="{loc:Tr 'Dashboard (Ctrl+1)'}">
                 <Grid ColumnDefinitions="Auto, Auto, *">
                   <Border Grid.Column="0"
                           Width="3" Height="16" CornerRadius="2" Margin="0,0,8,0"
@@ -237,7 +254,7 @@
                   <lucide:LucideIcon Grid.Column="1" Kind="LayoutDashboard" Size="18"
                                      Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
                                      VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="2" Text="Dashboard" Margin="10,0,0,0"
+                  <TextBlock Grid.Column="2" Text="{loc:Tr 'Dashboard'}" Margin="10,0,0,0"
                              IsVisible="{Binding IsPaneOpen}"
                              VerticalAlignment="Center"/>
                 </Grid>
@@ -247,7 +264,7 @@
               <Button Command="{Binding NavigateTunnelCommand}"
                       Classes="nav-item"
                       Classes.active="{Binding IsTunnelSelected}"
-                      ToolTip.Tip="Tunnel (Ctrl+2)">
+                      ToolTip.Tip="{loc:Tr 'Tunnel (Ctrl+2)'}">
                 <Grid ColumnDefinitions="Auto, Auto, *">
                   <Border Grid.Column="0"
                           Width="3" Height="16" CornerRadius="2" Margin="0,0,8,0"
@@ -255,7 +272,7 @@
                           IsVisible="{Binding IsTunnelSelected}"
                           VerticalAlignment="Center"/>
                   <lucide:LucideIcon Grid.Column="1" Kind="Globe" Size="18" Foreground="#3498DB" VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="2" Text="Tunnel" Margin="10,0,0,0"
+                  <TextBlock Grid.Column="2" Text="{loc:Tr 'Tunnel'}" Margin="10,0,0,0"
                              IsVisible="{Binding IsPaneOpen}"
                              VerticalAlignment="Center"/>
                 </Grid>
@@ -265,7 +282,7 @@
               <Button Command="{Binding NavigateRemoteControlCommand}"
                       Classes="nav-item"
                       Classes.active="{Binding IsRemoteControlSelected}"
-                      ToolTip.Tip="Remote Control (Ctrl+3)">
+                      ToolTip.Tip="{loc:Tr 'Remote Control (Ctrl+3)'}">
                 <Grid ColumnDefinitions="Auto, Auto, *">
                   <Border Grid.Column="0"
                           Width="3" Height="16" CornerRadius="2" Margin="0,0,8,0"
@@ -273,7 +290,7 @@
                           IsVisible="{Binding IsRemoteControlSelected}"
                           VerticalAlignment="Center"/>
                   <lucide:LucideIcon Grid.Column="1" Kind="Smartphone" Size="18" Foreground="#9B59B6" VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="2" Text="Remote Control" Margin="10,0,0,0"
+                  <TextBlock Grid.Column="2" Text="{loc:Tr 'Remote Control'}" Margin="10,0,0,0"
                              IsVisible="{Binding IsPaneOpen}"
                              VerticalAlignment="Center"/>
                 </Grid>
@@ -283,7 +300,7 @@
               <Button Command="{Binding NavigateNewsCommand}"
                       Classes="nav-item"
                       Classes.active="{Binding IsNewsSelected}"
-                      ToolTip.Tip="News (Ctrl+7)">
+                      ToolTip.Tip="{loc:Tr 'News (Ctrl+7)'}">
                 <Grid ColumnDefinitions="Auto, Auto, *, Auto">
                   <Border Grid.Column="0"
                           Width="3" Height="16" CornerRadius="2" Margin="0,0,8,0"
@@ -291,7 +308,7 @@
                           IsVisible="{Binding IsNewsSelected}"
                           VerticalAlignment="Center"/>
                   <lucide:LucideIcon Grid.Column="1" Kind="Megaphone" Size="18" Foreground="#E67E22" VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="2" Text="News" Margin="10,0,0,0"
+                  <TextBlock Grid.Column="2" Text="{loc:Tr 'News'}" Margin="10,0,0,0"
                              IsVisible="{Binding IsPaneOpen}"
                              VerticalAlignment="Center"/>
                   <Border Grid.Column="3"
@@ -317,7 +334,7 @@
               <Button Command="{Binding NavigateSettingsCommand}"
                       Classes="nav-item-footer"
                       Classes.active="{Binding IsSettingsSelected}"
-                      ToolTip.Tip="Settings (Ctrl+5)">
+                      ToolTip.Tip="{loc:Tr 'Settings (Ctrl+5)'}">
                 <Grid ColumnDefinitions="Auto, Auto, *">
                   <Border Grid.Column="0"
                           Width="3" Height="14" CornerRadius="2" Margin="0,0,8,0"
@@ -325,7 +342,7 @@
                           IsVisible="{Binding IsSettingsSelected}"
                           VerticalAlignment="Center"/>
                   <lucide:LucideIcon Grid.Column="1" Kind="Settings" Size="16" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="2" Text="Settings" FontSize="13" Margin="10,0,0,0"
+                  <TextBlock Grid.Column="2" Text="{loc:Tr 'Settings'}" FontSize="13" Margin="10,0,0,0"
                              IsVisible="{Binding IsPaneOpen}"
                              VerticalAlignment="Center"/>
                 </Grid>
@@ -335,7 +352,7 @@
               <Button Command="{Binding NavigateRuntimesCommand}"
                       Classes="nav-item-footer"
                       Classes.active="{Binding IsRuntimesSelected}"
-                      ToolTip.Tip="Runtimes (Ctrl+4)">
+                      ToolTip.Tip="{loc:Tr 'Runtimes (Ctrl+4)'}">
                 <Grid ColumnDefinitions="Auto, Auto, *">
                   <Border Grid.Column="0"
                           Width="3" Height="14" CornerRadius="2" Margin="0,0,8,0"
@@ -343,7 +360,7 @@
                           IsVisible="{Binding IsRuntimesSelected}"
                           VerticalAlignment="Center"/>
                   <lucide:LucideIcon Grid.Column="1" Kind="Download" Size="16" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="2" Text="Runtimes" FontSize="13" Margin="10,0,0,0"
+                  <TextBlock Grid.Column="2" Text="{loc:Tr 'Runtimes'}" FontSize="13" Margin="10,0,0,0"
                              IsVisible="{Binding IsPaneOpen}"
                              VerticalAlignment="Center"/>
                 </Grid>
@@ -353,7 +370,7 @@
               <Button Command="{Binding NavigateAboutCommand}"
                       Classes="nav-item-footer"
                       Classes.active="{Binding IsAboutSelected}"
-                      ToolTip.Tip="About (Ctrl+6)">
+                      ToolTip.Tip="{loc:Tr 'About (Ctrl+6)'}">
                 <Grid ColumnDefinitions="Auto, Auto, *">
                   <Border Grid.Column="0"
                           Width="3" Height="14" CornerRadius="2" Margin="0,0,8,0"
@@ -361,7 +378,7 @@
                           IsVisible="{Binding IsAboutSelected}"
                           VerticalAlignment="Center"/>
                   <lucide:LucideIcon Grid.Column="1" Kind="Info" Size="16" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="2" Text="About" FontSize="13" Margin="10,0,0,0"
+                  <TextBlock Grid.Column="2" Text="{loc:Tr 'About'}" FontSize="13" Margin="10,0,0,0"
                              IsVisible="{Binding IsPaneOpen}"
                              VerticalAlignment="Center"/>
                 </Grid>
@@ -377,6 +394,8 @@
           <ContentControl Content="{Binding CurrentViewModel}" />
         </Border>
       </Grid>
+        </LayoutTransformControl>
+      </ScrollViewer>
     </Grid>
   </Grid>
 </Window>

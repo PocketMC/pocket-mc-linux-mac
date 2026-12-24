@@ -121,10 +121,9 @@ namespace PocketMC.Infrastructure.Services
 
             string uri = $"https://www.dropbox.com/oauth2/authorize?client_id={ClientId}&response_type=code&redirect_uri={Uri.EscapeDataString(RedirectUri)}&state={state}&token_access_type=offline&code_challenge={codeChallenge}&code_challenge_method=S256";
 
-            PocketMC.Infrastructure.Services.Providers.OAuth.BrowserHelper.OpenUrl(uri);
-
             var receiver = new LoopbackOAuthReceiver();
-            var (code, error) = await receiver.ReceiveCodeAsync(RedirectUri + "/", ct, state);
+            var (code, error) = await receiver.ReceiveCodeAsync(RedirectUri, ct, state,
+                () => BrowserHelper.OpenUrl(uri));
 
             if (!string.IsNullOrEmpty(error)) throw new Exception($"Dropbox Auth Error: {error}");
             if (string.IsNullOrEmpty(code)) throw new Exception("No code returned.");
@@ -152,6 +151,7 @@ namespace PocketMC.Infrastructure.Services
             var settings = _settingsService.Settings;
             settings.CloudTokens["Dropbox"] = new CloudOAuthTokenSet
             {
+                ConnectionId = Guid.NewGuid(),
                 Provider = ProviderType,
                 AccessToken = accessToken,
                 RefreshToken = refreshToken,
@@ -257,22 +257,17 @@ namespace PocketMC.Infrastructure.Services
 
             try
             {
-                var list = await client.Files.ListFolderAsync(remotePath);
-                var results = new List<CloudRemoteBackupItem>();
-
-                foreach (var item in list.Entries.Where(i => i.IsFile))
+                return await CloudBackupPages.LoadAsync(async (cursor, token) =>
                 {
-                    results.Add(new CloudRemoteBackupItem
+                    token.ThrowIfCancellationRequested();
+                    var page = cursor == null ? await client.Files.ListFolderAsync(remotePath) : await client.Files.ListFolderContinueAsync(cursor);
+                    var items = page.Entries.Where(i => i.IsFile).Select(i => new CloudRemoteBackupItem
                     {
-                        Provider = ProviderType,
-                        ProviderFileId = item.AsFile.Id,
-                        FileName = item.Name,
-                        RemotePath = item.PathDisplay,
-                        SizeBytes = (long)item.AsFile.Size,
-                        CreatedUtc = item.AsFile.ClientModified
-                    });
-                }
-                return results;
+                        Provider = ProviderType, ProviderFileId = i.AsFile.Id, FileName = i.Name, RemotePath = i.PathDisplay,
+                        SizeBytes = (long)i.AsFile.Size, CreatedUtc = i.AsFile.ClientModified
+                    }).ToList();
+                    return (items, page.HasMore ? page.Cursor : null);
+                }, ct);
             }
             catch (ApiException<ListFolderError> ex) when (ex.ErrorResponse.IsPath && ex.ErrorResponse.AsPath.Value.IsNotFound)
             {
@@ -283,7 +278,7 @@ namespace PocketMC.Infrastructure.Services
         public async Task DeleteBackupAsync(string providerFileId, CancellationToken ct)
         {
             var client = await GetClientAsync(ct);
-            if (client == null) return;
+            if (client == null) throw new UnauthorizedAccessException("Reconnect Dropbox before deleting a backup.");
             await client.Files.DeleteV2Async(providerFileId);
         }
 
