@@ -143,7 +143,8 @@ public sealed class PlayitPartnerProvisioningClient
                         return Fail(ProvisioningFailure.OutcomeUnknown);
                     }
                     var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                    var failure = Classify(response.StatusCode, body, out bool notSubmitted);
+                    var failure = Classify(response.StatusCode, body, out bool notSubmitted, out var correlationId);
+                    if (correlationId != null) requestId = correlationId;
                     // Only a recognized proxy envelope proving no upstream request was sent
                     // permits another proxy attempt. Never fail over to evade rate/auth limits.
                     if (notSubmitted)
@@ -170,17 +171,17 @@ public sealed class PlayitPartnerProvisioningClient
         finally { Volatile.Write(ref _inProgress, 0); }
     }
 
-    private static ProvisioningFailure Classify(HttpStatusCode status, string body, out bool notSubmitted)
+    private static ProvisioningFailure Classify(HttpStatusCode status, string body, out bool notSubmitted, out string? correlationId)
     {
         notSubmitted = false;
-        if (status == HttpStatusCode.TooManyRequests) return ProvisioningFailure.RateLimited;
-        if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return ProvisioningFailure.Authentication;
+        correlationId = null;
         try
         {
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
             if (root.ValueKind == JsonValueKind.Object)
             {
+                if (Guid.TryParse(Read(root, "correlationId"), out var parsed)) correlationId = parsed.ToString("N");
                 var code = Read(root, "error");
                 var message = Read(root, "message");
                 if (code is "setup_code_not_found" or "setup_code_rejected" or "invalid_setup_code" || message == "SetupCodeNotFound")
@@ -190,16 +191,13 @@ public sealed class PlayitPartnerProvisioningClient
                     notSubmitted = Read(root, "outcome") == "not_submitted" && (int)status >= 500;
                     return ProvisioningFailure.Configuration;
                 }
-                if (code == "upstream_error" && Read(root, "outcome") == "not_submitted" && (int)status >= 500)
-                {
-                    notSubmitted = true;
-                    return ProvisioningFailure.Unavailable;
-                }
                 if (code == "rate_limited") return ProvisioningFailure.RateLimited;
                 if (code == "authentication_error") return ProvisioningFailure.Authentication;
             }
         }
         catch (JsonException) { }
+        if (status == HttpStatusCode.TooManyRequests) return ProvisioningFailure.RateLimited;
+        if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return ProvisioningFailure.Authentication;
         return ProvisioningFailure.OutcomeUnknown;
     }
 
