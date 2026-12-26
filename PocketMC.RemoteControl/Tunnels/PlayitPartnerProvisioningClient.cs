@@ -76,6 +76,7 @@ public sealed class PlayitPartnerCreateAgentResult
 public sealed class PlayitPartnerProvisioningClient
 {
     private static int _inProgress;
+    private static readonly TimeSpan HealthProbeTimeout = TimeSpan.FromSeconds(5);
     private static readonly HttpClient DefaultHttpClient = new(new HttpClientHandler { AllowAutoRedirect = false });
     private readonly HttpClient _httpClient;
     private readonly IReadOnlyList<string> _backendUrls;
@@ -127,7 +128,16 @@ public sealed class PlayitPartnerProvisioningClient
         {
             foreach (var baseUrl in _backendUrls)
             {
-                if(cancellationToken.IsCancellationRequested) return Fail(ProvisioningFailure.Cancelled);
+                if (cancellationToken.IsCancellationRequested) return Fail(ProvisioningFailure.Cancelled);
+                // A read-only probe carries no setup code. An unhealthy proxy must never
+                // receive a potentially one-time provisioning request.
+                if (!await IsHealthyAsync(baseUrl, cancellationToken))
+                {
+                    if (cancellationToken.IsCancellationRequested) return Fail(ProvisioningFailure.Cancelled);
+                    initialFailure ??= ProvisioningFailure.Unavailable;
+                    continue;
+                }
+                if (cancellationToken.IsCancellationRequested) return Fail(ProvisioningFailure.Cancelled);
                 using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), "api/playit/partner/create-agent"));
                 request.Headers.UserAgent.ParseAdd("PocketMC-Desktop-LinuxMac");
                 request.Headers.Add("X-Request-ID", requestId);
@@ -171,6 +181,22 @@ public sealed class PlayitPartnerProvisioningClient
         finally { Volatile.Write(ref _inProgress, 0); }
     }
 
+    private async Task<bool> IsHealthyAsync(string baseUrl, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(HealthProbeTimeout);
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), "health"));
+        try
+        {
+            // Headers suffice; do not wait for or expose an unhealthy response body.
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.IO.IOException)
+        {
+            return false;
+        }
+    }
     private static ProvisioningFailure Classify(HttpStatusCode status, string body, out bool notSubmitted, out string? correlationId)
     {
         notSubmitted = false;

@@ -183,13 +183,68 @@ public class PlayitPartnerProvisioningTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnhealthyOrTimedOutPrimaryProbesBackupBeforeOnlyPost(bool timeout)
+    {
+        var handler = new FakeHandler((r, _) =>
+        {
+            Assert.Equal("second.example", r.RequestUri!.Host);
+            return Task.FromResult(Reply(HttpStatusCode.OK, "{\"agentId\":\"agent\",\"agentSecretKey\":\"synthetic-secret\"}"));
+        }, (r, _) => r.RequestUri!.Host == "second.example"
+            ? Task.FromResult(Reply(HttpStatusCode.OK, "{}"))
+            : timeout
+                ? Task.FromException<HttpResponseMessage>(new TaskCanceledException())
+                : Task.FromResult(Reply(HttpStatusCode.ServiceUnavailable, "unavailable")));
+        Assert.True((await Make(handler).CreateAgentAsync(Code)).Success);
+        Assert.Equal(2, handler.HealthCalls);
+        Assert.Equal(1, handler.Calls);
+        Assert.Equal(new[] { "GET first.example", "GET second.example", "POST second.example" }, handler.Sequence);
+    }
+
+    [Fact]
+    public async Task AllUnhealthyProxiesSendNoPost()
+    {
+        var handler = new FakeHandler((_, _) => throw new InvalidOperationException("unexpected POST"),
+            (_, _) => Task.FromResult(Reply(HttpStatusCode.ServiceUnavailable, "unavailable")));
+        var result = await Make(handler).CreateAgentAsync(Code);
+        Assert.Equal(ProvisioningFailure.Unavailable, result.Failure);
+        Assert.Equal(2, handler.HealthCalls);
+        Assert.Equal(0, handler.Calls);
+    }
+
+    [Fact]
+    public async Task CancellationDuringHealthProbeSendsNoPost()
+    {
+        using var cts = new CancellationTokenSource();
+        var handler = new FakeHandler((_, _) => throw new InvalidOperationException("unexpected POST"), (_, _) =>
+        {
+            cts.Cancel();
+            return Task.FromCanceled<HttpResponseMessage>(cts.Token);
+        });
+        Assert.Equal(ProvisioningFailure.Cancelled, (await Make(handler).CreateAgentAsync(Code, cts.Token)).Failure);
+        Assert.Equal(1, handler.HealthCalls);
+        Assert.Equal(0, handler.Calls);
+    }
     private static PlayitPartnerProvisioningClient Make(FakeHandler h) => new(new HttpClient(h), Proxies);
     private static HttpResponseMessage Reply(HttpStatusCode code, string body) => new(code) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-    private sealed class FakeHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> callback) : HttpMessageHandler
+    private sealed class FakeHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> callback, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? health = null) : HttpMessageHandler
     {
         public int Calls { get; private set; }
+        public int HealthCalls { get; private set; }
+        public List<string> Sequence { get; } = new();
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Sequence.Add($"{request.Method.Method} {request.RequestUri!.Host}");
+            if (request.Method == HttpMethod.Get)
+            {
+                HealthCalls++;
+                Assert.Equal("/health", request.RequestUri.AbsolutePath);
+                Assert.Null(request.Content);
+                Assert.False(request.Headers.Contains("X-Request-ID"));
+                return health?.Invoke(request, cancellationToken) ?? Task.FromResult(Reply(HttpStatusCode.OK, "{}"));
+            }
             Calls++;
             Assert.Equal(HttpMethod.Post, request.Method);
             Assert.True(request.Headers.Contains("X-Request-ID"));
