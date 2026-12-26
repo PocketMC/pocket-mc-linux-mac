@@ -8,6 +8,14 @@ public partial class PlayitSetupWizardWindow : Window
     public PlayitSetupWizardWindow()
     {
         InitializeComponent();
+        Closing += (_, args) =>
+        {
+            if (DataContext is PlayitSetupWizardViewModel { IsConnecting: true } vm)
+            {
+                args.Cancel = true;
+                vm.CancelSubmission();
+            }
+        };
         DataContextChanged += (sender, args) =>
         {
             if (DataContext is PlayitSetupWizardViewModel vm)

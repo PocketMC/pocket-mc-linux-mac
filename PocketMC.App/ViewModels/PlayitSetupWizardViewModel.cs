@@ -1,5 +1,8 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
+using PocketMC.App.Localization;
+using PocketMC.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PocketMC.Core.Services;
@@ -12,6 +15,7 @@ public partial class PlayitSetupWizardViewModel : ObservableObject
 {
     private readonly PlayitPartnerProvisioningClient _provisioningClient;
     private readonly ISettingsService _settingsService;
+    private CancellationTokenSource? _submissionCancellation;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsStep0))]
@@ -39,10 +43,12 @@ public partial class PlayitSetupWizardViewModel : ObservableObject
 
     public event Action? RequestClose;
 
-    public PlayitSetupWizardViewModel()
+    public PlayitSetupWizardViewModel() : this(new PlayitPartnerProvisioningClient(), App.Services.GetRequiredService<ISettingsService>()) { }
+
+    public PlayitSetupWizardViewModel(PlayitPartnerProvisioningClient provisioningClient, ISettingsService settingsService)
     {
-        _provisioningClient = new PlayitPartnerProvisioningClient();
-        _settingsService = App.Services.GetRequiredService<ISettingsService>();
+        _provisioningClient = provisioningClient;
+        _settingsService = settingsService;
         _currentStep = 1;
     }
 
@@ -59,9 +65,9 @@ public partial class PlayitSetupWizardViewModel : ObservableObject
             });
             CurrentStep = 2; // Auto advance to pasting step
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            ErrorMessage = $"Failed to open browser: {ex.Message}";
+            ErrorMessage = L.T("Could not open the Playit website. Open playit.gg in your browser.");
             CurrentStep = 0;
         }
     }
@@ -69,62 +75,104 @@ public partial class PlayitSetupWizardViewModel : ObservableObject
     [RelayCommand]
     private async Task ConnectAsync()
     {
+        if (IsConnecting) return;
         if (string.IsNullOrWhiteSpace(SetupCode))
         {
-            ErrorMessage = "Please enter the setup code first.";
+            ErrorMessage = L.T("Enter a Playit setup code first.");
             CurrentStep = 0;
             return;
         }
 
+        using var cancellation = new CancellationTokenSource();
+        _submissionCancellation = cancellation;
         IsConnecting = true;
+        ErrorMessage = "";
+        var code = SetupCode;
+        SetupCode = "";
         try
         {
-            var result = await _provisioningClient.CreateAgentAsync(SetupCode);
+            var result = await _provisioningClient.CreateAgentAsync(code, cancellation.Token);
             if (result.Success && result.Response != null)
             {
-                var conn = _settingsService.Settings.PlayitPartnerConnection ?? new();
-                conn.SecretKey = result.Response.AgentSecretKey;
-                conn.ClaimCode = SetupCode;
-                conn.IsConfirmed = true;
-                conn.AgentId = result.Response.AgentId;
-                _settingsService.Settings.PlayitPartnerConnection = conn;
-                _settingsService.Save();
-
+                // Do not mutate a previous linked connection. Preserve it on failed persistence.
+                var previous = _settingsService.Settings.PlayitPartnerConnection;
+                _settingsService.Settings.PlayitPartnerConnection = new PlayitPartnerConnection
+                {
+                    SecretKey = result.Response.AgentSecretKey,
+                    ClaimCode = null,
+                    IsConfirmed = true,
+                    AgentId = result.Response.AgentId
+                };
+                try { _settingsService.Save(); }
+                catch
+                {
+                    _settingsService.Settings.PlayitPartnerConnection = previous;
+                    ErrorMessage = L.T("The Playit agent was created but could not be saved. Check your Playit dashboard before generating another code.");
+                    CurrentStep = 0;
+                    return;
+                }
                 AgentId = result.Response.AgentId;
-                CurrentStep = 3; // Success
+                CurrentStep = 3;
             }
             else
             {
-                ErrorMessage = result.ErrorMessage ?? "Failed to register Playit agent.";
+                ErrorMessage = L.T(PlayitPartnerProvisioningClient.MessageFor(result.Failure));
+                if (!string.IsNullOrEmpty(result.RequestId))
+                    ErrorMessage += "\n" + L.F("Request ID: {0}", result.RequestId);
                 CurrentStep = 0;
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            ErrorMessage = ex.Message;
+            // Never expose a raw exception that could embed credentials or a setup code.
+            ErrorMessage = L.T(PlayitPartnerProvisioningClient.MessageFor(ProvisioningFailure.OutcomeUnknown));
             CurrentStep = 0;
         }
         finally
         {
+            _submissionCancellation = null;
             IsConnecting = false;
         }
     }
 
+    public void CancelSubmission() => _submissionCancellation?.Cancel();
+
     [RelayCommand]
     private void Cancel()
     {
+        if (IsConnecting) { CancelSubmission(); return; }
+        SetupCode = "";
         RequestClose?.Invoke();
     }
 
     [RelayCommand]
-    private void Finish()
-    {
-        RequestClose?.Invoke();
-    }
+    private void Finish() => RequestClose?.Invoke();
 
     [RelayCommand]
     private void Retry()
     {
-        CurrentStep = 2; // Go back to paste code step
+        if (IsConnecting) return;
+        SetupCode = "";
+        CurrentStep = 1; // Never automatically resubmit a possibly consumed code.
+    }
+
+    [RelayCommand]
+    private void OpenDashboard() => OpenSafeUrl(new Uri("https://playit.gg/account"));
+
+    [RelayCommand]
+    private void OpenStandalone() => OpenSafeUrl(_provisioningClient.GetStandaloneDownloadUri());
+
+    private void OpenSafeUrl(Uri uri)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            { FileName = uri.AbsoluteUri, UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+            ErrorMessage = L.T("Could not open the Playit website. Open playit.gg in your browser.");
+            CurrentStep = 0;
+        }
     }
 }
