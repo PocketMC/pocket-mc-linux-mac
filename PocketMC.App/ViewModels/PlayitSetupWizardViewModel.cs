@@ -43,10 +43,12 @@ public partial class PlayitSetupWizardViewModel : ObservableObject
 
     public event Action? RequestClose;
 
-    public PlayitSetupWizardViewModel()
+    public PlayitSetupWizardViewModel() : this(new PlayitPartnerProvisioningClient(), App.Services.GetRequiredService<ISettingsService>()) { }
+
+    public PlayitSetupWizardViewModel(PlayitPartnerProvisioningClient provisioningClient, ISettingsService settingsService)
     {
-        _provisioningClient = new PlayitPartnerProvisioningClient();
-        _settingsService = App.Services.GetRequiredService<ISettingsService>();
+        _provisioningClient = provisioningClient;
+        _settingsService = settingsService;
         _currentStep = 1;
     }
 

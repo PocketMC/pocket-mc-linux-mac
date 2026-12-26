@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using PocketMC.RemoteControl.Tunnels;
+using PocketMC.App.ViewModels;
+using PocketMC.Infrastructure.Services;
 
 namespace PocketMC.Tests;
 
@@ -113,6 +115,72 @@ public class PlayitPartnerProvisioningTests
         cts.Cancel();
         Assert.Equal(ProvisioningFailure.OutcomeUnknown, (await first).Failure);
         Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task WizardPersistsAgentButNeverPersistsConsumedSetupCode()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var settings = new SettingsService(root);
+            var handler = new FakeHandler((_, _) => Task.FromResult(Reply(HttpStatusCode.OK, "{\"agentId\":\"agent\",\"agentSecretKey\":\"synthetic-secret\"}")));
+            var wizard = new PlayitSetupWizardViewModel(Make(handler), settings) { SetupCode = Code, CurrentStep = 2 };
+            await wizard.ConnectCommand.ExecuteAsync(null);
+            Assert.Equal(3, wizard.CurrentStep);
+            Assert.Empty(wizard.SetupCode);
+            var restored = new SettingsService(root).Settings.PlayitPartnerConnection!;
+            Assert.Equal("synthetic-secret", restored.SecretKey);
+            Assert.Equal("agent", restored.AgentId);
+            Assert.True(restored.IsConfirmed);
+            Assert.Null(restored.ClaimCode);
+            Assert.DoesNotContain(Code, File.ReadAllText(Path.Combine(root, "settings.json")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task WizardRejectedCodePreservesExistingCredentials()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var settings = new SettingsService(root);
+            settings.Settings.PlayitPartnerConnection = new() { SecretKey = "old", AgentId = "old-agent", IsConfirmed = true };
+            settings.Save();
+            var handler = new FakeHandler((_, _) => Task.FromResult(Reply(HttpStatusCode.BadRequest, "{\"error\":\"setup_code_not_found\",\"outcome\":\"rejected\"}")));
+            var wizard = new PlayitSetupWizardViewModel(Make(handler), settings) { SetupCode = Code, CurrentStep = 2 };
+            await wizard.ConnectCommand.ExecuteAsync(null);
+            Assert.Equal(0, wizard.CurrentStep);
+            Assert.Empty(wizard.SetupCode);
+            Assert.DoesNotContain(Code, wizard.ErrorMessage);
+            Assert.Equal("old-agent", new SettingsService(root).Settings.PlayitPartnerConnection!.AgentId);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task WizardPersistenceFailureRestoresPreviouslyLinkedConnectionInMemory()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var settings = new SettingsService(root);
+            var previous = new PocketMC.Core.Models.PlayitPartnerConnection { SecretKey = "old", AgentId = "old-agent", IsConfirmed = true };
+            settings.Settings.PlayitPartnerConnection = previous;
+            settings.Save();
+            var path = Path.Combine(root, "settings.json");
+            File.Delete(path);
+            Directory.CreateDirectory(path);
+            var handler = new FakeHandler((_, _) => Task.FromResult(Reply(HttpStatusCode.OK, "{\"agentId\":\"agent\",\"agentSecretKey\":\"synthetic-secret\"}")));
+            var wizard = new PlayitSetupWizardViewModel(Make(handler), settings) { SetupCode = Code, CurrentStep = 2 };
+            await wizard.ConnectCommand.ExecuteAsync(null);
+            Assert.Equal(0, wizard.CurrentStep);
+            Assert.Same(previous, settings.Settings.PlayitPartnerConnection);
+            Assert.Empty(wizard.SetupCode);
+            Assert.DoesNotContain("synthetic-secret", wizard.ErrorMessage);
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     private static PlayitPartnerProvisioningClient Make(FakeHandler h) => new(new HttpClient(h), Proxies);
