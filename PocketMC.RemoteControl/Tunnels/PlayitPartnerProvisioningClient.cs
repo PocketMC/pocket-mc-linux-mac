@@ -70,6 +70,7 @@ public sealed class PlayitPartnerCreateAgentResult
     public string? ErrorMessage { get; set; }
     public ProvisioningFailure Failure { get; set; }
     public string? RequestId { get; set; }
+    public ProvisioningFailure? InitialFailure { get; set; }
 }
 
 public sealed class PlayitPartnerProvisioningClient
@@ -115,11 +116,18 @@ public sealed class PlayitPartnerProvisioningClient
         if (cancellationToken.IsCancellationRequested) return Failed(ProvisioningFailure.Cancelled);
         if (Interlocked.CompareExchange(ref _inProgress, 1, 0) != 0) return Failed(ProvisioningFailure.AlreadyInProgress);
         var requestId = Guid.NewGuid().ToString("N");
+        ProvisioningFailure? initialFailure = null;
+        PlayitPartnerCreateAgentResult Fail(ProvisioningFailure failure)
+        {
+            var result = Failed(failure, requestId);
+            result.InitialFailure = initialFailure;
+            return result;
+        }
         try
         {
             foreach (var baseUrl in _backendUrls)
             {
-                if(cancellationToken.IsCancellationRequested) return Failed(ProvisioningFailure.Cancelled, requestId);
+                if(cancellationToken.IsCancellationRequested) return Fail(ProvisioningFailure.Cancelled);
                 using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), "api/playit/partner/create-agent"));
                 request.Headers.UserAgent.ParseAdd("PocketMC-Desktop-LinuxMac");
                 request.Headers.Add("X-Request-ID", requestId);
@@ -132,31 +140,39 @@ public sealed class PlayitPartnerProvisioningClient
                         var payload = await response.Content.ReadFromJsonAsync<PlayitPartnerCreateAgentResponse>(cancellationToken: cancellationToken);
                         if (payload != null && !string.IsNullOrWhiteSpace(payload.AgentSecretKey) && !string.IsNullOrWhiteSpace(payload.AgentId))
                             return new() { Success = true, Response = payload, RequestId = requestId };
-                        return Failed(ProvisioningFailure.OutcomeUnknown, requestId);
+                        return Fail(ProvisioningFailure.OutcomeUnknown);
                     }
                     var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                    var failure = Classify(response.StatusCode, body);
-                    // HTTP errors, even 5xx, do not prove the upstream POST was unsent.
-                    return Failed(failure, requestId);
+                    var failure = Classify(response.StatusCode, body, out bool notSubmitted);
+                    // Only a recognized proxy envelope proving no upstream request was sent
+                    // permits another proxy attempt. Never fail over to evade rate/auth limits.
+                    if (notSubmitted)
+                    {
+                        initialFailure ??= failure;
+                        continue;
+                    }
+                    return Fail(failure);
                 }
                 catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.NameResolutionError)
                 {
                     // DNS lookup failed before connecting or transmitting any HTTP request.
                     // It is safe to try the other proxy. Other transport errors are ambiguous.
+                    initialFailure ??= ProvisioningFailure.Unavailable;
                     continue;
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or NotSupportedException or System.IO.IOException)
                 {
-                    return Failed(ProvisioningFailure.OutcomeUnknown, requestId);
+                    return Fail(ProvisioningFailure.OutcomeUnknown);
                 }
             }
-            return Failed(ProvisioningFailure.Unavailable, requestId);
+            return Fail(initialFailure ?? ProvisioningFailure.Unavailable);
         }
         finally { Volatile.Write(ref _inProgress, 0); }
     }
 
-    private static ProvisioningFailure Classify(HttpStatusCode status, string body)
+    private static ProvisioningFailure Classify(HttpStatusCode status, string body, out bool notSubmitted)
     {
+        notSubmitted = false;
         if (status == HttpStatusCode.TooManyRequests) return ProvisioningFailure.RateLimited;
         if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return ProvisioningFailure.Authentication;
         try
@@ -169,7 +185,16 @@ public sealed class PlayitPartnerProvisioningClient
                 var message = Read(root, "message");
                 if (code is "setup_code_not_found" or "setup_code_rejected" or "invalid_setup_code" || message == "SetupCodeNotFound")
                     return ProvisioningFailure.SetupCodeRejected;
-                if (code is "configuration_error" or "partner_configuration_error") return ProvisioningFailure.Configuration;
+                if (code is "configuration_error" or "partner_configuration_error")
+                {
+                    notSubmitted = Read(root, "outcome") == "not_submitted" && (int)status >= 500;
+                    return ProvisioningFailure.Configuration;
+                }
+                if (code == "upstream_error" && Read(root, "outcome") == "not_submitted" && (int)status >= 500)
+                {
+                    notSubmitted = true;
+                    return ProvisioningFailure.Unavailable;
+                }
                 if (code == "rate_limited") return ProvisioningFailure.RateLimited;
                 if (code == "authentication_error") return ProvisioningFailure.Authentication;
             }

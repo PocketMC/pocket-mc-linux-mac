@@ -57,6 +57,26 @@ public class PlayitPartnerProvisioningTests
     }
 
     [Fact]
+    public async Task ExplicitNotSubmittedAllowsFallbackButPreservesInitialFailure()
+    {
+        var handler = new FakeHandler((r, _) => Task.FromResult(r.RequestUri!.Host == "first.example"
+            ? Reply(HttpStatusCode.ServiceUnavailable, "{\"error\":\"configuration_error\",\"outcome\":\"not_submitted\"}")
+            : Reply(HttpStatusCode.ServiceUnavailable, "unclassified")));
+        var result = await Make(handler).CreateAgentAsync(Code);
+        Assert.Equal(ProvisioningFailure.OutcomeUnknown, result.Failure);
+        Assert.Equal(ProvisioningFailure.Configuration, result.InitialFailure);
+        Assert.Equal(2, handler.Calls);
+    }
+
+    [Fact]
+    public async Task ExplicitRateLimitCannotBeBypassed()
+    {
+        var handler = new FakeHandler((_, _) => Task.FromResult(Reply(HttpStatusCode.TooManyRequests, "{\"error\":\"rate_limited\",\"outcome\":\"not_submitted\"}")));
+        Assert.Equal(ProvisioningFailure.RateLimited, (await Make(handler).CreateAgentAsync(Code)).Failure);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
     public async Task TimeoutOrLostResponseIsAmbiguousAndDoesNotReplay()
     {
         var handler = new FakeHandler((_, _) => Task.FromException<HttpResponseMessage>(new TaskCanceledException(Code)));
