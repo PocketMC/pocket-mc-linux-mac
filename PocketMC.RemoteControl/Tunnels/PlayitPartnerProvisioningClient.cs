@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -55,85 +57,126 @@ public sealed class PlayitPartnerCreateAgentResponse
     public string? ConnectedEmail { get; set; }
 }
 
+public enum ProvisioningFailure
+{
+    None, InvalidInput, SetupCodeRejected, Unavailable, Authentication,
+    RateLimited, OutcomeUnknown, Cancelled, AlreadyInProgress, Configuration
+}
+
 public sealed class PlayitPartnerCreateAgentResult
 {
     public bool Success { get; set; }
     public PlayitPartnerCreateAgentResponse? Response { get; set; }
     public string? ErrorMessage { get; set; }
+    public ProvisioningFailure Failure { get; set; }
+    public string? RequestId { get; set; }
 }
 
 public sealed class PlayitPartnerProvisioningClient
 {
+    private static int _inProgress;
+    private static readonly HttpClient DefaultHttpClient = new(new HttpClientHandler { AllowAutoRedirect = false });
     private readonly HttpClient _httpClient;
-    private readonly List<string> _backendUrls = new()
+    private readonly IReadOnlyList<string> _backendUrls;
+    public PlayitPartnerProvisioningClient() : this(DefaultHttpClient) { }
+
+    public PlayitPartnerProvisioningClient(HttpClient httpClient, IReadOnlyList<string>? backendUrls = null)
     {
-        "https://pocket-mc-proxy-20d5.onrender.com",
-        "https://pocket-mc-proxy-n2qx.onrender.com"
+        _httpClient = httpClient;
+        _backendUrls = backendUrls ?? new[]
+        {
+            "https://pocket-mc-proxy-20d5.onrender.com",
+            "https://pocket-mc-proxy-n2qx.onrender.com"
+        };
+    }
+
+    public Uri GetSetupPageUri() => new("https://playit.gg/l/setup-third-party");
+    public Uri GetStandaloneDownloadUri() => new("https://playit.gg/download");
+
+    public static string MessageFor(ProvisioningFailure failure) => failure switch
+    {
+        ProvisioningFailure.InvalidInput => "Enter a Playit setup code first.",
+        ProvisioningFailure.SetupCodeRejected => "Playit rejected the setup code. It may be expired, invalid, or already used. Check your Playit dashboard for an existing agent before generating a fresh code.",
+        ProvisioningFailure.Configuration => "Playit could not accept PocketMC's partner configuration. Please contact support or use standalone Playit.",
+        ProvisioningFailure.Authentication => "Playit provisioning is not authorized. Please contact PocketMC support or use standalone Playit.",
+        ProvisioningFailure.RateLimited => "Playit is rate limiting requests. Wait before generating a fresh setup code.",
+        ProvisioningFailure.Unavailable => "Playit provisioning is unavailable. Check your internet connection and try again with a fresh code.",
+        ProvisioningFailure.Cancelled => "Playit setup was cancelled before submission.",
+        ProvisioningFailure.AlreadyInProgress => "Another Playit setup is already in progress.",
+        _ => "The request may have created an agent, but PocketMC could not confirm it. Check your Playit dashboard before trying again. Do not delete existing agents or tunnels. You can use the standalone Playit app."
     };
 
-    public PlayitPartnerProvisioningClient()
-    {
-        _httpClient = new HttpClient();
-        _httpClient.DefaultRequestHeaders.Add("User-Agent", "PocketMC-Desktop-LinuxMac");
-    }
-
-    public Uri GetSetupPageUri()
-    {
-        return new Uri("https://playit.gg/l/setup-third-party");
-    }
+    private static PlayitPartnerCreateAgentResult Failed(ProvisioningFailure failure, string? requestId = null) => new()
+    { Failure = failure, ErrorMessage = MessageFor(failure), RequestId = requestId };
 
     public async Task<PlayitPartnerCreateAgentResult> CreateAgentAsync(string setupCode, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(setupCode))
+        if (string.IsNullOrWhiteSpace(setupCode)) return Failed(ProvisioningFailure.InvalidInput);
+        if (cancellationToken.IsCancellationRequested) return Failed(ProvisioningFailure.Cancelled);
+        if (Interlocked.CompareExchange(ref _inProgress, 1, 0) != 0) return Failed(ProvisioningFailure.AlreadyInProgress);
+        var requestId = Guid.NewGuid().ToString("N");
+        try
         {
-            return new PlayitPartnerCreateAgentResult
+            foreach (var baseUrl in _backendUrls)
             {
-                Success = false,
-                ErrorMessage = "Enter a Playit setup code first."
-            };
-        }
-
-        var request = new PlayitPartnerCreateAgentRequest
-        {
-            SetupCode = setupCode.Trim()
-        };
-
-        Exception? lastException = null;
-        foreach (var baseUrl in _backendUrls)
-        {
-            try
-            {
-                var endpoint = new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), "api/playit/partner/create-agent");
-                var response = await _httpClient.PostAsJsonAsync(endpoint, request, cancellationToken);
-                
-                if (response.IsSuccessStatusCode)
+                if(cancellationToken.IsCancellationRequested) return Failed(ProvisioningFailure.Cancelled, requestId);
+                using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), "api/playit/partner/create-agent"));
+                request.Headers.UserAgent.ParseAdd("PocketMC-Desktop-LinuxMac");
+                request.Headers.Add("X-Request-ID", requestId);
+                request.Content = JsonContent.Create(new PlayitPartnerCreateAgentRequest { SetupCode = setupCode.Trim() });
+                try
                 {
-                    var payload = await response.Content.ReadFromJsonAsync<PlayitPartnerCreateAgentResponse>(cancellationToken: cancellationToken);
-                    if (payload != null && !string.IsNullOrWhiteSpace(payload.AgentSecretKey))
+                    using var response = await _httpClient.SendAsync(request, cancellationToken);
+                    if (response.IsSuccessStatusCode)
                     {
-                        return new PlayitPartnerCreateAgentResult
-                        {
-                            Success = true,
-                            Response = payload
-                        };
+                        var payload = await response.Content.ReadFromJsonAsync<PlayitPartnerCreateAgentResponse>(cancellationToken: cancellationToken);
+                        if (payload != null && !string.IsNullOrWhiteSpace(payload.AgentSecretKey) && !string.IsNullOrWhiteSpace(payload.AgentId))
+                            return new() { Success = true, Response = payload, RequestId = requestId };
+                        return Failed(ProvisioningFailure.OutcomeUnknown, requestId);
                     }
+                    var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                    var failure = Classify(response.StatusCode, body);
+                    // HTTP errors, even 5xx, do not prove the upstream POST was unsent.
+                    return Failed(failure, requestId);
                 }
-                else
+                catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.NameResolutionError)
                 {
-                    string body = await response.Content.ReadAsStringAsync(cancellationToken);
-                    lastException = new Exception(string.IsNullOrWhiteSpace(body) ? $"API returned {(int)response.StatusCode}" : body);
+                    // DNS lookup failed before connecting or transmitting any HTTP request.
+                    // It is safe to try the other proxy. Other transport errors are ambiguous.
+                    continue;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or NotSupportedException or System.IO.IOException)
+                {
+                    return Failed(ProvisioningFailure.OutcomeUnknown, requestId);
                 }
             }
-            catch (Exception ex)
+            return Failed(ProvisioningFailure.Unavailable, requestId);
+        }
+        finally { Volatile.Write(ref _inProgress, 0); }
+    }
+
+    private static ProvisioningFailure Classify(HttpStatusCode status, string body)
+    {
+        if (status == HttpStatusCode.TooManyRequests) return ProvisioningFailure.RateLimited;
+        if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return ProvisioningFailure.Authentication;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object)
             {
-                lastException = ex;
+                var code = Read(root, "error");
+                var message = Read(root, "message");
+                if (code is "setup_code_not_found" or "setup_code_rejected" or "invalid_setup_code" || message == "SetupCodeNotFound")
+                    return ProvisioningFailure.SetupCodeRejected;
+                if (code is "configuration_error" or "partner_configuration_error") return ProvisioningFailure.Configuration;
+                if (code == "rate_limited") return ProvisioningFailure.RateLimited;
+                if (code == "authentication_error") return ProvisioningFailure.Authentication;
             }
         }
-
-        return new PlayitPartnerCreateAgentResult
-        {
-            Success = false,
-            ErrorMessage = lastException?.Message ?? "Failed to connect to Playit partner backend."
-        };
+        catch (JsonException) { }
+        return ProvisioningFailure.OutcomeUnknown;
     }
+
+    private static string? Read(JsonElement element, string key) => element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }
